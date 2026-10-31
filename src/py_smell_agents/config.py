@@ -1,0 +1,24 @@
+"""Configuração do LLM lida a partir de variáveis de ambiente (.env).
+"""
+
+import os
+
+from dotenv import load_dotenv
+from langchain_openai import ChatOpenAI
+
+load_dotenv()
+
+
+def get_llm(temperature: float = 0.0) -> ChatOpenAI:
+    model = os.getenv("LLM_MODEL")
+    api_key = os.getenv("LLM_API_KEY")
+    if not model or not api_key:
+        raise RuntimeError(
+            "Defina LLM_MODEL e LLM_API_KEY no arquivo .env (veja .env.example)."
+        )
+    return ChatOpenAI(
+        model=model,
+        api_key=api_key,
+        base_url=os.getenv("LLM_BASE_URL") or None,
+        temperature=temperature,
+    )
