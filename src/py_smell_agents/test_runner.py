@@ -61,9 +61,16 @@ def run_tests(
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "report.xml"
         cmd = [
-            python, "-m", "pytest", *files,
-            "-q", "-p", "no:cacheprovider",
-            f"--junitxml={report}", "-o", "junit_family=xunit2",
+            python,
+            "-m",
+            "pytest",
+            *files,
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            f"--junitxml={report}",
+            "-o",
+            "junit_family=xunit2",
         ]
         try:
             proc = subprocess.run(
@@ -157,7 +164,7 @@ def _imports(root: Path, file: Path) -> set[str]:
             names.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
             base = node.module or ""
-            if node.level: 
+            if node.level:
                 parent = package[: len(package) - node.level + 1]
                 base = ".".join([*parent, base] if base else parent)
             if base:

@@ -7,17 +7,24 @@ smells, com os limiares padrão da ferramenta.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+
+from py_smell_agents.contracts import Occurrence, SmellReport
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DPY_CONFIG = PROJECT_ROOT / "config" / "dpy_config.json"
 DEFAULT_DPY_PATH = (
     PROJECT_ROOT / "tools" / "DPy" / ("DPy.exe" if os.name == "nt" else "DPy")
 )
+SMELLS_DETECTED = "smells_detected.json"
+MODULE_SCOPE = "<module>"
+MAGIC_NUMBER = re.compile(r"^Magic number (.+?) used in ")
 
 
 @dataclass(frozen=True)
@@ -61,9 +68,12 @@ def detect_smells(target: str | Path) -> list[Smell]:
             [
                 str(exe),
                 "analyze",
-                "-i", str(input_dir),
-                "-o", str(output_dir),
-                "-c", str(DPY_CONFIG),
+                "-i",
+                str(input_dir),
+                "-o",
+                str(output_dir),
+                "-c",
+                str(DPY_CONFIG),
             ],
             check=True,
             capture_output=True,
@@ -79,6 +89,66 @@ def detect_smells(target: str | Path) -> list[Smell]:
     if target.is_file():
         smells = [Smell(**{**s.__dict__, "file": str(target)}) for s in smells]
     return smells
+
+
+def detect_occurrences(
+    repo_root: str | Path, target_file: str | Path
+) -> list[Occurrence]:
+    """Detecta os smells do arquivo alvo e atribui um occurrence_id a cada um.
+
+    O id segue o formato smell_type:function_name:line. Em Magic number, o
+    número entra no final, e um sufixo #n desempata ids que ainda se repetem.
+    """
+    root = Path(repo_root).resolve()
+    rel = _relative(root, target_file)
+    smells = sorted(
+        detect_smells(root / rel),
+        key=lambda s: (s.line_start or 0, s.smell, s.function, s.details),
+    )
+
+    seen: Counter[str] = Counter()
+    occurrences = []
+    for s in smells:
+        function = s.function or MODULE_SCOPE
+        base = f"{s.smell}:{function}:{s.line_start}"
+        if match := MAGIC_NUMBER.match(s.details):
+            base += f":{match.group(1)}"
+        seen[base] += 1
+        occurrence_id = base if seen[base] == 1 else f"{base}#{seen[base]}"
+        occurrences.append(
+            Occurrence(
+                occurrence_id=occurrence_id,
+                smell_type=s.smell,
+                file=rel,
+                module=s.module,
+                class_name=s.class_name,
+                function_name=function,
+                line_start=s.line_start,
+                line_end=s.line_end,
+                details=s.details,
+            )
+        )
+    return occurrences
+
+
+def run_smell_detector(
+    repo_root: str | Path, target_file: str | Path, run_dir: str | Path
+) -> SmellReport:
+    """Nó SmellDetector: detecta as ocorrências e grava o smells_detected.json."""
+    occurrences = detect_occurrences(repo_root, target_file)
+    report = SmellReport(
+        target_file=_relative(Path(repo_root).resolve(), target_file),
+        counts=dict(Counter(o.smell_type for o in occurrences)),
+        occurrences=occurrences,
+    )
+    out = Path(run_dir) / SMELLS_DETECTED
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    return report
+
+
+def _relative(root: Path, target_file: str | Path) -> str:
+    return (root / target_file).resolve().relative_to(root).as_posix()
 
 
 def _to_smell(row: dict) -> Smell:

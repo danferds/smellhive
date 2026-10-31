@@ -52,8 +52,8 @@ def test_safe_refactoring_breaks_nothing(project):
     after = run_tests(project, tests)
 
     assert before.outcomes["tests.test_pricing::test_known_bug"] == "failed"
-    assert not after.passed 
-    assert broken_tests(before, after) == [] 
+    assert not after.passed
+    assert broken_tests(before, after) == []
 
 
 def test_breaking_refactoring_is_detected(project):
@@ -90,3 +90,11 @@ def test_no_related_tests(project):
     tests = find_related_tests(project, ["shop/orphan.py"])
     assert tests == []
     assert run_tests(project, tests).exit_code == 5
+
+
+def test_smelly_project_service_selects_its_tests_and_passes():
+    project = FIXTURE.parent / "smelly_project"
+    selected = find_related_tests(project, ["orders/service.py"])
+    names = sorted(f.name for f in selected)
+    assert names == ["test_checkout.py", "test_service.py"]
+    assert run_tests(project, selected).passed

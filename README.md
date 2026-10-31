@@ -39,6 +39,20 @@ from py_smell_agents.detector import detect_smells
 smells = detect_smells("caminho/para/arquivo_ou_diretorio")
 ```
 
+O nó SmellDetector roda o DPy só no arquivo alvo, atribui um `occurrence_id` a
+cada ocorrência (`smell_type:function_name:line`; em Magic number, o número entra
+no final, e um sufixo `#n` desempata repetições) e grava o `smells_detected.json`:
+
+```python
+from py_smell_agents.detector import run_smell_detector
+
+report = run_smell_detector(repo, "pacote/modulo.py", "runs/<run_id>")
+```
+
+Limitação observada: o DPy só aponta Long message chain em atribuições feitas
+direto no corpo da função (`x = a.b.c.d.e`); cadeias em `return`, laços ou `if`
+não são detectadas.
+
 ## Verificação dos testes (pytest)
 
 Após a refatoração de cada ocorrência de smell, o pytest roda apenas nos testes
@@ -71,10 +85,12 @@ uv run langgraph dev     # servidor local + LangGraph Studio
 ```
 src/py_smell_agents/
   config.py   # fábrica do LLM (lê o .env)
-  detector.py # detecção de implementation smells com o DPy
+  contracts.py # ocorrência, RefactoringOutput, registro do occurrence_outcomes.jsonl
+  detector.py # detecção de implementation smells com o DPy (nó SmellDetector)
   graph.py    # grafo principal (registrado em langgraph.json)
   test_runner.py # pytest nos testes afetados pela refatoração
 config/       # configuração do DPy
 scripts/      # instalação do DPy
 tests/
+  fixtures/smelly_project/ # projeto de exemplo com os 11 smells e testes
 ```

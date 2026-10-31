@@ -1,5 +1,4 @@
-"""Configuração do LLM lida a partir de variáveis de ambiente (.env).
-"""
+"""Configuração do LLM lida a partir de variáveis de ambiente (.env)."""
 
 import os
 

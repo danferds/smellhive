@@ -1,0 +1,113 @@
+import json
+
+import pytest
+from pydantic import ValidationError
+
+from py_smell_agents.contracts import (
+    MAX_ATTEMPTS,
+    OccurrenceOutcome,
+    RefactoringOutput,
+    TestSummary,
+    TokenUsage,
+)
+
+COMMON = {
+    "run_id": "2026-10-31T08:20:11Z_a3f9",
+    "target_file": "orders/service.py",
+    "model": "openai/gpt-oss-20b",
+    "temperature": 0.0,
+}
+
+
+def resolved(**overrides):
+    fields = {
+        **COMMON,
+        "occurrence_id": "Long method:build_report:93",
+        "smell_type": "Long method",
+        "function_name": "build_report",
+        "line": 92,
+        "status": "resolved",
+        "attempts": 2,
+        "attempt_reasons": ["tests_failed", None],
+        "syntax_ok": True,
+        "smell_removed": True,
+        "tests_ok": True,
+        "smells_introduced": {"Long parameter list": 1},
+        "files_changed": ["orders/service.py"],
+        "tests": TestSummary(selected=14, passed=14),
+        "tokens": TokenUsage(input=9120, output=1480),
+        "duration_s": 38.4,
+    }
+    return OccurrenceOutcome(**(fields | overrides))
+
+
+def test_resolved_outcome_serializes_to_one_json_line():
+    line = resolved().to_json_line()
+    assert "\n" not in line
+    data = json.loads(line)
+    assert data["attempt_reasons"] == ["tests_failed", None]
+    assert data["tests"] == {"selected": 14, "passed": 14, "failed": 0, "broken": 0}
+    assert "reason" not in data and "removed_by" not in data
+    assert data["timestamp"].endswith("Z")
+
+
+def test_skipped_outcome_omits_validation_fields():
+    outcome = OccurrenceOutcome(
+        **COMMON,
+        occurrence_id="Magic number:shipping_cost:32:10",
+        smell_type="Magic number",
+        function_name="shipping_cost",
+        line=32,
+        status="skipped",
+        attempts=0,
+        reason="removed_by_other_occurrence",
+        removed_by="Long statement:shipping_cost:32",
+    )
+    data = json.loads(outcome.to_json_line())
+    assert data["removed_by"] == "Long statement:shipping_cost:32"
+    assert data["tokens"] == {"input": 0, "output": 0}
+    assert not {"syntax_ok", "smell_removed", "tests_ok", "tests"} & data.keys()
+
+
+def test_unresolved_outcome_requires_all_attempts():
+    reasons = ["snippet_not_found"] + ["tests_failed"] * (MAX_ATTEMPTS - 1)
+    outcome = resolved(
+        status="unresolved",
+        attempts=MAX_ATTEMPTS,
+        attempt_reasons=reasons,
+        reason="tests_failed",
+        last_error="AssertionError",
+        tests_ok=False,
+        files_changed=[],
+    )
+    assert outcome.reason == "tests_failed"
+    with pytest.raises(ValidationError):
+        resolved(status="unresolved", reason="tests_failed")
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"attempt_reasons": [None]},  # menos motivos que tentativas
+        {"attempt_reasons": ["tests_failed", "tests_failed"]},  # última falhou
+        {"reason": "tests_failed"},
+        {"attempts": MAX_ATTEMPTS + 1},
+        {"smell_type": "LongMethod"},  # nomes são os do DPy
+        {"status": "skipped"},
+    ],
+)
+def test_inconsistent_outcomes_are_rejected(overrides):
+    with pytest.raises(ValidationError):
+        resolved(**overrides)
+
+
+def test_refactoring_output_requires_an_edit():
+    output = RefactoringOutput.model_validate(
+        {
+            "edits": [{"file": "a.py", "old_code": "x = 42", "new_code": "x = N"}],
+            "justification": "constante nomeada",
+        }
+    )
+    assert output.edits[0].new_code == "x = N"
+    with pytest.raises(ValidationError):
+        RefactoringOutput(edits=[], justification="nada")
