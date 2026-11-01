@@ -91,6 +91,37 @@ depois = run_tests(projeto, tests, python=python_do_projeto)
 quebrados = broken_tests(antes, depois)  # passavam antes e não passam depois
 ```
 
+## Transformação e validação
+
+Cada execução trabalha num `git worktree` temporário criado a partir do commit
+atual do projeto alvo, num branch próprio `refactor/<módulo>/run-<n>`
+([workspace_manager.py](src/py_smell_agents/workspace_manager.py)). Cada
+ocorrência resolvida vira um commit nesse branch. No fim, o worktree é removido
+e o branch fica no repositório; o checkout do usuário não é alterado, então
+toda execução parte do mesmo código. Para medir o arquivo refatorado:
+
+```bash
+git checkout refactor/orders.service/run-1   # código refatorado na pasta
+git checkout -                               # volta ao original
+```
+
+Uma tentativa de refatoração passa por:
+
+1. **ApplyRefactoring** ([apply_refactoring.py](src/py_smell_agents/transformation/apply_refactoring.py)):
+   troca cada `old_code` por `new_code`. O trecho precisa ser único (no arquivo
+   alvo, vale o que estiver na função da ocorrência); diferenças de indentação
+   são toleradas. Se uma edição falhar, nada é gravado (`snippet_not_found`).
+   Edições em arquivos de teste são recusadas (`tests_weakened`) se removerem
+   testes ou asserções, adicionarem skip/xfail ou mudarem valores literais
+   ([edit_guard.py](src/py_smell_agents/transformation/edit_guard.py)).
+2. **Validação** ([validation.py](src/py_smell_agents/transformation/validation.py)):
+   Sintaxe (compilador do Python) ∧ SmellRemovido (DPy de novo no arquivo
+   alvo, reconhecendo a ocorrência sem usar a linha) ∧ Testes (nenhum teste que
+   passava antes deixa de passar).
+3. **Sucesso:** commit no worktree e diff. **Falha:** RevertRefactoring
+   ([revert_refactoring.py](src/py_smell_agents/transformation/revert_refactoring.py))
+   volta ao último commit.
+
 ## Comandos
 
 ```bash
@@ -113,8 +144,14 @@ src/py_smell_agents/
   analysis/           # nós de análise
     structural_analyzer.py  # StructuralAnalyzer (estrutura do arquivo alvo com ast)
     smell_detector.py       # SmellDetector (implementation smells com o DPy)
+  workspace_manager.py # WorkspaceManager (git worktree e branch por execução)
   transformation/     # nós de transformação
+    apply_refactoring.py    # ApplyRefactoring
+    edit_guard.py           # recusa edições que enfraquecem os testes
+    validation.py           # SyntaxCheck e combinação dos três critérios
+    smell_recheck.py        # SmellRecheck (DPy depois da refatoração)
     targeted_test_runner.py # TargetedTestRunner (pytest nos testes afetados)
+    revert_refactoring.py   # RevertRefactoring
 config/       # configuração do DPy
 scripts/      # instalação do DPy
 tests/

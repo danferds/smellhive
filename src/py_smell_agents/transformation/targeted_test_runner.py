@@ -2,6 +2,7 @@
 quebrou os testes dos arquivos modificados.
 """
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -9,7 +10,8 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from py_smell_agents.project_index import resolve_path
+from py_smell_agents.project_index import find_related_tests, resolve_path
+from py_smell_agents.workspace_manager import WorkspaceManager
 
 OUTPUT_TAIL_CHARS = 4000
 
@@ -54,7 +56,14 @@ def run_tests(
         ]
         try:
             proc = subprocess.run(
-                cmd, cwd=root, capture_output=True, text=True, timeout=timeout
+                cmd,
+                cwd=root,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
             )
         except subprocess.TimeoutExpired:
             return TestRun(
@@ -68,7 +77,39 @@ def run_tests(
     return TestRun(files, proc.returncode, outcomes, output)
 
 
-def broken_tests(before: TestRun, after: TestRun) -> list[str]:
+class TestBaseline:
+    """Resultado dos testes antes da refatoração de uma ocorrência.
+
+    Começa pelos testes relacionados ao arquivo alvo. Se a refatoração alterar
+    outros arquivos, os testes que faltarem rodam sobre o código sem as
+    alterações antes da comparação.
+    """
+
+    __test__ = False
+
+    def __init__(
+        self,
+        workspace: WorkspaceManager,
+        target_file: str,
+        python: str = sys.executable,
+    ):
+        self.workspace = workspace
+        self.python = python
+        self.files: set[Path] = set()
+        self.outcomes: dict[str, str] = {}
+        self.ensure(find_related_tests(workspace.path, [target_file]))
+
+    def ensure(self, test_files: list[Path]) -> None:
+        missing = sorted(set(test_files) - self.files)
+        if not missing:
+            return
+        with self.workspace.pristine():
+            run = run_tests(self.workspace.path, missing, self.python)
+        self.outcomes.update(run.outcomes)
+        self.files.update(missing)
+
+
+def broken_tests(before: TestRun | TestBaseline, after: TestRun) -> list[str]:
     """Testes que passavam antes da refatoração e não passam depois
     (falharam, deram erro ou deixaram de ser coletados)."""
     return sorted(

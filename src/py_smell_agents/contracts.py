@@ -28,6 +28,7 @@ Reason = Literal[
     "smell_not_removed",
     "syntax_error",
     "snippet_not_found",
+    "tests_weakened",
     "removed_by_other_occurrence",
 ]
 
