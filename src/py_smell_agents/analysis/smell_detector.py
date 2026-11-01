@@ -17,7 +17,7 @@ from pathlib import Path
 
 from py_smell_agents.contracts import Occurrence, SmellReport
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DPY_CONFIG = PROJECT_ROOT / "config" / "dpy_config.json"
 DEFAULT_DPY_PATH = (
     PROJECT_ROOT / "tools" / "DPy" / ("DPy.exe" if os.name == "nt" else "DPy")

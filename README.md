@@ -34,7 +34,7 @@ A configuração ([config/dpy_config.json](config/dpy_config.json)) desativa os
 design smells e mantém os limiares padrão da ferramenta. Uso no código:
 
 ```python
-from py_smell_agents.detector import detect_smells
+from py_smell_agents.analysis.smell_detector import detect_smells
 
 smells = detect_smells("caminho/para/arquivo_ou_diretorio")
 ```
@@ -44,7 +44,7 @@ cada ocorrência (`smell_type:function_name:line`; em Magic number, o número en
 no final, e um sufixo `#n` desempata repetições) e grava o `smells_detected.json`:
 
 ```python
-from py_smell_agents.detector import run_smell_detector
+from py_smell_agents.analysis.smell_detector import run_smell_detector
 
 report = run_smell_detector(repo, "pacote/modulo.py", "runs/<run_id>")
 ```
@@ -52,6 +52,26 @@ report = run_smell_detector(repo, "pacote/modulo.py", "runs/<run_id>")
 Limitação observada: o DPy só aponta Long message chain em atribuições feitas
 direto no corpo da função (`x = a.b.c.d.e`); cadeias em `return`, laços ou `if`
 não são detectadas.
+
+## Estrutura do código e ferramentas dos agentes
+
+O StructuralAnalyzer ([structural_analyzer.py](src/py_smell_agents/analysis/structural_analyzer.py)) usa `ast`
+para levantar as classes, funções (assinatura, linhas e chamadas) e imports do
+arquivo alvo, quem o importa e os testes relacionados.
+
+As CodeContextTools ([context_tools.py](src/py_smell_agents/context_tools.py))
+são as ferramentas de leitura que os agentes podem chamar: `read_function`,
+`read_lines`, `list_symbols`, `find_references` (referências com o
+[jedi](https://jedi.readthedocs.io/)) e `related_tests`. Só acessam arquivos
+dentro do repositório; erros voltam como texto para o agente.
+
+```python
+from py_smell_agents.analysis.structural_analyzer import analyze_structure
+from py_smell_agents.context_tools import make_context_tools
+
+structure = analyze_structure(repo, "pacote/modulo.py")
+tools = make_context_tools(repo)  # lista de tools do LangChain
+```
 
 ## Verificação dos testes (pytest)
 
@@ -61,7 +81,8 @@ relacionados aos arquivos modificados (que os importam, ou seguem a convenção
 refatoração, para não atribuir a ela falhas que já existiam:
 
 ```python
-from py_smell_agents.test_runner import broken_tests, find_related_tests, run_tests
+from py_smell_agents.project_index import find_related_tests
+from py_smell_agents.transformation.targeted_test_runner import broken_tests, run_tests
 
 tests = find_related_tests(projeto, arquivos_modificados)
 antes = run_tests(projeto, tests, python=python_do_projeto)
@@ -84,11 +105,16 @@ uv run langgraph dev     # servidor local + LangGraph Studio
 
 ```
 src/py_smell_agents/
-  config.py   # fábrica do LLM (lê o .env)
-  contracts.py # ocorrência, RefactoringOutput, registro do occurrence_outcomes.jsonl
-  detector.py # detecção de implementation smells com o DPy (nó SmellDetector)
-  graph.py    # grafo principal (registrado em langgraph.json)
-  test_runner.py # pytest nos testes afetados pela refatoração
+  config.py           # LLM Provider (lê o .env)
+  context_tools.py    # CodeContextTools (leitura de código e referências com jedi)
+  contracts.py        # ocorrência, RefactoringOutput, registro do occurrence_outcomes.jsonl
+  graph.py            # grafo principal (registrado em langgraph.json)
+  project_index.py    # grafo de imports e testes relacionados a um arquivo
+  analysis/           # nós de análise
+    structural_analyzer.py  # StructuralAnalyzer (estrutura do arquivo alvo com ast)
+    smell_detector.py       # SmellDetector (implementation smells com o DPy)
+  transformation/     # nós de transformação
+    targeted_test_runner.py # TargetedTestRunner (pytest nos testes afetados)
 config/       # configuração do DPy
 scripts/      # instalação do DPy
 tests/

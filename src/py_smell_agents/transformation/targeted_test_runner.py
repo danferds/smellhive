@@ -1,0 +1,91 @@
+"""Execução do pytest para verificar se a refatoração de uma ocorrência de smell
+quebrou os testes dos arquivos modificados.
+"""
+
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from py_smell_agents.project_index import resolve_path
+
+OUTPUT_TAIL_CHARS = 4000
+
+
+@dataclass(frozen=True)
+class TestRun:
+    test_files: list[str]
+    exit_code: int
+    outcomes: dict[str, str] = field(default_factory=dict)
+    output: str = ""
+
+    @property
+    def passed(self) -> bool:
+        return self.exit_code == 0
+
+
+def run_tests(
+    project_root: str | Path,
+    test_files: list[str | Path],
+    python: str = sys.executable,
+    timeout: int = 600,
+) -> TestRun:
+    """Roda o pytest nos arquivos de teste, com o interpretador do projeto alvo."""
+    root = Path(project_root).resolve()
+    files = [str(resolve_path(root, f)) for f in test_files]
+    if not files:
+        return TestRun(test_files=[], exit_code=5, output="Nenhum teste relacionado.")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        report = Path(tmp) / "report.xml"
+        cmd = [
+            python,
+            "-m",
+            "pytest",
+            *files,
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            f"--junitxml={report}",
+            "-o",
+            "junit_family=xunit2",
+        ]
+        try:
+            proc = subprocess.run(
+                cmd, cwd=root, capture_output=True, text=True, timeout=timeout
+            )
+        except subprocess.TimeoutExpired:
+            return TestRun(
+                test_files=files,
+                exit_code=-1,
+                output=f"pytest excedeu o tempo limite de {timeout}s.",
+            )
+        outcomes = _parse_junit(report) if report.exists() else {}
+
+    output = (proc.stdout + proc.stderr)[-OUTPUT_TAIL_CHARS:]
+    return TestRun(files, proc.returncode, outcomes, output)
+
+
+def broken_tests(before: TestRun, after: TestRun) -> list[str]:
+    """Testes que passavam antes da refatoração e não passam depois
+    (falharam, deram erro ou deixaram de ser coletados)."""
+    return sorted(
+        test
+        for test, outcome in before.outcomes.items()
+        if outcome == "passed" and after.outcomes.get(test) != "passed"
+    )
+
+
+def _parse_junit(report: Path) -> dict[str, str]:
+    outcomes = {}
+    for case in ET.parse(report).getroot().iter("testcase"):
+        test_id = f"{case.get('classname')}::{case.get('name')}"
+        outcome = "passed"
+        for child in case:
+            if child.tag in ("failure", "error", "skipped"):
+                outcome = "failed" if child.tag == "failure" else child.tag
+                break
+        outcomes[test_id] = outcome
+    return outcomes

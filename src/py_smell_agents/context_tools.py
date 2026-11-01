@@ -1,0 +1,173 @@
+"""CodeContextTools: ferramentas de leitura de código usadas pelos agentes.
+
+Só leem arquivos dentro do repositório. As descrições e respostas ficam em
+inglês porque vão para o prompt do LLM.
+"""
+
+import ast
+from pathlib import Path
+
+import jedi
+from langchain_core.tools import BaseTool, StructuredTool, ToolException
+
+from py_smell_agents.analysis.structural_analyzer import find_definition, outline_module
+from py_smell_agents.project_index import find_related_tests
+
+MAX_LINES = 200
+
+
+class CodeContext:
+    def __init__(self, repo_root: str | Path):
+        self.root = Path(repo_root).resolve()
+        self.project = jedi.Project(self.root)
+
+    def read_function(self, file: str, name: str) -> str:
+        """Return the current source of a function, method or class, with line numbers.
+
+        Args:
+            file: Path relative to the repository root.
+            name: Function or class name; use Class.method for methods.
+        """
+        path = self._path(file)
+        node = find_definition(self._parse(path), name)
+        if node is None:
+            raise ToolException(f"'{name}' is not defined in {file}.")
+        first = min([node.lineno, *(d.lineno for d in node.decorator_list)])
+        return self._numbered(path, first, node.end_lineno)
+
+    def read_lines(self, file: str, start: int, end: int) -> str:
+        """Return lines start..end (inclusive) of a file, with line numbers.
+
+        Args:
+            file: Path relative to the repository root.
+            start: First line, starting at 1.
+            end: Last line.
+        """
+        path = self._path(file)
+        total = len(self._lines(path))
+        start, end = max(start, 1), min(end, total)
+        if start > end:
+            raise ToolException(f"Empty range; {file} has {total} lines.")
+        if end - start + 1 > MAX_LINES:
+            raise ToolException(f"Read at most {MAX_LINES} lines at a time.")
+        return self._numbered(path, start, end)
+
+    def list_symbols(self, file: str) -> str:
+        """List the imports, classes, functions and methods of a module, with
+        signatures, line ranges and the names each function calls.
+
+        Args:
+            file: Path relative to the repository root.
+        """
+        path = self._path(file)
+        self._parse(path)
+        return outline_module(self.root, path).render()
+
+    def find_references(self, file: str, name: str, line: int | None = None) -> str:
+        """Find every place in the repository that uses a name defined in a file:
+        callers of a function, uses of a variable, parameter, class or attribute.
+        Uses through untyped objects may be missed.
+
+        Args:
+            file: File where the name is defined, relative to the repository root.
+            name: Name to look up; use Class.method for methods.
+            line: Line near the definition, to tell apart equal names in
+                different scopes.
+        """
+        path = self._path(file)
+        qualifier, _, short = name.rpartition(".")
+        script = jedi.Script(path=path, project=self.project)
+        definitions = [
+            d
+            for d in script.get_names(all_scopes=True, definitions=True)
+            if d.name == short and (not qualifier or d.parent().name == qualifier)
+        ]
+        if not definitions:
+            raise ToolException(f"'{name}' is not defined in {file}.")
+        target = min(definitions, key=lambda d: abs(d.line - line) if line else 0)
+
+        found = []
+        for ref in script.get_references(target.line, target.column):
+            module = Path(ref.module_path) if ref.module_path else None
+            if module is None or not module.resolve().is_relative_to(self.root):
+                continue
+            code = self._lines(module)[ref.line - 1].strip()
+            if ref.line in _import_lines(module):
+                mark = "  (import)"
+            else:
+                mark = "  (definition)" if ref.is_definition() else ""
+            found.append(f"{self._rel(module)}:{ref.line}: {code}{mark}")
+        return "\n".join(sorted(set(found), key=_by_file_and_line))
+
+    def related_tests(self, file: str) -> str:
+        """List the test files that import a file, directly or indirectly. These
+        are the tests run to validate a refactoring of that file.
+
+        Args:
+            file: Path relative to the repository root.
+        """
+        path = self._path(file)
+        tests = [self._rel(t) for t in find_related_tests(self.root, [path])]
+        return "\n".join(tests) or "No related tests."
+
+    def tools(self) -> list[BaseTool]:
+        methods = [
+            self.read_function,
+            self.read_lines,
+            self.list_symbols,
+            self.find_references,
+            self.related_tests,
+        ]
+        return [
+            StructuredTool.from_function(
+                m, parse_docstring=True, handle_tool_error=True
+            )
+            for m in methods
+        ]
+
+    def _path(self, file: str) -> Path:
+        path = (self.root / file).resolve()
+        if not path.is_relative_to(self.root):
+            raise ToolException(f"{file} is outside the repository.")
+        if not path.is_file():
+            raise ToolException(f"{file} does not exist.")
+        return path
+
+    def _parse(self, path: Path) -> ast.Module:
+        try:
+            return ast.parse(path.read_text(encoding="utf-8"))
+        except SyntaxError as e:
+            raise ToolException(f"{self._rel(path)} has a syntax error: {e}") from e
+
+    def _lines(self, path: Path) -> list[str]:
+        return path.read_text(encoding="utf-8").splitlines()
+
+    def _numbered(self, path: Path, start: int, end: int) -> str:
+        lines = self._lines(path)[start - 1 : end]
+        body = "\n".join(f"{n:>4} | {text}" for n, text in enumerate(lines, start))
+        return f"# {self._rel(path)}:{start}-{end}\n{body}"
+
+    def _rel(self, path: Path) -> str:
+        return path.resolve().relative_to(self.root).as_posix()
+
+
+def make_context_tools(repo_root: str | Path) -> list[BaseTool]:
+    return CodeContext(repo_root).tools()
+
+
+def _import_lines(path: Path) -> set[int]:
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except SyntaxError:
+        return set()
+    return {
+        line
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import | ast.ImportFrom)
+        for line in range(node.lineno, node.end_lineno + 1)
+    }
+
+
+def _by_file_and_line(entry: str) -> tuple[str, int]:
+    file, line, _ = entry.split(":", 2)
+    return file, int(line)

@@ -4,14 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from py_smell_agents.contracts import SMELL_TYPES, SmellReport
-from py_smell_agents.detector import (
+from py_smell_agents.analysis.smell_detector import (
     SMELLS_DETECTED,
     detect_occurrences,
     detect_smells,
     dpy_path,
     run_smell_detector,
 )
+from py_smell_agents.contracts import SMELL_TYPES, SmellReport
 
 FIXTURE = Path(__file__).parent / "fixtures" / "smelly.py"
 
