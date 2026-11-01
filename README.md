@@ -41,17 +41,18 @@ smells = detect_smells("caminho/para/arquivo_ou_diretorio")
 
 O nó SmellDetector roda o DPy só no arquivo alvo, atribui um `occurrence_id` a
 cada ocorrência (`smell_type:function_name:line`; em Magic number, o número entra
-no final, e um sufixo `#n` desempata repetições) e grava o `smells_detected.json`:
+no final, e um sufixo `#n` desempata repetições) e grava o
+`smells_detected_run-<n>.json` da execução (ver [Resultados](#resultados-de-cada-execução)).
 
-```python
-from py_smell_agents.analysis.smell_detector import run_smell_detector
+Pontos cegos observados no DPy (ameaça à validade: uma reescrita pode fazer o
+smell "sumir" sem refatoração real; o SmellRemovido usa só o DPy, e os diffs
+permitem inspecionar uma amostra):
 
-report = run_smell_detector(repo, "pacote/modulo.py", "runs/<run_id>")
-```
-
-Limitação observada: o DPy só aponta Long message chain em atribuições feitas
-direto no corpo da função (`x = a.b.c.d.e`); cadeias em `return`, laços ou `if`
-não são detectadas.
+- Long message chain só em atribuições direto no corpo da função
+  (`x = a.b.c.d.e`); não em `return`, laços ou `if`.
+- Complex conditional só em `if`/`while`; não em `return cond` nem em ternários.
+- Empty catch block só com `pass`; `...` ou `None` no `except` passam.
+- Long identifier não aponta parâmetros nem variáveis de laço.
 
 ## Estrutura do código e ferramentas dos agentes
 
@@ -122,6 +123,33 @@ Uma tentativa de refatoração passa por:
    ([revert_refactoring.py](src/py_smell_agents/transformation/revert_refactoring.py))
    volta ao último commit.
 
+## Ciclo de vida da ocorrência
+
+[occurrence_lifecycle.py](src/py_smell_agents/occurrence_lifecycle.py) é um
+subgrafo LangGraph com os estados do diagrama: Baseline → Raciocinando →
+Aplicando → Validando → Resolvida; numa falha, Restaurando → Raciocinando (até 5
+tentativas, com a tentativa anterior e o erro) e, por fim, Revertendo →
+NaoResolvida. O agente segue o contrato de
+[agents/base.py](src/py_smell_agents/agents/base.py): recebe um `AgentRequest` e
+devolve um `RefactoringOutput` com os tokens gastos.
+
+## Resultados de cada execução
+
+Cada execução grava em `runs/<projeto>/<módulo>/`
+([run_output.py](src/py_smell_agents/run_output.py)), com o mesmo número do
+branch `refactor/<módulo>/run-<n>`:
+
+```
+runs/loja-api/orders.service/
+  smells_detected_run-1.json        # ocorrências detectadas no início
+  occurrence_outcomes_run-1.jsonl   # uma linha por ocorrência
+  diffs_run-1/<occurrence_id>.patch # diff de cada ocorrência resolvida
+```
+
+O `run_id` dentro dos JSONs é `<projeto>/<módulo>/run-<n>`. Se um branch for
+apagado e o número reutilizado, os resultados antigos com esse número são
+substituídos.
+
 ## Comandos
 
 ```bash
@@ -140,7 +168,11 @@ src/py_smell_agents/
   context_tools.py    # CodeContextTools (leitura de código e referências com jedi)
   contracts.py        # ocorrência, RefactoringOutput, registro do occurrence_outcomes.jsonl
   graph.py            # grafo principal (registrado em langgraph.json)
+  occurrence_lifecycle.py # ciclo de vida da ocorrência (subgrafo LangGraph)
+  run_output.py       # resultados de cada execução em runs/
   project_index.py    # grafo de imports e testes relacionados a um arquivo
+  agents/             # agentes especializados
+    base.py                 # contrato comum dos agentes
   analysis/           # nós de análise
     structural_analyzer.py  # StructuralAnalyzer (estrutura do arquivo alvo com ast)
     smell_detector.py       # SmellDetector (implementation smells com o DPy)

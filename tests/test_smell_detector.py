@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 
 from py_smell_agents.analysis.smell_detector import (
-    SMELLS_DETECTED,
     detect_occurrences,
     detect_smells,
     dpy_path,
@@ -80,8 +79,11 @@ def test_occurrence_ids_are_unique_when_dpy_repeats_a_smell():
 
 
 def test_run_smell_detector_writes_report(tmp_path):
-    report = run_smell_detector(SMELLY_PROJECT, SERVICE, tmp_path / "run")
-    saved = json.loads((tmp_path / "run" / SMELLS_DETECTED).read_text("utf-8"))
+    out = tmp_path / "run" / "smells_detected_run-1.json"
+    run_id = "repo/orders.service/run-1"
+    report = run_smell_detector(SMELLY_PROJECT, SERVICE, out, run_id)
+    saved = json.loads(out.read_text("utf-8"))
+    assert saved["run_id"] == run_id
     assert SmellReport.model_validate(saved) == report
     assert saved["target_file"] == SERVICE
     assert saved["counts"]["Magic number"] == 2

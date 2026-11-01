@@ -1,23 +1,19 @@
 import pytest
-from helpers import LONG_PARAMS, MAGIC_10, SERVICE
-from test_apply_refactoring import refactoring
+from helpers import (
+    BASE_CONSTANT,
+    LONG_PARAMS,
+    MAGIC_10,
+    MAGIC_FIX,
+    RENAME_PARAM,
+    SERVICE,
+    refactoring,
+)
 
 from py_smell_agents.analysis.smell_detector import detect_occurrences, dpy_path
 from py_smell_agents.transformation.apply_refactoring import apply_refactoring
 from py_smell_agents.transformation.smell_recheck import occurrence_key, recheck_smell
 
 pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
-
-MAGIC_FIX = (SERVICE, "weight * 2.5 + 10", "weight * 2.5 + BASE_SHIPPING")
-BASE_CONSTANT = (SERVICE, "CENTS = 2\n", "CENTS = 2\nBASE_SHIPPING = 10\n")
-RENAME_PARAM = [
-    (
-        SERVICE,
-        "items, discount, tax_rate, currency):",
-        "items, discount, tax_rate, currency_code):",
-    ),
-    (SERVICE, "currency=currency)", "currency=currency_code)"),
-]
 
 
 @pytest.fixture

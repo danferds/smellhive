@@ -25,18 +25,24 @@ GIT_CONFIG = [
 
 
 class WorkspaceManager:
-    def __init__(self, repo: Path, path: Path, branch: str):
+    def __init__(self, repo: Path, path: Path, module: str, run: int):
         self.repo = repo
         self.path = path
-        self.branch = branch
+        self.module = module  # ex.: orders.service
+        self.run = run  # número da execução para esse arquivo
+
+    @property
+    def branch(self) -> str:
+        return branch_name(self.module, self.run)
 
     @classmethod
     def create(cls, repo_path: str | Path, target_file: str) -> "WorkspaceManager":
         repo = Path(_git(Path(repo_path), "rev-parse", "--show-toplevel").strip())
-        branch = next_branch(repo, target_file)
+        module, run = next_run(repo, target_file)
         path = Path(tempfile.mkdtemp(prefix="py-smell-")) / "worktree"
+        branch = branch_name(module, run)
         _git(repo, "worktree", "add", "-q", "-b", branch, str(path), "HEAD")
-        return cls(repo.resolve(), path.resolve(), branch)
+        return cls(repo.resolve(), path.resolve(), module, run)
 
     def head(self) -> str:
         return _git(self.path, "rev-parse", "HEAD").strip()
@@ -92,8 +98,13 @@ class WorkspaceManager:
         self.remove()
 
 
-def next_branch(repo: Path, target_file: str) -> str:
-    """refactor/<módulo>/run-<n>, com n seguindo as execuções já feitas."""
+def branch_name(module: str, run: int) -> str:
+    return f"refactor/{module}/run-{run}"
+
+
+def next_run(repo: Path, target_file: str) -> tuple[str, int]:
+    """Módulo do arquivo e número da próxima execução, seguindo os branches
+    refactor/<módulo>/run-<n> já existentes."""
     module = Path(target_file).with_suffix("").as_posix().replace("/", ".")
     prefix = f"refactor/{module}/"
     refs = _git(
@@ -104,9 +115,9 @@ def next_branch(repo: Path, target_file: str) -> str:
         for ref in refs.split()
         if (m := re.fullmatch(re.escape(prefix) + r"run-(\d+)", ref))
     ]
-    branch = f"{prefix}run-{max(runs, default=0) + 1}"
-    _git(repo, "check-ref-format", "--branch", branch)
-    return branch
+    run = max(runs, default=0) + 1
+    _git(repo, "check-ref-format", "--branch", branch_name(module, run))
+    return module, run
 
 
 def _git(cwd: Path, *args: str) -> str:

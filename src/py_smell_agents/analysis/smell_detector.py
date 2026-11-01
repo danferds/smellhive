@@ -22,7 +22,6 @@ DPY_CONFIG = PROJECT_ROOT / "config" / "dpy_config.json"
 DEFAULT_DPY_PATH = (
     PROJECT_ROOT / "tools" / "DPy" / ("DPy.exe" if os.name == "nt" else "DPy")
 )
-SMELLS_DETECTED = "smells_detected.json"
 MODULE_SCOPE = "<module>"
 MAGIC_NUMBER = re.compile(r"^Magic number (.+?) used in ")
 
@@ -132,16 +131,18 @@ def detect_occurrences(
 
 
 def run_smell_detector(
-    repo_root: str | Path, target_file: str | Path, run_dir: str | Path
+    repo_root: str | Path, target_file: str | Path, out: str | Path, run_id: str
 ) -> SmellReport:
-    """Nó SmellDetector: detecta as ocorrências e grava o smells_detected.json."""
+    """Nó SmellDetector: detecta as ocorrências e grava o relatório em out
+    (smells_detected_run-<n>.json)."""
     occurrences = detect_occurrences(repo_root, target_file)
     report = SmellReport(
+        run_id=run_id,
         target_file=_relative(Path(repo_root).resolve(), target_file),
         counts=dict(Counter(o.smell_type for o in occurrences)),
         occurrences=occurrences,
     )
-    out = Path(run_dir) / SMELLS_DETECTED
+    out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(report.model_dump_json(indent=2), encoding="utf-8")
     return report

@@ -1,8 +1,14 @@
 import pytest
 from conftest import git_commit
-from helpers import LONG_PARAMS, MAGIC_10, SERVICE
-from test_apply_refactoring import refactoring
-from test_smell_recheck import BASE_CONSTANT, MAGIC_FIX, RENAME_PARAM
+from helpers import (
+    BASE_CONSTANT,
+    LONG_PARAMS,
+    MAGIC_10,
+    MAGIC_FIX,
+    RENAME_PARAM,
+    SERVICE,
+    refactoring,
+)
 
 from py_smell_agents.analysis.smell_detector import detect_occurrences, dpy_path
 from py_smell_agents.contracts import TestSummary
@@ -20,7 +26,7 @@ MODELS = "orders/models.py"
 def attempt(workspace, occurrence, *edits):
     """Uma tentativa completa: baseline, aplicação e validação."""
     before = detect_occurrences(workspace.path, SERVICE)
-    baseline = TestBaseline(workspace, SERVICE)
+    baseline = TestBaseline.for_target(workspace, SERVICE)
     applied = apply_refactoring(workspace.path, refactoring(*edits), occurrence)
     assert applied.applied, applied.error
     return validate(workspace, occurrence, before, applied.files_changed, baseline)

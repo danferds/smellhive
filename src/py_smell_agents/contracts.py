@@ -54,8 +54,9 @@ class Occurrence(BaseModel):
 
 
 class SmellReport(BaseModel):
-    """Conteúdo do smells_detected.json."""
+    """Conteúdo do smells_detected_run-<n>.json."""
 
+    run_id: str
     target_file: str
     detected_at: str = Field(default_factory=utc_now)
     counts: dict[str, int]

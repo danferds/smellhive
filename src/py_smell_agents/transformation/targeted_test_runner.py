@@ -90,14 +90,22 @@ class TestBaseline:
     def __init__(
         self,
         workspace: WorkspaceManager,
-        target_file: str,
         python: str = sys.executable,
+        files: list[str | Path] = (),
+        outcomes: dict[str, str] | None = None,
     ):
         self.workspace = workspace
         self.python = python
-        self.files: set[Path] = set()
-        self.outcomes: dict[str, str] = {}
-        self.ensure(find_related_tests(workspace.path, [target_file]))
+        self.files: set[Path] = {Path(f) for f in files}
+        self.outcomes: dict[str, str] = dict(outcomes or {})
+
+    @classmethod
+    def for_target(
+        cls, workspace: WorkspaceManager, target_file: str, python: str = sys.executable
+    ) -> "TestBaseline":
+        baseline = cls(workspace, python)
+        baseline.ensure(find_related_tests(workspace.path, [target_file]))
+        return baseline
 
     def ensure(self, test_files: list[Path]) -> None:
         missing = sorted(set(test_files) - self.files)

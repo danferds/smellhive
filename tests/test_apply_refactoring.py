@@ -1,16 +1,8 @@
-from helpers import LONG_PARAMS, MAGIC_10, SERVICE, occurrence
+from helpers import LONG_PARAMS, MAGIC_10, SERVICE, occurrence, refactoring
 
-from py_smell_agents.contracts import Edit, RefactoringOutput
 from py_smell_agents.transformation.apply_refactoring import apply_refactoring
 
 TEST_SERVICE = "tests/test_service.py"
-
-
-def refactoring(*edits):
-    return RefactoringOutput(
-        edits=[Edit(file=f, old_code=old, new_code=new) for f, old, new in edits],
-        justification="teste",
-    )
 
 
 def read(project, file=SERVICE):
@@ -43,7 +35,6 @@ def test_tolerates_different_indentation(smelly_copy):
 
 
 def test_repeated_snippet_is_resolved_by_occurrence_function(smelly_copy):
-    # "return 0" aparece em shipping_cost (linha 31) e em parse_quantity (40)
     empty_catch = occurrence(
         "Empty catch block", "parse_quantity", 38, "Empty catch block found."
     )

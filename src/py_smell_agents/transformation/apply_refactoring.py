@@ -1,5 +1,4 @@
-"""ApplyRefactoring: aplica nos arquivos o RefactoringOutput do agente.
-"""
+"""ApplyRefactoring: aplica nos arquivos o RefactoringOutput do agente."""
 
 import ast
 import difflib
