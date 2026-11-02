@@ -7,6 +7,8 @@ from langchain_openai import ChatOpenAI
 
 load_dotenv()
 
+MAX_RETRIES = 6
+
 
 def get_llm(temperature: float = 0.0) -> ChatOpenAI:
     model = os.getenv("LLM_MODEL")
@@ -20,4 +22,6 @@ def get_llm(temperature: float = 0.0) -> ChatOpenAI:
         api_key=api_key,
         base_url=os.getenv("LLM_BASE_URL") or None,
         temperature=temperature,
+        reasoning_effort=os.getenv("LLM_REASONING_EFFORT") or None,
+        max_retries=MAX_RETRIES,
     )

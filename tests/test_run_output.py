@@ -1,6 +1,6 @@
 from helpers import SERVICE
 
-from py_smell_agents.contracts import OccurrenceOutcome
+from py_smell_agents.contracts import AttemptRecord, OccurrenceOutcome
 from py_smell_agents.run_output import RunOutput, patch_name
 from py_smell_agents.workspace_manager import WorkspaceManager
 
@@ -12,6 +12,7 @@ def test_paths_follow_project_module_and_run(smelly_repo, tmp_path):
     base = tmp_path / "runs" / "repo" / "orders.service"
     assert output.smells_path == base / "smells_detected_run-1.json"
     assert output.outcomes_path == base / "occurrence_outcomes_run-1.jsonl"
+    assert output.attempts_path == base / "attempts_run-1.jsonl"
     assert output.diffs_dir == base / "diffs_run-1"
 
 
@@ -38,12 +39,22 @@ def test_outcomes_are_appended_and_reset_clears_old_results(tmp_path):
         model="m",
         temperature=0.0,
     )
+    attempt = AttemptRecord(
+        run_id=output.run_id,
+        occurrence_id=outcome.occurrence_id,
+        attempt=1,
+        reason="no_output",
+        error="No valid RefactoringOutput was returned.",
+    )
     output.append_outcome(outcome)
     output.append_outcome(outcome)
+    output.append_attempt(attempt)
     output.write_patch(outcome.occurrence_id, "diff\n")
     assert len(output.outcomes_path.read_text("utf-8").splitlines()) == 2
+    assert output.attempts_path.read_text("utf-8") == attempt.to_json_line() + "\n"
     assert (output.diffs_dir / "Magic number_shipping_cost_32_10.patch").exists()
 
     output.reset()
     assert not output.outcomes_path.exists()
+    assert not output.attempts_path.exists()
     assert not output.diffs_dir.exists()

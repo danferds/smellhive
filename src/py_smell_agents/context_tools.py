@@ -5,6 +5,7 @@ inglês porque vão para o prompt do LLM.
 """
 
 import ast
+from collections.abc import Iterable
 from pathlib import Path
 
 import jedi
@@ -143,8 +144,7 @@ class CodeContext:
         return path.read_text(encoding="utf-8").splitlines()
 
     def _numbered(self, path: Path, start: int, end: int) -> str:
-        lines = self._lines(path)[start - 1 : end]
-        body = "\n".join(f"{n:>4} | {text}" for n, text in enumerate(lines, start))
+        body = number_lines(self._lines(path), range(start, end + 1))
         return f"# {self._rel(path)}:{start}-{end}\n{body}"
 
     def _rel(self, path: Path) -> str:
@@ -153,6 +153,11 @@ class CodeContext:
 
 def make_context_tools(repo_root: str | Path) -> list[BaseTool]:
     return CodeContext(repo_root).tools()
+
+
+def number_lines(lines: list[str], numbers: Iterable[int]) -> str:
+    """Linhas no formato mostrado ao agente: '  32 | código'."""
+    return "\n".join(f"{n:>4} | {lines[n - 1]}" for n in numbers)
 
 
 def _import_lines(path: Path) -> set[int]:

@@ -34,6 +34,21 @@ def test_tolerates_different_indentation(smelly_copy):
     ]
 
 
+def test_ignores_line_numbers_copied_from_the_listings(smelly_copy):
+    output = refactoring(
+        (SERVICE, "10 | CENTS = 2", "10 | CENTS = 2\n11 | BASE_SHIPPING = 10"),
+        (
+            SERVICE,
+            "  31 |         return 0.0\n  32 |     return weight * 2.5 + 10",
+            "  31 |         return 0.0\n  32 |     return weight * 2.5 + BASE_SHIPPING",
+        ),
+    )
+    assert apply_refactoring(smelly_copy, output, MAGIC_10).applied
+    lines = read(smelly_copy).splitlines()
+    assert lines[9:11] == ["CENTS = 2", "BASE_SHIPPING = 10"]
+    assert lines[32] == "    return weight * 2.5 + BASE_SHIPPING"
+
+
 def test_repeated_snippet_is_resolved_by_occurrence_function(smelly_copy):
     empty_catch = occurrence(
         "Empty catch block", "parse_quantity", 38, "Empty catch block found."

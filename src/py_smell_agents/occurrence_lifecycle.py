@@ -1,5 +1,4 @@
-"""Ciclo de vida de uma ocorrência como subgrafo LangGraph.
-"""
+"""Ciclo de vida de uma ocorrência como subgrafo LangGraph."""
 
 import sys
 import time
@@ -17,6 +16,7 @@ from py_smell_agents.agents.base import (
 from py_smell_agents.analysis.structural_analyzer import ProjectStructure
 from py_smell_agents.contracts import (
     MAX_ATTEMPTS,
+    AttemptRecord,
     Occurrence,
     OccurrenceOutcome,
     Reason,
@@ -58,10 +58,12 @@ class OccurrenceState(TypedDict, total=False):
     attempt_reasons: list[Reason | None]
     last_reason: Reason | None  # motivo da falha da tentativa atual
     previous: PreviousAttempt | None
-    refactoring: RefactoringOutput
+    refactoring: RefactoringOutput | None  # None se o agente não respondeu
+    tool_calls: list[str]  # da tentativa atual
+    attempt_tokens: TokenUsage  # da tentativa atual
     files_changed: list[str]
-    validation: ValidationResult | None  # None se a tentativa falhou ao aplicar
-    tokens: TokenUsage
+    validation: ValidationResult | None  # None se a tentativa falhou antes
+    tokens: TokenUsage  # soma das tentativas
     # saída
     outcome: OccurrenceOutcome
     smells_after: list[Occurrence]  # detecção do arquivo alvo ao final
@@ -97,18 +99,20 @@ def raciocinando(state: OccurrenceState, runtime: Ctx) -> dict:
             previous=state["previous"],
         )
     )
-    tokens = state["tokens"]
-    return {
+    update = {
         "attempt": attempt,
         "refactoring": response.output,
-        "tokens": TokenUsage(
-            input=tokens.input + response.tokens.input,
-            output=tokens.output + response.tokens.output,
-        ),
+        "tool_calls": response.tool_calls,
+        "attempt_tokens": response.tokens,
+        "tokens": state["tokens"] + response.tokens,
         "last_reason": None,
         "files_changed": [],
         "validation": None,
     }
+    if response.output is None:
+        error = response.error or "The agent returned no refactoring."
+        update |= _end_attempt(state | update, ctx, "no_output", error)
+    return update
 
 
 def aplicando(state: OccurrenceState, runtime: Ctx) -> dict:
@@ -117,7 +121,7 @@ def aplicando(state: OccurrenceState, runtime: Ctx) -> dict:
         ctx.workspace.path, state["refactoring"], state["occurrence"]
     )
     if not result.applied:
-        return _failure(state, result.reason, result.error)
+        return _end_attempt(state, ctx, result.reason, result.error)
     return {"files_changed": result.files_changed}
 
 
@@ -139,8 +143,8 @@ def validando(state: OccurrenceState, runtime: Ctx) -> dict:
         "baseline_outcomes": tests.outcomes,
     }
     if result.success:
-        return update | {"attempt_reasons": [*state["attempt_reasons"], None]}
-    return update | _failure(state, result.reason, result.error)
+        return update | _end_attempt(state, ctx)
+    return update | _end_attempt(state, ctx, result.reason, result.error)
 
 
 def restaurando(state: OccurrenceState, runtime: Ctx) -> dict:
@@ -171,10 +175,32 @@ def nao_resolvida(state: OccurrenceState, runtime: Ctx) -> dict:
     return {"outcome": _record(state, runtime.context, resolved=False)}
 
 
-def _failure(state: OccurrenceState, reason: Reason, error: str) -> dict:
+def _end_attempt(
+    state: OccurrenceState,
+    ctx: LifecycleContext,
+    reason: Reason | None = None,
+    error: str | None = None,
+) -> dict:
+    """Fecha a tentativa: grava a resposta do agente no attempts_run-<n>.jsonl
+    e, se ela falhou, guarda o motivo e o erro para a próxima tentativa."""
+    ctx.output.append_attempt(
+        AttemptRecord(
+            run_id=ctx.output.run_id,
+            occurrence_id=state["occurrence"].occurrence_id,
+            attempt=state["attempt"],
+            reason=reason,
+            error=error,
+            output=state["refactoring"],
+            tool_calls=state["tool_calls"],
+            tokens=state["attempt_tokens"],
+        )
+    )
+    reasons = [*state["attempt_reasons"], reason]
+    if reason is None:
+        return {"attempt_reasons": reasons}
     return {
         "last_reason": reason,
-        "attempt_reasons": [*state["attempt_reasons"], reason],
+        "attempt_reasons": reasons,
         "previous": PreviousAttempt(
             output=state["refactoring"], reason=reason, error=error
         ),
@@ -187,6 +213,10 @@ def _after_attempt_step(state: OccurrenceState, runtime: Ctx, success_node: str)
     if state["attempt"] < runtime.context.max_attempts:
         return "Restaurando"
     return "Revertendo"
+
+
+def _after_reasoning(state: OccurrenceState, runtime: Ctx) -> str:
+    return _after_attempt_step(state, runtime, "Aplicando")
 
 
 def _after_apply(state: OccurrenceState, runtime: Ctx) -> str:
@@ -244,7 +274,9 @@ def build_lifecycle_graph():
 
     graph.add_edge(START, "Baseline")
     graph.add_edge("Baseline", "Raciocinando")
-    graph.add_edge("Raciocinando", "Aplicando")
+    graph.add_conditional_edges(
+        "Raciocinando", _after_reasoning, ["Aplicando", "Restaurando", "Revertendo"]
+    )
     graph.add_conditional_edges(
         "Aplicando", _after_apply, ["Validando", "Restaurando", "Revertendo"]
     )

@@ -31,6 +31,7 @@ LONG_PARAMS = occurrence(
 
 def refactoring(*edits, justification="teste"):
     return RefactoringOutput(
+        plan="plano",
         edits=[Edit(file=f, old_code=old, new_code=new) for f, old, new in edits],
         justification=justification,
     )
@@ -49,9 +50,12 @@ RENAME_PARAM = [
 ]
 
 
+NO_OUTPUT_ERROR = "No valid RefactoringOutput was returned."
+
+
 class ScriptedAgent:
-    """Agente simulado: devolve uma resposta pré-definida por tentativa e
-    guarda as requisições recebidas."""
+    """Agente simulado: devolve uma resposta pré-definida por tentativa (None =
+    sem resposta válida) e guarda as requisições recebidas."""
 
     def __init__(self, *outputs):
         self.outputs = list(outputs)
@@ -61,4 +65,9 @@ class ScriptedAgent:
     def refactor(self, request):
         self.requests.append(request)
         output = self.outputs[request.attempt - 1]
-        return AgentResponse(output=output, tokens=self.tokens)
+        return AgentResponse(
+            output=output,
+            error=None if output else NO_OUTPUT_ERROR,
+            tokens=self.tokens,
+            tool_calls=["read_function(file='orders/service.py', name='x')"],
+        )

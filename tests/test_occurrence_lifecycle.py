@@ -1,3 +1,4 @@
+import json
 import subprocess
 from types import SimpleNamespace
 
@@ -5,6 +6,7 @@ import pytest
 from helpers import (
     BASE_CONSTANT,
     MAGIC_FIX,
+    NO_OUTPUT_ERROR,
     SERVICE,
     ScriptedAgent,
     refactoring,
@@ -32,6 +34,7 @@ BREAKS_TESTS = refactoring(
     (SERVICE, "CENTS = 2\n", "CENTS = 2\nBASE_SHIPPING = 12\n"), MAGIC_FIX
 )
 KEEPS_SMELL = refactoring((SERVICE, "weight * 2.5 + 10", "weight * 2.50 + 10"))
+NO_OUTPUT = None
 CORRECT = refactoring(
     BASE_CONSTANT, MAGIC_FIX, justification="Constante nomeada para o frete base."
 )
@@ -97,6 +100,18 @@ def test_resolved_on_third_attempt(lifecycle):
     # resultados gravados e commit no branch da execução
     lines = lifecycle.output.outcomes_path.read_text("utf-8").splitlines()
     assert lines == [outcome.to_json_line()]
+    attempts = [json.loads(line) for line in attempts_lines(lifecycle)]
+    assert [a.get("reason") for a in attempts] == [
+        "snippet_not_found",
+        "syntax_error",
+        None,
+    ]
+    assert [a["attempt"] for a in attempts] == [1, 2, 3]
+    assert attempts[2]["output"]["plan"] == "plano"
+    assert attempts[2]["tokens"] == {"input": 100, "output": 20}
+    assert attempts[2]["tool_calls"] == [
+        "read_function(file='orders/service.py', name='x')"
+    ]
     patch = lifecycle.output.diffs_dir / "Magic number_shipping_cost_32_10.patch"
     assert "+BASE_SHIPPING = 10" in patch.read_text("utf-8")
     message = subprocess.run(
@@ -116,7 +131,7 @@ def test_unresolved_after_five_failures(lifecycle):
     originals = {f: (workspace.path / f).read_bytes() for f in (SERVICE, TEST_SERVICE)}
 
     state, agent = lifecycle.run(
-        NOT_FOUND, WEAKENS_TESTS, SYNTAX_ERROR, BREAKS_TESTS, KEEPS_SMELL
+        NOT_FOUND, WEAKENS_TESTS, NO_OUTPUT, BREAKS_TESTS, KEEPS_SMELL
     )
     outcome = state["outcome"]
 
@@ -125,10 +140,16 @@ def test_unresolved_after_five_failures(lifecycle):
     assert outcome.attempt_reasons == [
         "snippet_not_found",
         "tests_weakened",
-        "syntax_error",
+        "no_output",
         "tests_failed",
         "smell_not_removed",
     ]
+    # tentativa sem resposta: nada é aplicado e a próxima recebe o erro
+    assert agent.requests[3].previous.reason == "no_output"
+    assert agent.requests[3].previous.output is None
+    assert agent.requests[3].previous.error == NO_OUTPUT_ERROR
+    no_output = json.loads(attempts_lines(lifecycle)[2])
+    assert no_output["reason"] == "no_output" and "output" not in no_output
     assert outcome.reason == "smell_not_removed"
     assert outcome.last_error.startswith("DPy still reports the smell: Magic number 10")
     assert (outcome.syntax_ok, outcome.smell_removed, outcome.tests_ok) == (
@@ -147,3 +168,8 @@ def test_unresolved_after_five_failures(lifecycle):
         assert (workspace.path / file).read_bytes() == data
     assert not lifecycle.output.diffs_dir.exists()
     assert len(lifecycle.output.outcomes_path.read_text("utf-8").splitlines()) == 1
+    assert len(attempts_lines(lifecycle)) == 5
+
+
+def attempts_lines(lifecycle):
+    return lifecycle.output.attempts_path.read_text("utf-8").splitlines()

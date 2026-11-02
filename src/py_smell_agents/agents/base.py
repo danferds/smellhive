@@ -1,5 +1,4 @@
-"""Contrato comum dos 11 agentes de refatoração.
-"""
+"""Contrato comum dos 11 agentes de refatoração."""
 
 from typing import Protocol
 
@@ -10,7 +9,7 @@ from py_smell_agents.contracts import Occurrence, Reason, RefactoringOutput, Tok
 
 
 class PreviousAttempt(BaseModel):
-    output: RefactoringOutput
+    output: RefactoringOutput | None  # None se o agente não respondeu
     reason: Reason
     error: str
 
@@ -23,8 +22,10 @@ class AgentRequest(BaseModel):
 
 
 class AgentResponse(BaseModel):
-    output: RefactoringOutput
+    output: RefactoringOutput | None = None  # None: sem resposta válida (ver error)
+    error: str | None = None
     tokens: TokenUsage = TokenUsage()
+    tool_calls: list[str] = []  # ferramentas de contexto chamadas, para o registro
 
 
 class RefactoringAgent(Protocol):

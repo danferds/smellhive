@@ -2,6 +2,7 @@
 
 import ast
 import difflib
+import re
 import textwrap
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,6 +15,7 @@ from py_smell_agents.transformation.edit_guard import weakened_tests
 
 HINT_MIN_RATIO = 0.6
 HINT_CANDIDATES = 20
+LINE_NUMBER = re.compile(r"^ *\d+ ?\| ?")  # prefixo das listagens: "  32 | "
 
 
 @dataclass(frozen=True)
@@ -86,7 +88,19 @@ def _replace(text: str, old: str, new: str, scope: tuple[int, int] | None) -> st
     old, new = old.replace("\r\n", "\n"), new.replace("\r\n", "\n")
     if not old.strip():
         raise EditError("old_code is empty; copy the exact code to be replaced.")
+    try:
+        return _replace_snippet(text, old, new, scope)
+    except SnippetNotFound:
+        if not _has_line_numbers(old):
+            raise
+    return _replace_snippet(
+        text, _strip_line_numbers(old), _strip_line_numbers(new), scope
+    )
 
+
+def _replace_snippet(
+    text: str, old: str, new: str, scope: tuple[int, int] | None
+) -> str:
     starts = _find_all(text, old)
     if starts:
         lines = [text.count("\n", 0, start) + 1 for start in starts]
@@ -154,6 +168,15 @@ def _function_scope(text: str, occurrence: Occurrence) -> tuple[int, int] | None
         return None
     first = min([node.lineno, *(d.lineno for d in node.decorator_list)])
     return first, node.end_lineno
+
+
+def _has_line_numbers(code: str) -> bool:
+    lines = [line for line in code.split("\n") if line.strip()]
+    return all(LINE_NUMBER.match(line) for line in lines)
+
+
+def _strip_line_numbers(code: str) -> str:
+    return "\n".join(LINE_NUMBER.sub("", line, count=1) for line in code.split("\n"))
 
 
 def _trim(lines: list[str]) -> list[str]:

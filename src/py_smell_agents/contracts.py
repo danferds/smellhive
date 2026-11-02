@@ -29,6 +29,7 @@ Reason = Literal[
     "syntax_error",
     "snippet_not_found",
     "tests_weakened",
+    "no_output",  # o agente não devolveu um RefactoringOutput válido
     "removed_by_other_occurrence",
 ]
 
@@ -67,17 +68,26 @@ class Edit(BaseModel):
     file: str = Field(description="Path of the file, relative to the repository root.")
     old_code: str = Field(
         description="Exact snippet of the current code to replace, copied verbatim "
-        "with its indentation."
+        "with its indentation and without the line-number prefix of the listings "
+        "(the '  32 | ' part)."
     )
     new_code: str = Field(description="Code that replaces old_code.")
 
 
+# Resposta de todo agente. A docstring e as descrições vão para o LLM, por isso em inglês. 
+# O plan vem antes das edições para o modelo raciocinar antes de escrevê-las.
 class RefactoringOutput(BaseModel):
-    """Resposta estruturada que todo agente de refatoração devolve."""
+    """Your answer: a plan, the edits that remove the smell and a justification."""
 
+    plan: str = Field(
+        description="Reasoning written before the edits: what DPy reports and where, "
+        "the refactoring to apply, other code that must change (callers, imports, "
+        "tests) and why behavior is preserved."
+    )
     edits: list[Edit] = Field(min_length=1, description="Edits to apply, in order.")
     justification: str = Field(
-        description="Why these edits remove the smell and preserve behavior."
+        description="One or two sentences on why the edits remove the smell and "
+        "preserve behavior; used as the commit message."
     )
 
 
@@ -93,6 +103,28 @@ class TestSummary(BaseModel):
 class TokenUsage(BaseModel):
     input: int = 0
     output: int = 0
+
+    def __add__(self, other: "TokenUsage") -> "TokenUsage":
+        return TokenUsage(
+            input=self.input + other.input, output=self.output + other.output
+        )
+
+
+class AttemptRecord(BaseModel):
+    """Uma linha do attempts_run-<n>.jsonl: a resposta do agente numa tentativa."""
+
+    run_id: str
+    occurrence_id: str
+    attempt: int
+    reason: Reason | None = None  # None = tentativa bem-sucedida
+    error: str | None = None
+    output: RefactoringOutput | None = None  # None se o agente não respondeu
+    tool_calls: list[str] = []
+    tokens: TokenUsage = TokenUsage()
+    timestamp: str = Field(default_factory=utc_now)
+
+    def to_json_line(self) -> str:
+        return self.model_dump_json(exclude_none=True)
 
 
 class OccurrenceOutcome(BaseModel):

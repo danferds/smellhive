@@ -1,0 +1,110 @@
+from itertools import count
+
+import httpx
+import openai
+from helpers import MAGIC_10, SERVICE
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage
+
+from py_smell_agents.agents.base import AgentRequest
+from py_smell_agents.agents.magic_number import MagicNumberAgent
+from py_smell_agents.analysis.structural_analyzer import analyze_structure
+from py_smell_agents.contracts import TokenUsage
+
+ANSWER = {
+    "plan": "Constante para o frete base.",
+    "edits": [
+        {
+            "file": SERVICE,
+            "old_code": "CENTS = 2\n",
+            "new_code": "CENTS = 2\nBASE_SHIPPING = 10\n",
+        },
+        {
+            "file": SERVICE,
+            "old_code": "weight * 2.5 + 10",
+            "new_code": "weight * 2.5 + BASE_SHIPPING",
+        },
+    ],
+    "justification": "Constante nomeada.",
+}
+CALL_IDS = count()
+
+
+class FakeModel(GenericFakeChatModel):
+    """Modelo com respostas pré-definidas; aceita as ferramentas sem usá-las."""
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+
+class RejectingModel(FakeModel):
+    """Provedor que recusa a resposta do modelo (erro 400)."""
+
+    def _generate(self, *args, **kwargs):
+        request = httpx.Request("POST", "https://llm.test/chat/completions")
+        raise openai.BadRequestError(
+            "Failed to call a function.",
+            response=httpx.Response(400, request=request),
+            body=None,
+        )
+
+
+def ai(*calls, text=""):
+    return AIMessage(
+        content=text,
+        tool_calls=[
+            {"name": name, "args": args, "id": f"call_{next(CALL_IDS)}"}
+            for name, args in calls
+        ],
+        usage_metadata={"input_tokens": 100, "output_tokens": 20, "total_tokens": 120},
+    )
+
+
+def refactor(project, *messages, model=FakeModel, max_model_calls=10):
+    agent = MagicNumberAgent(model(messages=iter(messages)), project, max_model_calls)
+    request = AgentRequest(
+        occurrence=MAGIC_10,
+        structure=analyze_structure(project, SERVICE),
+        attempt=1,
+    )
+    return agent.refactor(request)
+
+
+def test_reads_context_then_answers(smelly_copy):
+    response = refactor(
+        smelly_copy,
+        ai(("read_function", {"file": SERVICE, "name": "shipping_cost"})),
+        ai(("RefactoringOutput", ANSWER)),
+    )
+    assert response.output.model_dump() == ANSWER
+    assert response.error is None
+    assert response.tokens == TokenUsage(input=200, output=40)  # as duas chamadas
+    assert response.tool_calls == [
+        "read_function(file='orders/service.py', name='shipping_cost')"
+    ]
+
+
+def test_text_answer_is_no_output(smelly_copy):
+    response = refactor(smelly_copy, ai(text="I would add a constant."))
+    assert response.output is None
+    assert response.error == (
+        "No valid RefactoringOutput was returned.\n"
+        "Last message: I would add a constant."
+    )
+    assert response.tokens == TokenUsage(input=100, output=20)
+
+
+def test_invalid_output_until_the_call_limit(smelly_copy):
+    invalid = ai(("RefactoringOutput", ANSWER | {"edits": []}))
+    response = refactor(smelly_copy, invalid, invalid, max_model_calls=2)
+    assert response.output is None
+    assert "Last message: Model call limits exceeded" in response.error
+    assert "Last RefactoringOutput error:" in response.error
+    assert response.tokens == TokenUsage(input=200, output=40)
+
+
+def test_provider_rejection_is_no_output(smelly_copy):
+    response = refactor(smelly_copy, model=RejectingModel)
+    assert response.output is None
+    assert response.error.startswith("The provider rejected the model's response:")
+    assert "Failed to call a function." in response.error

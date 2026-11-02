@@ -3,6 +3,7 @@
 Os nomes levam o número da execução, o mesmo do branch refactor/<módulo>/run-<n>:
     smells_detected_run-<n>.json
     occurrence_outcomes_run-<n>.jsonl
+    attempts_run-<n>.jsonl
     diffs_run-<n>/<occurrence_id>.patch
 """
 
@@ -11,7 +12,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from py_smell_agents.contracts import OccurrenceOutcome
+from py_smell_agents.contracts import AttemptRecord, OccurrenceOutcome
 from py_smell_agents.workspace_manager import WorkspaceManager
 
 RUNS_DIR = Path(__file__).resolve().parents[2] / "runs"
@@ -44,18 +45,29 @@ class RunOutput:
         return self.directory / f"occurrence_outcomes_run-{self.run}.jsonl"
 
     @property
+    def attempts_path(self) -> Path:
+        return self.directory / f"attempts_run-{self.run}.jsonl"
+
+    @property
     def diffs_dir(self) -> Path:
         return self.directory / f"diffs_run-{self.run}"
 
     def reset(self) -> None:
         self.smells_path.unlink(missing_ok=True)
         self.outcomes_path.unlink(missing_ok=True)
+        self.attempts_path.unlink(missing_ok=True)
         shutil.rmtree(self.diffs_dir, ignore_errors=True)
 
     def append_outcome(self, outcome: OccurrenceOutcome) -> None:
+        self._append(self.outcomes_path, outcome.to_json_line())
+
+    def append_attempt(self, attempt: AttemptRecord) -> None:
+        self._append(self.attempts_path, attempt.to_json_line())
+
+    def _append(self, path: Path, line: str) -> None:
         self.directory.mkdir(parents=True, exist_ok=True)
-        with self.outcomes_path.open("a", encoding="utf-8", newline="\n") as f:
-            f.write(outcome.to_json_line() + "\n")
+        with path.open("a", encoding="utf-8", newline="\n") as f:
+            f.write(line + "\n")
 
     def write_patch(self, occurrence_id: str, patch: str) -> Path:
         self.diffs_dir.mkdir(parents=True, exist_ok=True)

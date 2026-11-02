@@ -101,13 +101,20 @@ def test_inconsistent_outcomes_are_rejected(overrides):
         resolved(**overrides)
 
 
-def test_refactoring_output_requires_an_edit():
-    output = RefactoringOutput.model_validate(
-        {
-            "edits": [{"file": "a.py", "old_code": "x = 42", "new_code": "x = N"}],
-            "justification": "constante nomeada",
-        }
-    )
-    assert output.edits[0].new_code == "x = N"
+def test_refactoring_output_requires_a_plan_and_an_edit():
+    data = {
+        "plan": "trocar 42 por N",
+        "edits": [{"file": "a.py", "old_code": "x = 42", "new_code": "x = N"}],
+        "justification": "constante nomeada",
+    }
+    assert RefactoringOutput.model_validate(data).edits[0].new_code == "x = N"
     with pytest.raises(ValidationError):
-        RefactoringOutput(edits=[], justification="nada")
+        RefactoringOutput.model_validate(data | {"edits": []})
+    with pytest.raises(ValidationError):
+        RefactoringOutput.model_validate(data | {"plan": None})
+
+
+def test_plan_comes_before_the_edits_in_the_schema():
+    # o modelo gera os campos nessa ordem: raciocina antes de editar
+    fields = list(RefactoringOutput.model_json_schema()["properties"])
+    assert fields == ["plan", "edits", "justification"]
