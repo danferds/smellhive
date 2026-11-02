@@ -11,6 +11,7 @@ from py_smell_agents.agents.magic_number import MagicNumberAgent
 from py_smell_agents.analysis.smell_detector import detect_occurrences, dpy_path
 from py_smell_agents.analysis.structural_analyzer import analyze_structure
 from py_smell_agents.config import get_llm
+from py_smell_agents.graph import RunConfig, run_file
 from py_smell_agents.occurrence_lifecycle import LifecycleContext, run_occurrence
 from py_smell_agents.run_output import RunOutput
 
@@ -43,6 +44,18 @@ def test_magic_number_agent_resolves_occurrence(workspace, tmp_path, occurrence_
     show(output.attempts_path.read_text("utf-8"))
     show(state["outcome"].to_json_line())
     assert state["outcome"].status == "resolved", state["outcome"].last_error
+
+
+def test_run_file_resolves_the_magic_numbers(smelly_repo, tmp_path):
+    runs = tmp_path / "runs"
+    config = RunConfig(runs_dir=str(runs))
+    summary = run_file(smelly_repo, SERVICE, ["Magic number"], config)
+
+    results = runs / "repo" / "orders.service"
+    show((results / "attempts_run-1.jsonl").read_text("utf-8"))
+    show(summary.model_dump_json(indent=2))
+    assert summary.status == "complete", summary.error
+    assert "unresolved" not in summary.outcomes
 
 
 def show(text):

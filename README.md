@@ -145,8 +145,10 @@ Cada agente é especializado em um smell e herda de `SmellAgent`
 ([smell_agent.py](src/py_smell_agents/agents/smell_agent.py)): um `create_agent`
 do LangChain com as CodeContextTools e o `RefactoringOutput` como ferramenta de
 saída (só exige tool calling do modelo). Cada tentativa pode fazer até 10
-chamadas ao modelo. Respostas em texto, o limite de chamadas atingido ou uma
-resposta recusada pelo provedor contam como `no_output`.
+chamadas ao modelo. Uma resposta recusada pelo provedor (por exemplo, quando o
+modelo não chama nenhuma ferramenta) é pedida de novo até 2 vezes dentro da
+mesma tentativa. Respostas em texto, o limite de chamadas atingido ou recusas
+que persistem contam como `no_output`.
 
 O system prompt ([prompts.py](src/py_smell_agents/agents/prompts.py)) é em
 inglês e tem, nesta ordem:
@@ -179,6 +181,52 @@ from py_smell_agents.agents.prompts import system_prompt
 print(system_prompt(MagicNumberAgent.prompt))
 ```
 
+## Execução de um arquivo
+
+O grafo principal ([graph.py](src/py_smell_agents/graph.py)) faz uma execução
+sobre um arquivo, a partir só do repositório e do caminho do arquivo:
+
+Preparando → SmellDetector → StructuralAnalyzer → RefactorSupervisor ⇄
+Ocorrencia → Finalizando
+
+- **Preparando:** cria o worktree e o branch `refactor/<módulo>/run-<n>` e grava
+  o `summary_run-<n>.json` como `incomplete`.
+- **SmellDetector** e **StructuralAnalyzer:** detectam os smells do arquivo (só
+  os tipos escolhidos entram na fila) e levantam a estrutura dele.
+- **RefactorSupervisor** ([refactor_supervisor.py](src/py_smell_agents/refactor_supervisor.py)):
+  escolhe a próxima ocorrência e o agente do tipo dela. Os smells locais vêm
+  primeiro e Long method e Complex method por último, porque a extração de
+  método move código para funções novas; em cada grupo, vale a ordem das
+  linhas. Depois de cada ocorrência resolvida, reencontra as pendentes no
+  arquivo alterado (mesma chave e a linha mais próxima da prevista pelo diff);
+  as que sumiram ficam `skipped`, com `removed_by`.
+- **Ocorrencia:** o ciclo de vida da ocorrência. O agente recebe a posição
+  atual dela; o id e a linha registrados continuam os da detecção inicial.
+- **Finalizando:** remove o worktree (o branch fica) e fecha o summary como
+  `complete`.
+
+Se algo falhar no meio (por exemplo, o provedor fora do ar mesmo depois das
+novas tentativas), a execução vai direto para Finalizando: o worktree é
+removido, o branch e os resultados parciais ficam, e o summary fica
+`incomplete`, com o erro. Uma execução interrompida à força também fica
+`incomplete`, porque o summary só muda no fim.
+
+```bash
+uv run py-smell-agents caminho/do/repo pacote/modulo.py
+uv run py-smell-agents caminho/do/repo pacote/modulo.py --smells "Magic number" \
+    --temperature 0.2 --python caminho/do/projeto/.venv/Scripts/python.exe
+```
+
+Sem `--smells`, a execução processa todos os tipos que já têm agente. O
+`--python` é o interpretador do projeto alvo, usado para rodar os testes dele
+(padrão: o deste projeto). No código:
+
+```python
+from py_smell_agents.graph import RunConfig, run_file
+
+summary = run_file("caminho/do/repo", "pacote/modulo.py", ["Magic number"], RunConfig())
+```
+
 ## Resultados de cada execução
 
 Cada execução grava em `runs/<projeto>/<módulo>/`
@@ -191,18 +239,20 @@ runs/loja-api/orders.service/
   occurrence_outcomes_run-1.jsonl   # uma linha por ocorrência
   attempts_run-1.jsonl              # resposta do agente em cada tentativa
   diffs_run-1/<occurrence_id>.patch # diff de cada ocorrência resolvida
+  summary_run-1.json                # complete/incomplete, tipos, modelo, totais
 ```
 
 O `run_id` dentro dos JSONs é `<projeto>/<módulo>/run-<n>`. Se um branch for
 apagado e o número reutilizado, os resultados antigos com esse número são
 substituídos. O `attempts_run-<n>.jsonl` guarda, por tentativa, o plano, as
 edições, a justificativa, o motivo e o erro da falha, as ferramentas chamadas e
-os tokens; serve para entender as falhas e ajustar os prompts.
+os tokens; serve para entender as falhas e ajustar os prompts. Na análise,
+descarte as execuções cujo `summary_run-<n>.json` não esteja `complete`.
 
 ## Comandos
 
 ```bash
-uv run py-smell-agents   # executa o grafo
+uv run py-smell-agents <repo> <arquivo>  # uma execução sobre o arquivo
 uv run pytest            # testes
 uv run pytest -m llm -s  # testes com o LLM do .env (gastam tokens)
 uv run ruff check .      # lint
@@ -218,6 +268,7 @@ src/py_smell_agents/
   context_tools.py    # CodeContextTools (leitura de código e referências com jedi)
   contracts.py        # ocorrência, RefactoringOutput, registro do occurrence_outcomes.jsonl
   graph.py            # grafo principal (registrado em langgraph.json)
+  refactor_supervisor.py # RefactorSupervisor (ordem, agente de cada tipo, ocorrências pendentes)
   occurrence_lifecycle.py # ciclo de vida da ocorrência (subgrafo LangGraph)
   run_output.py       # resultados de cada execução em runs/
   project_index.py    # grafo de imports e testes relacionados a um arquivo

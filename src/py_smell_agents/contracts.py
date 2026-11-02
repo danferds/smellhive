@@ -23,6 +23,7 @@ SmellType = Literal[
 SMELL_TYPES: tuple[str, ...] = get_args(SmellType)
 
 Status = Literal["resolved", "unresolved", "skipped"]
+RunStatus = Literal["complete", "incomplete"]
 Reason = Literal[
     "tests_failed",
     "smell_not_removed",
@@ -73,9 +74,6 @@ class Edit(BaseModel):
     )
     new_code: str = Field(description="Code that replaces old_code.")
 
-
-# Resposta de todo agente. A docstring e as descrições vão para o LLM, por isso em inglês. 
-# O plan vem antes das edições para o modelo raciocinar antes de escrevê-las.
 class RefactoringOutput(BaseModel):
     """Your answer: a plan, the edits that remove the smell and a justification."""
 
@@ -170,3 +168,22 @@ class OccurrenceOutcome(BaseModel):
 
     def to_json_line(self) -> str:
         return self.model_dump_json(exclude_none=True)
+
+
+class RunSummary(BaseModel):
+    """Conteúdo do summary_run-<n>.json. É gravado no início como incomplete e
+    só passa a complete se a execução terminar sem erro."""
+
+    run_id: str
+    target_file: str
+    branch: str
+    status: RunStatus = "incomplete"
+    error: str | None = None
+    smell_types: list[SmellType]  # tipos processados nesta execução
+    model: str
+    temperature: float
+    outcomes: dict[str, int] = {}  # ocorrências por status
+    tokens: TokenUsage = TokenUsage()
+    started_at: str = Field(default_factory=utc_now)
+    finished_at: str | None = None
+    duration_s: float | None = None

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import openai
 from langchain.agents import create_agent
-from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.agents.middleware import ModelCallLimitMiddleware, ModelRetryMiddleware
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseChatModel
@@ -19,6 +19,7 @@ from py_smell_agents.context_tools import CodeContext
 from py_smell_agents.contracts import RefactoringOutput, TokenUsage
 
 MAX_MODEL_CALLS = 10  # por tentativa: leituras de contexto + resposta final
+PROVIDER_RETRIES = 2
 OUTPUT_TOOL = RefactoringOutput.__name__
 MAX_ERROR_CHARS = 500
 
@@ -39,7 +40,14 @@ class SmellAgent:
             self.context.tools(),
             system_prompt=self.system_prompt,
             response_format=ToolStrategy(RefactoringOutput),
-            middleware=[ModelCallLimitMiddleware(run_limit=max_model_calls)],
+            middleware=[
+                ModelCallLimitMiddleware(run_limit=max_model_calls),
+                ModelRetryMiddleware(
+                    max_retries=PROVIDER_RETRIES,
+                    retry_on=(openai.BadRequestError,),
+                    on_failure="error",
+                ),
+            ],
         )
 
     def refactor(self, request: AgentRequest) -> AgentResponse:

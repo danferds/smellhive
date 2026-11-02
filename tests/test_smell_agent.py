@@ -31,22 +31,25 @@ CALL_IDS = count()
 
 
 class FakeModel(GenericFakeChatModel):
-    """Modelo com respostas pré-definidas; aceita as ferramentas sem usá-las."""
+    """Modelo com respostas pré-definidas; aceita as ferramentas sem usá-las.
+    As primeiras `rejections` chamadas são recusadas pelo "provedor" (400)."""
+
+    rejections: int = 0
+    calls: int = 0
 
     def bind_tools(self, tools, **kwargs):
         return self
 
-
-class RejectingModel(FakeModel):
-    """Provedor que recusa a resposta do modelo (erro 400)."""
-
     def _generate(self, *args, **kwargs):
-        request = httpx.Request("POST", "https://llm.test/chat/completions")
-        raise openai.BadRequestError(
-            "Failed to call a function.",
-            response=httpx.Response(400, request=request),
-            body=None,
-        )
+        self.calls += 1
+        if self.calls <= self.rejections:
+            request = httpx.Request("POST", "https://llm.test/chat/completions")
+            raise openai.BadRequestError(
+                "Tool choice is required, but model did not call a tool",
+                response=httpx.Response(400, request=request),
+                body=None,
+            )
+        return super()._generate(*args, **kwargs)
 
 
 def ai(*calls, text=""):
@@ -60,8 +63,9 @@ def ai(*calls, text=""):
     )
 
 
-def refactor(project, *messages, model=FakeModel, max_model_calls=10):
-    agent = MagicNumberAgent(model(messages=iter(messages)), project, max_model_calls)
+def refactor(project, *messages, rejections=0, max_model_calls=10):
+    model = FakeModel(messages=iter(messages), rejections=rejections)
+    agent = MagicNumberAgent(model, project, max_model_calls)
     request = AgentRequest(
         occurrence=MAGIC_10,
         structure=analyze_structure(project, SERVICE),
@@ -103,8 +107,14 @@ def test_invalid_output_until_the_call_limit(smelly_copy):
     assert response.tokens == TokenUsage(input=200, output=40)
 
 
-def test_provider_rejection_is_no_output(smelly_copy):
-    response = refactor(smelly_copy, model=RejectingModel)
+def test_provider_rejection_is_retried_in_the_same_attempt(smelly_copy):
+    response = refactor(smelly_copy, ai(("RefactoringOutput", ANSWER)), rejections=2)
+    assert response.output.model_dump() == ANSWER
+    assert response.tokens == TokenUsage(input=100, output=20)
+
+
+def test_provider_rejection_after_the_retries_is_no_output(smelly_copy):
+    response = refactor(smelly_copy, rejections=3)  # a chamada e as 2 repetições
     assert response.output is None
     assert response.error.startswith("The provider rejected the model's response:")
-    assert "Failed to call a function." in response.error
+    assert "did not call a tool" in response.error

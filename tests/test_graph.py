@@ -1,6 +1,121 @@
-from py_smell_agents.graph import graph
+import json
+import subprocess
+
+import pytest
+from helpers import BASE_CONSTANT, MAGIC_FIX, SERVICE, refactoring
+
+from py_smell_agents import refactor_supervisor
+from py_smell_agents.agents.base import AgentResponse
+from py_smell_agents.analysis.smell_detector import dpy_path
+from py_smell_agents.contracts import RunSummary, TokenUsage
+from py_smell_agents.graph import RunConfig, run_file
+
+pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
+
+TEN = "Magic number:shipping_cost:32:10"
+RATE = "Magic number:shipping_cost:32:2.5"
+BRANCH = "refactor/orders.service/run-1"
+
+TEN_FIX = refactoring(BASE_CONSTANT, MAGIC_FIX)
+RATE_FIX = refactoring(  # depois do TEN_FIX, a linha 32 passou a ser a 33
+    (SERVICE, "CENTS = 2\n", "CENTS = 2\nSHIPPING_RATE = 2.5\n"),
+    (SERVICE, "weight * 2.5 + BASE_SHIPPING", "weight * SHIPPING_RATE + BASE_SHIPPING"),
+)
+BOTH_FIX = refactoring(  # resolve o 10 e, junto, o 2.5
+    (SERVICE, "CENTS = 2\n", "CENTS = 2\nSHIPPING_RATE = 2.5\nBASE_SHIPPING = 10\n"),
+    (SERVICE, "weight * 2.5 + 10", "weight * SHIPPING_RATE + BASE_SHIPPING"),
+)
 
 
-def test_graph_runs():
-    result = graph.invoke({"message": "teste"})
-    assert result["message"] == "LangGraph OK: teste"
+class AgentById:
+    """Agente simulado: uma resposta (ou exceção) por occurrence_id."""
+
+    def __init__(self, answers):
+        self.answers = answers
+        self.requests = []
+
+    def refactor(self, request):
+        self.requests.append(request)
+        answer = self.answers[request.occurrence.occurrence_id]
+        if isinstance(answer, Exception):
+            raise answer
+        return AgentResponse(output=answer, tokens=TokenUsage(input=100, output=20))
+
+
+@pytest.fixture
+def run(smelly_repo, tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_MODEL", "scripted")
+
+    def run(answers, smell_types=("Magic number",)):
+        agent = AgentById(answers)
+        monkeypatch.setattr(refactor_supervisor, "make_agent", lambda *args: agent)
+        config = RunConfig(runs_dir=str(tmp_path / "runs"))
+        return run_file(smelly_repo, SERVICE, list(smell_types), config), agent
+
+    return run
+
+
+def results(tmp_path):
+    return tmp_path / "runs" / "repo" / "orders.service"
+
+
+def outcomes(tmp_path):
+    path = results(tmp_path) / "occurrence_outcomes_run-1.jsonl"
+    return [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+
+
+def git(repo, *args):
+    return subprocess.run(
+        ["git", *args], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.split("\n")[:-1]
+
+
+def test_resolves_the_occurrences_following_shifted_lines(run, smelly_repo, tmp_path):
+    summary, agent = run({TEN: TEN_FIX, RATE: RATE_FIX})
+
+    assert summary.status == "complete" and summary.error is None
+    assert summary.outcomes == {"resolved": 2}
+    assert summary.tokens == TokenUsage(input=200, output=40)
+    assert summary.smell_types == ["Magic number"]
+    # o 2.5 foi achado na linha nova, mas o id e a linha do registro são os iniciais
+    second = agent.requests[1].occurrence
+    assert (second.occurrence_id, second.line_start) == (RATE, 33)
+    assert [(o["occurrence_id"], o["line"]) for o in outcomes(tmp_path)] == [
+        (TEN, 32),
+        (RATE, 32),
+    ]
+    assert git(smelly_repo, "log", "--format=%s", BRANCH) == [RATE, TEN, "inicial"]
+    assert len(git(smelly_repo, "worktree", "list")) == 1  # worktree removido
+    saved = (results(tmp_path) / "summary_run-1.json").read_text("utf-8")
+    assert RunSummary.model_validate_json(saved) == summary
+    assert (results(tmp_path) / "smells_detected_run-1.json").exists()
+
+
+def test_occurrence_removed_with_another_is_skipped(run, tmp_path):
+    summary, agent = run({TEN: BOTH_FIX})
+
+    assert summary.status == "complete"
+    assert summary.outcomes == {"resolved": 1, "skipped": 1}
+    assert len(agent.requests) == 1
+    skipped = outcomes(tmp_path)[1]
+    assert skipped["occurrence_id"] == RATE
+    assert skipped["reason"] == "removed_by_other_occurrence"
+    assert skipped["removed_by"] == TEN
+
+
+def test_failure_stops_the_run_and_keeps_partial_results(run, smelly_repo, tmp_path):
+    summary, _ = run({TEN: TEN_FIX, RATE: RuntimeError("provedor fora do ar")})
+
+    assert summary.status == "incomplete"
+    assert summary.error == "RuntimeError: provedor fora do ar"
+    assert summary.outcomes == {"resolved": 1}
+    assert git(smelly_repo, "log", "--format=%s", BRANCH) == [TEN, "inicial"]
+    assert len(git(smelly_repo, "worktree", "list")) == 1
+
+
+def test_smell_type_without_agent_is_rejected_before_creating_a_branch(
+    run, smelly_repo
+):
+    with pytest.raises(ValueError, match="Sem agente para: Long method"):
+        run({}, smell_types=["Long method"])
+    assert git(smelly_repo, "branch", "--list", "refactor/*") == []

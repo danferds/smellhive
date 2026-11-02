@@ -47,8 +47,9 @@ class LifecycleContext:
 
 class OccurrenceState(TypedDict, total=False):
     # entrada
-    occurrence: Occurrence
+    occurrence: Occurrence  # na posição atual; o id é o da detecção inicial
     smells_before: list[Occurrence]  # detecção atual do arquivo alvo
+    line: int | None  # linha da detecção inicial, para o outcome
     # andamento
     started: float
     base_commit: str
@@ -240,7 +241,7 @@ def _record(
         occurrence_id=occurrence.occurrence_id,
         smell_type=occurrence.smell_type,
         function_name=occurrence.function_name,
-        line=occurrence.line_start,
+        line=state["line"],
         status="resolved" if resolved else "unresolved",
         attempts=state["attempt"],
         attempt_reasons=state["attempt_reasons"],
@@ -297,10 +298,16 @@ def run_occurrence(
     occurrence: Occurrence,
     smells_before: list[Occurrence],
     context: LifecycleContext,
+    line: int | None = None,
 ) -> OccurrenceState:
-    """Processa uma ocorrência do início ao fim e devolve o estado final."""
+    """Processa uma ocorrência do início ao fim e devolve o estado final. Se as
+    linhas se deslocaram, line é a da detecção inicial (vai para o outcome)."""
     return lifecycle_graph.invoke(
-        {"occurrence": occurrence, "smells_before": smells_before},
+        {
+            "occurrence": occurrence,
+            "smells_before": smells_before,
+            "line": occurrence.line_start if line is None else line,
+        },
         context=context,
         config={"recursion_limit": RECURSION_LIMIT},
     )
