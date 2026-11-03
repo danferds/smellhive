@@ -18,8 +18,10 @@ O LLM é acessado por uma API compatível com a da OpenAI, então qualquer prove
 de modelos open source (OpenRouter, Together, Groq, DeepInfra, Hugging Face...)
 funciona trocando só o `.env`. Veja [src/py_smell_agents/config.py](src/py_smell_agents/config.py).
 `LLM_REASONING_EFFORT` (opcional) define o esforço de raciocínio dos modelos que
-aceitam esse parâmetro. Erros temporários do provedor (limite de taxa, 5xx) são
-repetidos com espera crescente.
+aceitam esse parâmetro. `LLM_MAX_TOKENS` (opcional, padrão 16384) limita cada
+resposta do modelo: corta gerações que não terminam e reduz o saldo que provedores
+como o OpenRouter reservam por chamada. Erros temporários do provedor (limite de
+taxa, 5xx) são repetidos com espera crescente.
 
 ## Detecção de code smells (DPy)
 
@@ -47,15 +49,35 @@ cada ocorrência (`smell_type:function_name:line`; em Magic number, o número en
 no final, e um sufixo `#n` desempata repetições) e grava o
 `smells_detected_run-<n>.json` da execução (ver [Resultados](#resultados-de-cada-execução)).
 
+Critérios do DPy verificados com arquivos de teste (eles estão nos prompts dos
+agentes): Long statement e Long Lambda Function medem o código normalizado, então
+quebrar linhas não muda a contagem; Long message chain aponta cadeias a partir de
+4 nomes (sem contar `self`); Empty catch block também aponta um `except` só com
+`return`, com ou sem valor; Long method não conta linhas em branco nem
+comentários; na complexidade, funções aninhadas contam para a função externa.
+
 Pontos cegos observados no DPy (ameaça à validade: uma reescrita pode fazer o
 smell "sumir" sem refatoração real; o SmellRemovido usa só o DPy, e os diffs
-permitem inspecionar uma amostra):
+permitem inspecionar uma amostra). Os prompts não os mencionam, e as regras de
+cada agente proíbem os atalhos correspondentes:
 
-- Long message chain só em atribuições direto no corpo da função
-  (`x = a.b.c.d.e`); não em `return`, laços ou `if`.
-- Complex conditional só em `if`/`while`; não em `return cond` nem em ternários.
-- Empty catch block só com `pass`; `...` ou `None` no `except` passam.
-- Long identifier não aponta parâmetros nem variáveis de laço.
+- Long message chain só em atribuições e chamadas soltas direto no corpo da
+  função (`x = a.b.c.d`, `print(a.b.c.d)`); não em `return`, laços, `if`,
+  listas ou operações.
+- Complex conditional só em `if`/`elif`/`while`; não em `return cond`,
+  ternários, atribuições, `assert` nem compreensões.
+- Empty catch block só com `pass` ou um `return`; `...`, `None`, `continue`,
+  `break` ou uma atribuição passam.
+- Complex method não conta um `if` cujo corpo tem `return`, nem ternários,
+  compreensões e `and`/`or` fora das condições.
+- Long statement: em `if`/`for`/`while`, mede só a linha do cabeçalho (quebrar
+  a linha esconde o smell); nos outros comandos, o código inteiro.
+- Long parameter list não conta parâmetros keyword-only, positional-only,
+  `*args` e `**kwargs` (conta `cls`, não `self`).
+- Missing default aceita qualquer `case _` na função, mesmo em outro `match` ou
+  com guarda (`case _ if ...`).
+- Long identifier não aponta parâmetros, variáveis de laço, de compreensão, de
+  `with`/`except ... as`, de desempacotamento nem apelidos de import.
 
 ## Estrutura do código e ferramentas dos agentes
 
@@ -66,8 +88,12 @@ arquivo alvo, quem o importa e os testes relacionados.
 As CodeContextTools ([context_tools.py](src/py_smell_agents/context_tools.py))
 são as ferramentas de leitura que os agentes podem chamar: `read_function`,
 `read_lines`, `list_symbols`, `find_references` (referências com o
-[jedi](https://jedi.readthedocs.io/)) e `related_tests`. Só acessam arquivos
-dentro do repositório; erros voltam como texto para o agente.
+[jedi](https://jedi.readthedocs.io/)), `find_definition` (onde uma classe ou
+função está definida no projeto, também com o jedi) e `related_tests`. Só
+acessam arquivos dentro do repositório (fora de `.venv` e afins); erros voltam
+como texto para o agente. Se o nome pedido ao `find_references` existe em
+vários escopos (um parâmetro de várias funções, por exemplo) e a linha não foi
+informada, a ferramenta lista os escopos e pede a linha.
 
 ```python
 from py_smell_agents.analysis.structural_analyzer import analyze_structure
@@ -132,8 +158,8 @@ Uma tentativa de refatoração passa por:
 [occurrence_lifecycle.py](src/py_smell_agents/occurrence_lifecycle.py) é um
 subgrafo LangGraph com os estados do diagrama: Baseline → Raciocinando →
 Aplicando → Validando → Resolvida; numa falha, Restaurando → Raciocinando (até 5
-tentativas, com a tentativa anterior e o erro) e, por fim, Revertendo →
-NaoResolvida. O agente segue o contrato de
+tentativas, com a tentativa anterior, o erro e o histórico das falhas) e, por
+fim, Revertendo → NaoResolvida. O agente segue o contrato de
 [agents/base.py](src/py_smell_agents/agents/base.py): recebe um `AgentRequest` e
 devolve um `AgentResponse` com o `RefactoringOutput`, os tokens gastos e as
 ferramentas chamadas. Se não houver resposta válida, a tentativa falha em
@@ -148,7 +174,10 @@ saída (só exige tool calling do modelo). Cada tentativa pode fazer até 10
 chamadas ao modelo. Uma resposta recusada pelo provedor (por exemplo, quando o
 modelo não chama nenhuma ferramenta) é pedida de novo até 2 vezes dentro da
 mesma tentativa. Respostas em texto, o limite de chamadas atingido ou recusas
-que persistem contam como `no_output`.
+que persistem contam como `no_output`. Alguns modelos, como o Qwen3-Coder-Next,
+mandam o campo `edits` como texto JSON, às vezes com o `justification` dentro
+dele; o `RefactoringOutput` converte esse texto de volta antes de validar, sem
+mudar o conteúdo.
 
 O system prompt ([prompts.py](src/py_smell_agents/agents/prompts.py)) é em
 inglês e tem, nesta ordem:
@@ -166,12 +195,35 @@ inglês e tem, nesta ordem:
    confere que o exemplo passa pela mesma validação das respostas dos agentes.
 
 O pedido de cada tentativa traz a ocorrência (id, detalhes do DPy, linha), o
-código da função com números de linha, as atribuições do módulo (constantes), o
-outline, os arquivos que importam o módulo e os testes que vão rodar. A partir
-da 2ª tentativa, traz também a resposta anterior, o motivo e o erro.
+código da função com números de linha, o começo do módulo até a primeira função
+ou classe (docstring, comentários e imports), as outras atribuições do módulo
+(constantes), o outline, os arquivos que importam o módulo e os testes que vão
+rodar. O começo do módulo mostra o texto exato dos imports, que o outline
+reescreve numa linha só, para o agente saber onde inserir um import novo. A
+partir da 2ª tentativa, o pedido traz também a resposta anterior, o motivo e o
+erro. A partir da 3ª, traz ainda uma linha por tentativa anterior a essa, com o
+motivo e o começo do erro, para o agente não repetir o que já falhou: na
+temperatura 0, o mesmo pedido tende a gerar a mesma resposta.
 
-Agentes implementados: MagicNumberAgent
-([magic_number.py](src/py_smell_agents/agents/magic_number.py)). Para ver o
+Os 11 agentes, um por smell, em [agents/](src/py_smell_agents/agents/):
+
+| Agente | Smell | Refatoração |
+| --- | --- | --- |
+| ComplexConditionalAgent | Complex conditional | Decompose Conditional (partes com nome, até 2 `and`/`or` cada) |
+| ComplexMethodAgent | Complex method | Extract Method (decisões para funções novas) |
+| EmptyCatchAgent | Empty catch block | registrar a exceção com `logging` ou `contextlib.suppress` |
+| LongIdentifierAgent | Long identifier | Rename (em todos os usos, inclusive testes) |
+| LongLambdaAgent | Long Lambda Function | função nomeada no lugar do lambda |
+| LongMessageChainAgent | Long message chain | Hide Delegate ou Extract Variable |
+| LongMethodAgent | Long method | Extract Method (blocos coesos para funções novas) |
+| LongParameterAgent | Long parameter list | Introduce Parameter Object ou Preserve Whole Object, atualizando os chamadores |
+| LongStatementAgent | Long statement | Extract Variable |
+| MagicNumberAgent | Magic number | Replace Magic Number with Symbolic Constant |
+| MissingDefaultAgent | Missing default | `case _` com o comportamento atual |
+
+Os agentes que mudam assinaturas ou nomes (LongParameterAgent e
+LongIdentifierAgent) podem editar os testes para acompanhar a mudança; o
+edit_guard recusa as edições que mudam o que os testes verificam. Para ver o
 prompt completo de um agente:
 
 ```python
@@ -198,8 +250,9 @@ Ocorrencia → Finalizando
   primeiro e Long method e Complex method por último, porque a extração de
   método move código para funções novas; em cada grupo, vale a ordem das
   linhas. Depois de cada ocorrência resolvida, reencontra as pendentes no
-  arquivo alterado (mesma chave e a linha mais próxima da prevista pelo diff);
-  as que sumiram ficam `skipped`, com `removed_by`.
+  arquivo alterado (mesma chave e a linha mais próxima da prevista pelo diff;
+  se a função foi renomeada, vale o nome novo); as que sumiram ficam `skipped`,
+  com `removed_by`.
 - **Ocorrencia:** o ciclo de vida da ocorrência. O agente recebe a posição
   atual dela; o id e a linha registrados continuam os da detecção inicial.
 - **Finalizando:** remove o worktree (o branch fica) e fecha o summary como
@@ -217,7 +270,7 @@ uv run py-smell-agents caminho/do/repo pacote/modulo.py --smells "Magic number" 
     --temperature 0.2 --python caminho/do/projeto/.venv/Scripts/python.exe
 ```
 
-Sem `--smells`, a execução processa todos os tipos que já têm agente. O
+Sem `--smells`, a execução processa os 11 tipos. O
 `--python` é o interpretador do projeto alvo, usado para rodar os testes dele
 (padrão: o deste projeto). No código:
 
@@ -255,6 +308,7 @@ descarte as execuções cujo `summary_run-<n>.json` não esteja `complete`.
 uv run py-smell-agents <repo> <arquivo>  # uma execução sobre o arquivo
 uv run pytest            # testes
 uv run pytest -m llm -s  # testes com o LLM do .env (gastam tokens)
+uv run pytest -m llm -s -k "Empty or Missing"  # só os agentes desses smells
 uv run ruff check .      # lint
 uv run ruff format .     # formatação
 uv run langgraph dev     # servidor local + LangGraph Studio
@@ -276,7 +330,17 @@ src/py_smell_agents/
     base.py                 # contrato comum dos agentes
     smell_agent.py          # base dos agentes (create_agent + ferramentas)
     prompts.py              # system prompt comum e pedido de cada tentativa
+    complex_conditional.py  # ComplexConditionalAgent
+    complex_method.py       # ComplexMethodAgent
+    empty_catch.py          # EmptyCatchAgent
+    long_identifier.py      # LongIdentifierAgent
+    long_lambda.py          # LongLambdaAgent
+    long_message_chain.py   # LongMessageChainAgent
+    long_method.py          # LongMethodAgent
+    long_parameter.py       # LongParameterAgent
+    long_statement.py       # LongStatementAgent
     magic_number.py         # MagicNumberAgent
+    missing_default.py      # MissingDefaultAgent
   analysis/           # nós de análise
     structural_analyzer.py  # StructuralAnalyzer (estrutura do arquivo alvo com ast)
     smell_detector.py       # SmellDetector (implementation smells com o DPy)

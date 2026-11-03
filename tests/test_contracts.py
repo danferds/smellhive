@@ -114,6 +114,28 @@ def test_refactoring_output_requires_a_plan_and_an_edit():
         RefactoringOutput.model_validate(data | {"plan": None})
 
 
+EDITS = [{"file": "a.py", "old_code": "x = 42", "new_code": "x = N"}]
+
+
+def test_edits_sent_as_text_are_converted_back():
+    data = {"plan": "p", "edits": json.dumps(EDITS), "justification": "j"}
+    assert RefactoringOutput.model_validate(data).edits[0].new_code == "x = N"
+
+
+def test_justification_inside_the_edits_text_is_recovered():
+    text = json.dumps(EDITS, indent=2) + ',\n  "justification": "constante"\n}'
+    output = RefactoringOutput.model_validate({"plan": "p", "edits": text})
+    assert output.edits[0].old_code == "x = 42"
+    assert output.justification == "constante"
+
+
+def test_edits_text_that_is_not_json_is_rejected():
+    with pytest.raises(ValidationError):
+        RefactoringOutput.model_validate(
+            {"plan": "p", "edits": "troque 42 por N", "justification": "j"}
+        )
+
+
 def test_plan_comes_before_the_edits_in_the_schema():
     # o modelo gera os campos nessa ordem: raciocina antes de editar
     fields = list(RefactoringOutput.model_json_schema()["properties"])

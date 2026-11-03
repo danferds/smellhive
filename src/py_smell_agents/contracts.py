@@ -1,5 +1,6 @@
 """Contratos de dados compartilhados pelos nós e agentes."""
 
+import json
 from datetime import UTC, datetime
 from typing import Literal, Self, get_args
 
@@ -74,6 +75,7 @@ class Edit(BaseModel):
     )
     new_code: str = Field(description="Code that replaces old_code.")
 
+
 class RefactoringOutput(BaseModel):
     """Your answer: a plan, the edits that remove the smell and a justification."""
 
@@ -87,6 +89,23 @@ class RefactoringOutput(BaseModel):
         description="One or two sentences on why the edits remove the smell and "
         "preserve behavior; used as the commit message."
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _edits_sent_as_text(cls, data):
+        if not isinstance(data, dict) or not isinstance(data.get("edits"), str):
+            return data
+        text = data["edits"]
+        for candidate in (text, '{"edits": ' + text):
+            try:
+                parsed = json.loads(candidate)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(parsed, list):
+                return data | {"edits": parsed}
+            if isinstance(parsed, dict) and "edits" in parsed:
+                return parsed | {k: v for k, v in data.items() if k != "edits"}
+        return data
 
 
 class TestSummary(BaseModel):

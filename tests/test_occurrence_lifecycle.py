@@ -96,6 +96,9 @@ def test_resolved_on_third_attempt(lifecycle):
     assert "old_code was not found" in second.previous.error
     assert third.previous.output == SYNTAX_ERROR
     assert "never closed" in third.previous.error
+    # e, a partir da 3ª, o histórico das tentativas antes da anterior
+    assert first.earlier == [] and second.earlier == []
+    assert [a.reason for a in third.earlier] == ["snippet_not_found"]
 
     # resultados gravados e commit no branch da execução
     lines = lifecycle.output.outcomes_path.read_text("utf-8").splitlines()

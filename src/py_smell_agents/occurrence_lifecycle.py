@@ -59,6 +59,7 @@ class OccurrenceState(TypedDict, total=False):
     attempt_reasons: list[Reason | None]
     last_reason: Reason | None  # motivo da falha da tentativa atual
     previous: PreviousAttempt | None
+    earlier: list[PreviousAttempt]  # tentativas antes da anterior
     refactoring: RefactoringOutput | None  # None se o agente não respondeu
     tool_calls: list[str]  # da tentativa atual
     attempt_tokens: TokenUsage  # da tentativa atual
@@ -85,6 +86,7 @@ def baseline(state: OccurrenceState, runtime: Ctx) -> dict:
         "attempt": 0,
         "attempt_reasons": [],
         "previous": None,
+        "earlier": [],
         "tokens": TokenUsage(),
     }
 
@@ -98,6 +100,7 @@ def raciocinando(state: OccurrenceState, runtime: Ctx) -> dict:
             structure=ctx.structure,
             attempt=attempt,
             previous=state["previous"],
+            earlier=state["earlier"],
         )
     )
     update = {
@@ -183,7 +186,8 @@ def _end_attempt(
     error: str | None = None,
 ) -> dict:
     """Fecha a tentativa: grava a resposta do agente no attempts_run-<n>.jsonl
-    e, se ela falhou, guarda o motivo e o erro para a próxima tentativa."""
+    e, se ela falhou, guarda o motivo e o erro para a próxima tentativa; a
+    tentativa anterior a ela passa para o histórico."""
     ctx.output.append_attempt(
         AttemptRecord(
             run_id=ctx.output.run_id,
@@ -199,9 +203,13 @@ def _end_attempt(
     reasons = [*state["attempt_reasons"], reason]
     if reason is None:
         return {"attempt_reasons": reasons}
+    earlier = state["earlier"]
+    if state["previous"]:
+        earlier = [*earlier, state["previous"]]
     return {
         "last_reason": reason,
         "attempt_reasons": reasons,
+        "earlier": earlier,
         "previous": PreviousAttempt(
             output=state["refactoring"], reason=reason, error=error
         ),

@@ -15,8 +15,10 @@ from py_smell_agents.analysis.structural_analyzer import analyze_structure
 from py_smell_agents.context_tools import CodeContext, number_lines
 from py_smell_agents.contracts import Occurrence, RefactoringOutput, SmellType
 
-AROUND = 10  # linhas mostradas antes e depois de um smell fora de função
-MAX_ASSIGNMENT_LINES = 60
+AROUND = 10
+MAX_CLASS_LINES = 80
+MAX_MODULE_LINES = 60
+MAX_SUMMARY_CHARS = 200
 
 
 @dataclass(frozen=True)
@@ -55,10 +57,11 @@ COMMON_RULES = (
     "changing them.",
     "Do not create other smells. DPy also reports statements over 100 "
     "characters, names over 30 characters, functions over 40 lines, more than 5 "
-    "parameters, cyclomatic complexity over 6, if/while conditions with more "
-    "than 2 and/or operators, lambdas over 80 characters, chains of more than 4 "
-    "names (a.b.c.d.e), numbers other than 0 and 1 inside functions, except "
-    "blocks with only pass and match statements without a default case.",
+    "parameters, cyclomatic complexity over 6, if/elif/while conditions with "
+    "more than 2 and/or operators, lambdas over 80 characters, chains of 4 or "
+    "more names (a.b.c.d; self is not counted), numbers other than 0 and 1 "
+    "inside functions, except blocks with only pass or a return, and match "
+    "statements without a default case.",
     "Edit test files only when the refactoring requires it, for example to "
     "follow a renamed function. Edits that remove or skip tests, remove "
     "assertions or change expected values are rejected.",
@@ -80,11 +83,14 @@ program's behavior.
 
 # Context and tools
 The request shows the occurrence, the code around it with line numbers, the \
-module-level assignments, an outline of the module, the files that import it \
-and the tests that will run after your change. This is usually enough: call \
-the tools only for what the request does not show, such as the callers of a \
-function you change. The tools are read_function, read_lines, list_symbols, \
-find_references (callers and uses of a name) and related_tests.
+start of the module up to its first function or class (docstring, comments, \
+imports) and its other module-level assignments, an outline of the module, \
+the files that import it and the tests that will run after your change. This \
+is usually enough: call the tools only for what the request does not show, \
+such as the callers of a function you change. The tools are read_function, \
+read_lines, list_symbols, find_references (callers and uses of a name), \
+find_definition (the file where a class or function is defined) and \
+related_tests.
 
 # Answer
 Call {output_tool} with:
@@ -101,7 +107,8 @@ it in new_code next to the new lines.
 
 Your edits are applied, the code is compiled, DPy analyzes the file again and \
 the tests run. If any step fails, the files are restored and you receive the \
-error in a new request: fix that error in your next answer.
+error in a new request, with a summary of the earlier failures: fix that error \
+in your next answer.
 
 # Example
 <request>
@@ -129,7 +136,6 @@ def render_request(request: AgentRequest, context: CodeContext) -> str:
     """Mensagem de uma tentativa: a ocorrência, o código em volta e, a partir da
     2ª tentativa, a resposta anterior e o erro."""
     o, structure = request.occurrence, request.structure
-    scope = "module level" if o.function_name == MODULE_SCOPE else qualified_name(o)
     lines = (
         f"{o.line_start}"
         if o.line_end in (None, o.line_start)
@@ -141,10 +147,10 @@ def render_request(request: AgentRequest, context: CodeContext) -> str:
         f"- smell: {o.smell_type}\n"
         f"- DPy: {o.details}\n"
         f"- file: {o.file}\n"
-        f"- scope: {scope}\n"
+        f"- scope: {_scope(o)}\n"
         f"- line: {lines}",
         f"## Code\n{_code(o, context)}",
-        f"## Module-level assignments\n{_assignments(context, o.file)}",
+        f"## Module start and assignments\n{_module_level(context, o.file)}",
         f"## Outline\n{structure.outline.render()}",
         "## Project\n"
         f"- files that import {o.file}: {_names(structure.importers)}\n"
@@ -170,31 +176,63 @@ def qualified_name(o: Occurrence) -> str:
     return f"{o.class_name}.{o.function_name}" if o.class_name else o.function_name
 
 
-def _code(o: Occurrence, context: CodeContext) -> str:
+def _scope(o: Occurrence) -> str:
     if o.function_name != MODULE_SCOPE:
+        return qualified_name(o)
+    return f"class {o.class_name}" if o.class_name else "module level"
+
+
+def _code(o: Occurrence, context: CodeContext) -> str:
+    """A função da ocorrência; fora de funções, a classe, se for curta, ou as
+    linhas em volta."""
+    in_function = o.function_name != MODULE_SCOPE
+    name = qualified_name(o) if in_function else o.class_name
+    if name:
         try:
-            return context.read_function(o.file, qualified_name(o))
+            code = context.read_function(o.file, name)
+            if in_function or code.count("\n") <= MAX_CLASS_LINES:
+                return code
         except ToolException:
-            pass  # função não encontrada: mostra as linhas em volta
+            pass  # não encontrada: mostra as linhas em volta
     line = o.line_start or 1
     return context.read_lines(o.file, line - AROUND, (o.line_end or line) + AROUND)
 
 
-def _assignments(context: CodeContext, file: str) -> str:
-    """Atribuições no nível do módulo, onde ficam as constantes."""
+def _module_level(context: CodeContext, file: str) -> str:
+    """O começo do módulo, com o texto exato dos imports para o agente saber
+    onde inserir um novo, e as atribuições no nível do módulo, onde ficam as
+    constantes."""
     text = (context.root / file).read_text(encoding="utf-8")
-    numbers = [
+    lines, body = text.splitlines(), ast.parse(text).body
+    assignments = {
         n
-        for node in ast.parse(text).body
+        for node in body
         if isinstance(node, ast.Assign | ast.AnnAssign | ast.AugAssign)
         for n in range(node.lineno, node.end_lineno + 1)
-    ]
+    }
+    numbers = sorted(_start_lines(lines, body) | assignments)
     if not numbers:
         return "none"
-    shown = number_lines(text.splitlines(), numbers[:MAX_ASSIGNMENT_LINES])
-    if len(numbers) > MAX_ASSIGNMENT_LINES:
-        shown += "\n(more assignments omitted; use read_lines to see them)"
+    shown = number_lines(lines, numbers[:MAX_MODULE_LINES])
+    if len(numbers) > MAX_MODULE_LINES:
+        shown += "\n(more lines omitted; use read_lines to see them)"
     return shown
+
+
+def _start_lines(lines: list[str], body: list[ast.stmt]) -> set[int]:
+    """Linhas antes da primeira função ou classe (docstring, comentários,
+    imports), sem as linhas em branco antes dela."""
+    end = next(
+        (
+            min([node.lineno, *(d.lineno for d in node.decorator_list)])
+            for node in body
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+        ),
+        len(lines) + 1,
+    )
+    while end > 1 and not lines[end - 2].strip():
+        end -= 1
+    return set(range(1, end))
 
 
 def _feedback(request: AgentRequest) -> str:
@@ -204,14 +242,32 @@ def _feedback(request: AgentRequest) -> str:
         if previous.output
         else "(no valid answer)"
     )
-    return (
+    text = (
         f"## Attempt {request.attempt}: the previous attempt failed\n"
         "The files were restored to their original state.\n"
         f"- reason: {previous.reason}\n"
         f"- error:\n{previous.error}\n\n"
         f"Previous answer:\n{answer}\n\n"
-        "Write a new answer that fixes this error."
     )
+    if not request.earlier:
+        return text + "Write a new answer that fixes this error."
+    history = "\n".join(
+        f"- attempt {n}, {a.reason}: {_summary(a.error)}"
+        for n, a in enumerate(request.earlier, start=1)
+    )
+    return (
+        f"{text}Earlier attempts, which also failed:\n{history}\n\n"
+        "Write a new answer that fixes this error without repeating the earlier "
+        "failures."
+    )
+
+
+def _summary(error: str) -> str:
+    """O erro numa linha só, encurtado, para o histórico das tentativas."""
+    text = " ".join(error.split())
+    if len(text) <= MAX_SUMMARY_CHARS:
+        return text
+    return text[:MAX_SUMMARY_CHARS] + "..."
 
 
 def _names(items: list[str]) -> str:

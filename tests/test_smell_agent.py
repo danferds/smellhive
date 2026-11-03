@@ -2,12 +2,14 @@ from itertools import count
 
 import httpx
 import openai
+import pytest
 from helpers import MAGIC_10, SERVICE
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
 from py_smell_agents.agents.base import AgentRequest
 from py_smell_agents.agents.magic_number import MagicNumberAgent
+from py_smell_agents.agents.smell_agent import ProviderError
 from py_smell_agents.analysis.structural_analyzer import analyze_structure
 from py_smell_agents.contracts import TokenUsage
 
@@ -52,7 +54,7 @@ class FakeModel(GenericFakeChatModel):
         return super()._generate(*args, **kwargs)
 
 
-def ai(*calls, text=""):
+def ai(*calls, text="", finish_reason=None):
     return AIMessage(
         content=text,
         tool_calls=[
@@ -60,6 +62,7 @@ def ai(*calls, text=""):
             for name, args in calls
         ],
         usage_metadata={"input_tokens": 100, "output_tokens": 20, "total_tokens": 120},
+        response_metadata={"finish_reason": finish_reason} if finish_reason else {},
     )
 
 
@@ -118,3 +121,26 @@ def test_provider_rejection_after_the_retries_is_no_output(smelly_copy):
     assert response.output is None
     assert response.error.startswith("The provider rejected the model's response:")
     assert "did not call a tool" in response.error
+
+
+def test_provider_error_midway_is_retried_in_the_same_attempt(smelly_copy):
+    # o OpenRouter devolve finish_reason "error" quando o provedor cai no meio
+    response = refactor(
+        smelly_copy, ai(finish_reason="error"), ai(("RefactoringOutput", ANSWER))
+    )
+    assert response.output.model_dump() == ANSWER
+    assert response.tokens == TokenUsage(input=200, output=40)
+
+
+def test_provider_error_that_persists_interrupts_the_attempt(smelly_copy):
+    errors = [ai(finish_reason="error") for _ in range(3)]
+    with pytest.raises(ProviderError):
+        refactor(smelly_copy, *errors)
+
+
+def test_empty_answer_shows_why_the_model_stopped(smelly_copy):
+    response = refactor(smelly_copy, ai(finish_reason="length"))
+    assert response.error == (
+        "No valid RefactoringOutput was returned.\n"
+        "Last message: (empty) (finish_reason: length)"
+    )

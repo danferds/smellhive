@@ -1,5 +1,4 @@
-"""Grafo principal: uma execução sobre um arquivo do projeto.
-"""
+"""Grafo principal: uma execução sobre um arquivo do projeto."""
 
 import functools
 import os
@@ -165,7 +164,10 @@ def refactor_supervisor(state: RunState, runtime: Ctx) -> dict:
     text = _target_text(state)
     if text != state["text"]:
         new_line = supervisor.line_mapper(state["text"], text)
-        pending, removed = supervisor.follow(pending, state["current"], new_line)
+        renames = supervisor.renamed_functions(state["text"], text, new_line)
+        pending, removed = supervisor.follow(
+            pending, state["current"], new_line, renames
+        )
         output = _output(state, runtime)
         for tracked in removed:
             outcome = _skipped(tracked, state)

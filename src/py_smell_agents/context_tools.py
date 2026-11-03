@@ -12,9 +12,10 @@ import jedi
 from langchain_core.tools import BaseTool, StructuredTool, ToolException
 
 from py_smell_agents.analysis.structural_analyzer import find_definition, outline_module
-from py_smell_agents.project_index import find_related_tests
+from py_smell_agents.project_index import SKIP_DIRS, find_related_tests
 
 MAX_LINES = 200
+MAX_DEFINITIONS = 20
 
 
 class CodeContext:
@@ -72,8 +73,8 @@ class CodeContext:
         Args:
             file: File where the name is defined, relative to the repository root.
             name: Name to look up; use Class.method for methods.
-            line: Line near the definition, to tell apart equal names in
-                different scopes.
+            line: Line near the definition. Required when the name is defined
+                in several scopes, such as a parameter of several functions.
         """
         path = self._path(file)
         qualifier, _, short = name.rpartition(".")
@@ -85,12 +86,22 @@ class CodeContext:
         ]
         if not definitions:
             raise ToolException(f"'{name}' is not defined in {file}.")
+        scopes = {d.parent().line: d for d in reversed(definitions)}
+        if line is None and len(scopes) > 1:
+            where = ", ".join(
+                f"line {d.line} ({d.parent().name})"
+                for d in sorted(scopes.values(), key=lambda d: d.line)
+            )
+            raise ToolException(
+                f"'{name}' is defined in several scopes of {file}: {where}. "
+                "Call find_references again with the line of the one you want."
+            )
         target = min(definitions, key=lambda d: abs(d.line - line) if line else 0)
 
         found = []
         for ref in script.get_references(target.line, target.column):
-            module = Path(ref.module_path) if ref.module_path else None
-            if module is None or not module.resolve().is_relative_to(self.root):
+            module = self._in_repository(ref.module_path)
+            if module is None:
                 continue
             code = self._lines(module)[ref.line - 1].strip()
             if ref.line in _import_lines(module):
@@ -99,6 +110,26 @@ class CodeContext:
                 mark = "  (definition)" if ref.is_definition() else ""
             found.append(f"{self._rel(module)}:{ref.line}: {code}{mark}")
         return "\n".join(sorted(set(found), key=_by_file_and_line))
+
+    def find_definition(self, name: str) -> str:
+        """Find where a class, function, method or module-level variable is
+        defined in the repository, when you do not know its file.
+
+        Args:
+            name: Name to look up; use Class.method for methods.
+        """
+        found = []
+        for d in self.project.search(name):
+            module = self._in_repository(d.module_path)
+            if module is None or not d.line:
+                continue
+            code = self._lines(module)[d.line - 1].strip()
+            found.append(f"{self._rel(module)}:{d.line}: {code}")
+            if len(found) == MAX_DEFINITIONS:
+                break
+        if not found:
+            raise ToolException(f"No definition of '{name}' in the repository.")
+        return "\n".join(found)
 
     def related_tests(self, file: str) -> str:
         """List the test files that import a file, directly or indirectly. These
@@ -117,6 +148,7 @@ class CodeContext:
             self.read_lines,
             self.list_symbols,
             self.find_references,
+            self.find_definition,
             self.related_tests,
         ]
         return [
@@ -131,8 +163,22 @@ class CodeContext:
         if not path.is_relative_to(self.root):
             raise ToolException(f"{file} is outside the repository.")
         if not path.is_file():
-            raise ToolException(f"{file} does not exist.")
+            raise ToolException(
+                f"File '{file}' does not exist; use a path relative to the "
+                "repository root, as in the request."
+            )
         return path
+
+    def _in_repository(self, module_path: Path | None) -> Path | None:
+        """O módulo, se for um arquivo do repositório."""
+        if module_path is None:
+            return None
+        module = Path(module_path).resolve()
+        if not module.is_relative_to(self.root):
+            return None
+        if SKIP_DIRS.intersection(module.relative_to(self.root).parts):
+            return None
+        return module
 
     def _parse(self, path: Path) -> ast.Module:
         try:

@@ -19,6 +19,7 @@ class AgentRequest(BaseModel):
     structure: ProjectStructure
     attempt: int
     previous: PreviousAttempt | None = None
+    earlier: list[PreviousAttempt] = []  # tentativas antes da anterior, em ordem
 
 
 class AgentResponse(BaseModel):

@@ -113,9 +113,7 @@ def test_failure_stops_the_run_and_keeps_partial_results(run, smelly_repo, tmp_p
     assert len(git(smelly_repo, "worktree", "list")) == 1
 
 
-def test_smell_type_without_agent_is_rejected_before_creating_a_branch(
-    run, smelly_repo
-):
-    with pytest.raises(ValueError, match="Sem agente para: Long method"):
-        run({}, smell_types=["Long method"])
+def test_unknown_smell_type_is_rejected_before_creating_a_branch(run, smelly_repo):
+    with pytest.raises(ValueError, match="Sem agente para: Long Method"):
+        run({}, smell_types=["Long Method"])
     assert git(smelly_repo, "branch", "--list", "refactor/*") == []

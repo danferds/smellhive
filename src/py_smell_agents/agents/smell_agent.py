@@ -2,11 +2,18 @@
 RefactoringOutput como ferramenta de saída. Cada subclasse define o prompt do
 seu smell."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 import openai
 from langchain.agents import create_agent
-from langchain.agents.middleware import ModelCallLimitMiddleware, ModelRetryMiddleware
+from langchain.agents.middleware import (
+    ModelCallLimitMiddleware,
+    ModelRequest,
+    ModelResponse,
+    ModelRetryMiddleware,
+    wrap_model_call,
+)
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseChatModel
@@ -22,6 +29,24 @@ MAX_MODEL_CALLS = 10  # por tentativa: leituras de contexto + resposta final
 PROVIDER_RETRIES = 2
 OUTPUT_TOOL = RefactoringOutput.__name__
 MAX_ERROR_CHARS = 500
+
+
+class ProviderError(Exception):
+    """O provedor interrompeu a geração no meio (finish_reason "error", como o
+    OpenRouter informa). É falha de infraestrutura, não do modelo."""
+
+
+@wrap_model_call
+def _provider_error(
+    request: ModelRequest, handler: Callable[[ModelRequest], ModelResponse]
+) -> ModelResponse:
+    """Transforma o erro do provedor no meio da geração em exceção, para o
+    ModelRetryMiddleware repetir a chamada."""
+    response = handler(request)
+    for message in response.result:
+        if isinstance(message, AIMessage) and _finish_reason(message) == "error":
+            raise ProviderError("The provider stopped the generation midway.")
+    return response
 
 
 class SmellAgent:
@@ -44,9 +69,10 @@ class SmellAgent:
                 ModelCallLimitMiddleware(run_limit=max_model_calls),
                 ModelRetryMiddleware(
                     max_retries=PROVIDER_RETRIES,
-                    retry_on=(openai.BadRequestError,),
+                    retry_on=(openai.BadRequestError, ProviderError),
                     on_failure="error",
                 ),
+                _provider_error,
             ],
         )
 
@@ -103,14 +129,22 @@ def _no_output_error(messages: list[AnyMessage]) -> str:
     """Explica ao agente, na próxima tentativa, por que não houve resposta."""
     notes = [f"No valid {OUTPUT_TOOL} was returned."]
     last = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
-    if last and last.text:
-        notes.append(f"Last message: {_short(last.text)}")
+    if last:
+        text = _short(last.text) if last.text else "(empty)"
+        reason = _finish_reason(last)
+        stop = f" (finish_reason: {reason})" if reason else ""
+        notes.append(f"Last message: {text}{stop}")
     rejected = [
         m for m in messages if isinstance(m, ToolMessage) and m.name == OUTPUT_TOOL
     ]
     if rejected:
         notes.append(f"Last {OUTPUT_TOOL} error: {_short(rejected[-1].text)}")
     return "\n".join(notes)
+
+
+def _finish_reason(message: AIMessage) -> str | None:
+    """Por que o modelo parou: stop, tool_calls, length (teto de tokens), error..."""
+    return message.response_metadata.get("finish_reason")
 
 
 def _short(text: str) -> str:

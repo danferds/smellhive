@@ -13,12 +13,13 @@ def tools():
     return {t.name: t for t in make_context_tools(PROJECT)}
 
 
-def test_exposes_the_five_read_only_tools(tools):
+def test_exposes_the_six_read_only_tools(tools):
     assert set(tools) == {
         "read_function",
         "read_lines",
         "list_symbols",
         "find_references",
+        "find_definition",
         "related_tests",
     }
 
@@ -81,6 +82,23 @@ def test_find_uses_of_local_variable(tools):
     assert [line.split(":")[1] for line in result.splitlines()] == ["23", "25", "26"]
 
 
+def test_name_defined_in_several_scopes_asks_for_the_line(tools):
+    result = tools["find_references"].invoke(
+        {"file": "orders/service.py", "name": "order"}
+    )
+    assert "line 53 (has_free_shipping), line 65 (customer_region)" in result
+    assert "with the line" in result
+
+
+def test_find_definition_in_another_module(tools):
+    assert tools["find_definition"].invoke({"name": "Order"}) == (
+        "orders/models.py:38: class Order:"
+    )
+    assert tools["find_definition"].invoke({"name": "Order.total"}) == (
+        "orders/models.py:48: def total(self):"
+    )
+
+
 def test_related_tests(tools):
     result = tools["related_tests"].invoke({"file": "orders/service.py"})
     assert result.splitlines() == ["tests/test_checkout.py", "tests/test_service.py"]
@@ -97,6 +115,7 @@ def test_related_tests(tools):
             {"file": "orders/service.py", "name": "nope"},
             "not defined",
         ),
+        ("find_definition", {"name": "nope"}, "No definition"),
     ],
 )
 def test_errors_are_returned_to_the_agent(tools, tool, args, message):

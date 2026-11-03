@@ -4,8 +4,9 @@ passa pela mesma validação das respostas dos agentes."""
 import pytest
 from conftest import git, git_commit
 
-from py_smell_agents.agents.magic_number import MagicNumberAgent
 from py_smell_agents.analysis.smell_detector import detect_occurrences, dpy_path
+from py_smell_agents.contracts import SMELL_TYPES
+from py_smell_agents.refactor_supervisor import AGENTS
 from py_smell_agents.transformation.apply_refactoring import apply_refactoring
 from py_smell_agents.transformation.targeted_test_runner import TestBaseline
 from py_smell_agents.transformation.validation import validate
@@ -13,10 +14,12 @@ from py_smell_agents.workspace_manager import WorkspaceManager
 
 pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
 
-AGENTS = [MagicNumberAgent]
+
+def test_every_smell_type_has_an_agent():
+    assert sorted(AGENTS) == sorted(SMELL_TYPES)
 
 
-@pytest.mark.parametrize("agent", AGENTS, ids=lambda agent: agent.__name__)
+@pytest.mark.parametrize("agent", AGENTS.values(), ids=lambda agent: agent.__name__)
 def test_example_is_a_valid_refactoring(agent, tmp_path):
     example = agent.prompt.example
     occurrence = example.occurrence

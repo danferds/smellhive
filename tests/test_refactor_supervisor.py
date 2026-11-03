@@ -5,6 +5,7 @@ from py_smell_agents.refactor_supervisor import (
     follow,
     line_mapper,
     processing_order,
+    renamed_functions,
 )
 
 
@@ -49,3 +50,23 @@ def test_follow_tells_equal_occurrences_apart_by_line():
     )
     assert [t.original.line_start for t in kept] == [9]
     assert [t.original.line_start for t in removed] == [5]
+
+
+def test_renamed_function_keeps_its_pending_occurrences():
+    before = "def average_temperature_of_the_readings(xs):\n    return xs * 2.5\n"
+    after = "def average_temperature(xs):\n    return xs * 2.5\n"
+    new_line = line_mapper(before, after)
+    renames = renamed_functions(before, after, new_line)
+    assert renames == {"average_temperature_of_the_readings": "average_temperature"}
+
+    pending = [tracked(magic(2.5, 2, "average_temperature_of_the_readings"))]
+    detection = [magic(2.5, 2, "average_temperature")]
+    kept, removed = follow(pending, detection, new_line, renames)
+    assert [t.current.function_name for t in kept] == ["average_temperature"]
+    assert removed == []
+
+
+def test_extracted_function_is_not_a_rename():
+    before = "def f(x):\n    return x * 2\n"
+    after = "def _double(x):\n    return x * 2\n\n\ndef f(x):\n    return _double(x)\n"
+    assert renamed_functions(before, after, line_mapper(before, after)) == {}

@@ -1,0 +1,10 @@
+from py_smell_agents.config import MAX_TOKENS, get_llm
+
+
+def test_response_size_is_limited(monkeypatch):
+    monkeypatch.setenv("LLM_MODEL", "modelo")
+    monkeypatch.setenv("LLM_API_KEY", "chave")
+    monkeypatch.delenv("LLM_MAX_TOKENS", raising=False)
+    assert get_llm().max_tokens == MAX_TOKENS
+    monkeypatch.setenv("LLM_MAX_TOKENS", "4096")
+    assert get_llm().max_tokens == 4096
