@@ -87,7 +87,11 @@ def apply_refactoring(
 def _replace(text: str, old: str, new: str, scope: tuple[int, int] | None) -> str:
     old, new = old.replace("\r\n", "\n"), new.replace("\r\n", "\n")
     if not old.strip():
-        raise EditError("old_code is empty; copy the exact code to be replaced.")
+        raise EditError(
+            "old_code is empty. To insert code, put an existing line next to the "
+            "insertion point in old_code (for an import, the last import or the "
+            "module docstring) and repeat it in new_code with the new lines."
+        )
     try:
         return _replace_snippet(text, old, new, scope)
     except SnippetNotFound:

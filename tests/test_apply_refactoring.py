@@ -83,6 +83,19 @@ def test_snippet_not_found_changes_nothing_and_shows_closest_code(smelly_copy):
     assert read(smelly_copy) == before
 
 
+def test_empty_old_code_explains_how_to_insert(smelly_copy):
+    before = read(smelly_copy)
+    output = refactoring(
+        (SERVICE, "", "from dataclasses import dataclass\n"),
+        (SERVICE, "return weight * 2.5 + 10", "return weight * 2.5 + BASE_SHIPPING"),
+    )
+    result = apply_refactoring(smelly_copy, output, MAGIC_10)
+    assert result.reason == "snippet_not_found"
+    assert result.error.startswith("Edit 1 (orders/service.py): old_code is empty")
+    assert "for an import, the last import or the module docstring" in result.error
+    assert read(smelly_copy) == before
+
+
 def test_rejects_files_outside_the_repository(smelly_copy):
     output = refactoring(("../outside.py", "x", "y"))
     result = apply_refactoring(smelly_copy, output, MAGIC_10)
