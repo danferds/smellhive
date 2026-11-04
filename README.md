@@ -93,7 +93,11 @@ função está definida no projeto, também com o jedi) e `related_tests`. Só
 acessam arquivos dentro do repositório (fora de `.venv` e afins); erros voltam
 como texto para o agente. Se o nome pedido ao `find_references` existe em
 vários escopos (um parâmetro de várias funções, por exemplo) e a linha não foi
-informada, a ferramenta lista os escopos e pede a linha.
+informada, a ferramenta lista os escopos e pede a linha. Um valor no lugar do
+nome (`find_references(name='35.0')`) é recusado com a explicação de que as
+ferramentas procuram identificadores. E uma chamada idêntica a uma anterior da
+mesma tentativa não roda de novo: o agente recebe um aviso para usar o
+resultado que já tem, em vez de entrar em laço.
 
 ```python
 from py_smell_agents.analysis.structural_analyzer import analyze_structure
@@ -119,6 +123,38 @@ antes = run_tests(projeto, tests, python=python_do_projeto)
 # ... refatoração ...
 depois = run_tests(projeto, tests, python=python_do_projeto)
 quebrados = broken_tests(antes, depois)  # passavam antes e não passam depois
+```
+
+Os testes rodam com o Python do projeto alvo (`python_do_projeto`), que precisa
+ter as dependências dele e o pytest. O ambiente dos testes não recebe as chaves
+de API (`LLM_*`, `OPENAI_*`, `LANGSMITH_*`, `LANGCHAIN_*`), e o código da cópia
+de trabalho (a raiz e o `src/` dela) vem antes no caminho de importação: assim,
+um projeto instalado em modo editável (`pip install -e .`) apontando para a
+pasta original não faz os testes importarem o código sem a refatoração.
+
+O pytest roda com `--continue-on-collection-errors`: um módulo de teste que não
+importa (por exemplo, por falta de uma dependência) fica registrado como erro, e
+os outros rodam normalmente. Sem isso, o pytest interromperia a sessão inteira.
+
+Antes de chamar os agentes, a execução confere se ao menos um teste relacionado
+ao arquivo alvo passa (`baseline_problem`, no nó `VerificandoTestes` do grafo).
+Se nenhum passar, a execução para sem gastar tokens, e o `summary` fica
+`incomplete` com a causa. Há três casos: não há testes relacionados; eles não
+rodam (erro de import, geralmente o ambiente do projeto sem as dependências); ou
+todos falham. Nesses casos, nenhum teste poderia "quebrar", e uma refatoração
+errada seria aceita só pela sintaxe e pelo DPy. Se só parte dos módulos de teste
+não roda, a execução segue, e esses módulos ficam em `uncollected_tests` no
+`summary`. A interface mostra o mesmo aviso ao abrir o arquivo e desabilita o
+botão Refatorar quando a execução seria bloqueada.
+
+Para preparar um projeto alvo, crie um ambiente virtual na raiz dele e instale
+as dependências e o pytest, por exemplo:
+
+```bash
+cd caminho/do/projeto
+uv venv .venv
+uv pip install --python .venv -e ".[test]"   # ou: -r requirements.txt pytest
+.venv/Scripts/python -m pytest -q            # Linux/macOS: .venv/bin/python
 ```
 
 ## Transformação e validação
@@ -290,7 +326,12 @@ de comando e roda a mesma execução, de forma assíncrona:
 uv run py-smell-agents-api               # http://127.0.0.1:8000 (--host, --port)
 ```
 
+- `GET /folders?path=...` lista as subpastas de um caminho e indica quais são
+  repositórios git; sem caminho, a pasta pessoal e os discos.
 - `GET /files?repo_path=...` lista os arquivos Python do repositório.
+- `GET /python?repo_path=...` procura um ambiente virtual na raiz do repositório
+  (`.venv`, `venv` ou `env`) e devolve o Python dele, se executar e tiver o
+  pytest; senão, uma mensagem dizendo o que falta.
 - `POST /analysis` com `repo_path`, `target_file` e, opcional, `python` devolve,
   antes da refatoração, o código do arquivo, as ocorrências que o DPy detecta e
   o resultado dos testes relacionados.
@@ -300,12 +341,17 @@ uv run py-smell-agents-api               # http://127.0.0.1:8000 (--host, --port
   na fila e responde `202` com o `job_id`.
 - `GET /refactor/{job_id}` devolve o `status` (`queued`, `running`, `finished`
   ou `failed`), o andamento (`progress`: branch, total de ocorrências, a atual,
-  a tentativa e os resultados já prontos) e, no fim, o `summary` da execução (o
-  mesmo `summary_run-<n>.json`) ou o `error`, se a execução nem chegou a um
-  summary.
+  a tentativa, o passo do ciclo em andamento, quantas tentativas já terminaram e
+  os resultados já prontos) e, no fim, o `summary` da execução (o mesmo
+  `summary_run-<n>.json`) ou o `error`, se a execução nem chegou a um summary.
+- `GET /refactor/{job_id}/attempts` (opcional `occurrence_id`) devolve as
+  tentativas já terminadas, também durante a execução: plano, edições,
+  justificativa, ferramentas chamadas, motivo, erro e tokens (o mesmo registro do
+  `attempts_run-<n>.jsonl`).
 - `GET /refactor/{job_id}/results`, depois que o pedido termina, devolve o
   resultado de cada ocorrência e, nas resolvidas, o código antes e depois de
   cada arquivo alterado, tirado do commit da ocorrência no branch.
+- `GET /agents` lista o agente especializado de cada tipo de smell.
 
 Os pedidos rodam um por vez, na ordem de chegada: dois pedidos no mesmo
 repositório disputariam os branches e os worktrees. A situação dos pedidos fica
@@ -317,6 +363,50 @@ curl -X POST http://127.0.0.1:8000/refactor -H "Content-Type: application/json" 
     -d '{"repo_path": "caminho/do/repo", "target_file": "pacote/modulo.py"}'
 curl http://127.0.0.1:8000/refactor/<job_id>
 ```
+
+## Interface
+
+A mesma API serve uma interface web em `http://127.0.0.1:8000`
+([api/ui/](src/py_smell_agents/api/ui/)), com o layout do VS Code e o tema
+Dracula. É feita com módulos JavaScript nativos do navegador, sem etapa de
+build, organizados em pastas por funcionalidade. Ela usa só as rotas acima:
+
+- **Explorer:** o repositório, digitado (Enter abre) ou escolhido pelo botão de pasta, que
+  abre um seletor no estilo do VS Code: repositórios recentes, pasta pessoal,
+  discos e subpastas, com os repositórios git marcados (rota `GET /folders`,
+  que lista só nomes de pastas). Também o ambiente virtual do projeto, que é
+  preenchido ao abrir o repositório se ele tiver um `.venv` com o pytest. Um
+  caminho digitado fica guardado para aquele repositório. Por fim, a árvore dos
+  arquivos Python.
+- **Editor** ([Monaco](https://microsoft.github.io/monaco-editor/)): o arquivo,
+  com os smells marcados na margem e sublinhados; o detalhe do DPy aparece ao
+  passar o mouse. Vermelho indica as ocorrências escolhidas; laranja, as demais.
+- **Problemas:** as ocorrências agrupadas por tipo, com caixas para escolher de
+  uma a todas; clicar numa ocorrência leva à linha dela.
+- **Testes:** o resultado dos testes relacionados, antes da refatoração.
+- **Saída e barra de status:** o andamento da execução (ocorrência atual,
+  tentativa e o resultado de cada uma).
+- **Resultados:** agente, status, tentativas, motivos das falhas, testes,
+  tokens, tempo e smells novos de cada ocorrência; nas resolvidas, o diff lado
+  a lado do antes e depois.
+- **Agentes** (segundo ícone da barra da esquerda): um resumo das ocorrências
+  escolhidas (resolvidas, em andamento, não resolvidas, aguardando) e três
+  seções: a fila do RefactorSupervisor, na ordem em que ele processa as
+  ocorrências (antes de refatorar, a ordem prevista para as marcadas), com o
+  agente de cada uma e, na que está rodando, a tentativa e o passo; os agentes
+  com ocorrências no arquivo; e os agentes sem ocorrências, numa seção fechada.
+  Escolher uma ocorrência abre a linha do tempo dela: o ciclo
+  (Baseline → Raciocinando → Aplicando → Validando → resultado), com o passo
+  atual aceso durante a execução ou o passo em que a última tentativa parou, e
+  um cartão por tentativa com o plano do agente, as ferramentas chamadas, as
+  edições, a justificativa, o erro e os tokens.
+
+As abas do editor (arquivo, diff e linha do tempo) fecham pelo × ou com o botão
+do meio do mouse; fechar a do arquivo não descarta a análise, e clicar numa
+ocorrência ou no arquivo a reabre. O Monaco e os ícones (Codicons) vêm de um
+CDN, então a interface precisa de internet. Ela lembra o último repositório e arquivo abertos, e um link como
+`http://127.0.0.1:8000/?repo=C:/caminho/do/repo&file=pacote/modulo.py` abre
+direto um arquivo.
 
 ## Resultados de cada execução
 
@@ -386,10 +476,20 @@ src/py_smell_agents/
   api/                # API FastAPI
     models.py               # formato dos pedidos, do andamento e dos resultados
     jobs.py                 # JobQueue: pedidos em fila, um por vez, e o andamento
+    folders.py              # pastas do computador, para escolher o repositório
+    environment.py          # ambiente virtual do projeto alvo, para os testes
     analysis.py             # código, smells e testes do arquivo antes da refatoração
     results.py              # antes e depois de cada ocorrência, pelos commits
     routes.py               # rotas da API
     app.py                  # create_app e o comando que sobe o servidor
+    ui/                     # interface: módulos JS nativos e CSS, por funcionalidade
+      index.html, main.js   # página e inicialização
+      core/                 # DOM, chamadas à API, estado, barra de status, cores
+      explorer/             # repositório, ambiente virtual, árvore, seletor de pastas
+      editor/               # Monaco com o tema Dracula, marcadores dos smells, diff, abas
+      panel/                # Problemas, Testes, Saída e Resultados
+      run/                  # envio do pedido e acompanhamento da execução
+      agents/               # visão dos Agentes e linha do tempo das tentativas
   workspace_manager.py # WorkspaceManager (git worktree e branch por execução)
   transformation/     # nós de transformação
     apply_refactoring.py    # ApplyRefactoring
