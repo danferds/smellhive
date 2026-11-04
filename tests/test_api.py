@@ -1,5 +1,8 @@
+import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -91,6 +94,7 @@ def test_progress_is_shown_while_running(smelly_repo):
     updates = [
         ("Preparando", {"summary": SUMMARY}),
         ("SmellDetector", {"pending": [1, 2]}),
+        ("Raciocinando", None),  # o nó começou
     ]
     runner = FakeRunner(hold=True, updates=updates)
     with TestClient(create_app(runner)) as client:
@@ -101,6 +105,7 @@ def test_progress_is_shown_while_running(smelly_repo):
         wait(client, job_id)
     assert progress["run_id"] == "repo/orders.service/run-1"
     assert progress["total"] == 2
+    assert progress["stage"] == "Raciocinando"
     assert early.status_code == 409  # resultados só no fim
 
 
@@ -123,8 +128,15 @@ def test_invalid_requests_are_rejected_before_the_queue(smelly_repo, tmp_path):
         assert outside.status_code == 400
         unknown = post(client, smelly_repo, smell_types=["Long Method"])
         assert unknown.status_code == 422  # o nome do DPy é "Long method"
+        no_python = post(client, smelly_repo, python=str(tmp_path / "python.exe"))
+        assert no_python.status_code == 400
+        assert "O Python do ambiente virtual não existe" in no_python.json()["detail"]
+        body = {"repo_path": str(smelly_repo), "target_file": SERVICE}
+        body["python"] = str(tmp_path / "python.exe")
+        assert client.post("/analysis", json=body).status_code == 400
         assert client.get("/refactor/nada").status_code == 404
         assert client.get("/refactor/nada/results").status_code == 404
+        assert client.get("/refactor/nada/attempts").status_code == 404
         assert (
             client.get("/files", params={"repo_path": str(tmp_path)}).status_code == 400
         )
@@ -139,6 +151,52 @@ def test_lists_the_python_files_of_the_repository(smelly_repo):
     )
 
 
+def test_folders_can_be_browsed_to_choose_the_repository(smelly_repo, tmp_path):
+    with TestClient(create_app(FakeRunner())) as client:
+        roots = client.get("/folders").json()
+        parent = client.get("/folders", params={"path": str(tmp_path)}).json()
+        repo = client.get("/folders", params={"path": str(smelly_repo)}).json()
+        missing = client.get("/folders", params={"path": str(tmp_path / "nada")})
+    assert Path.home().as_posix() in [f["path"] for f in roots["folders"]]
+    assert roots["path"] is None
+    entry = {"name": "repo", "path": smelly_repo.resolve().as_posix(), "is_repo": True}
+    assert entry in parent["folders"]
+    assert (parent["is_repo"], repo["is_repo"]) == (False, True)
+    assert repo["parent"] == tmp_path.resolve().as_posix()
+    names = [f["name"] for f in repo["folders"]]
+    assert "orders" in names and ".git" not in names
+    assert missing.status_code == 400
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="atributos de pasta do Windows")
+def test_hidden_and_system_folders_are_not_listed(tmp_path):
+    (tmp_path / "projeto").mkdir()
+    hidden = tmp_path / "Meus Documentos"
+    hidden.mkdir()
+    subprocess.run(["attrib", "+h", "+s", str(hidden)], check=True)
+    with TestClient(create_app(FakeRunner())) as client:
+        listed = client.get("/folders", params={"path": str(tmp_path)}).json()
+    assert [f["name"] for f in listed["folders"]] == ["projeto"]
+
+
+def test_lists_the_agent_of_each_smell_type():
+    with TestClient(create_app(FakeRunner())) as client:
+        agents = client.get("/agents").json()
+    assert len(agents) == 11
+    assert {"smell_type": "Magic number", "agent": "MagicNumberAgent"} in agents
+
+
+def test_interface_is_served_at_the_root():
+    with TestClient(create_app(FakeRunner())) as client:
+        page = client.get("/")
+        script = client.get("/editor/monaco.js")
+        docs = client.get("/docs")
+    assert page.status_code == 200 and "<title>py-smell-agents</title>" in page.text
+    assert script.status_code == 200 and "monaco" in script.text
+    assert script.headers["cache-control"] == "no-cache"
+    assert docs.status_code == 200
+
+
 @needs_dpy
 def test_analysis_shows_the_code_the_smells_and_the_tests(smelly_repo):
     body = {"repo_path": str(smelly_repo), "target_file": SERVICE}
@@ -151,6 +209,13 @@ def test_analysis_shows_the_code_the_smells_and_the_tests(smelly_repo):
         "tests/test_service.py",
     ]
     assert set(analysis["tests"]["outcomes"].values()) == {"passed"}
+    assert analysis["tests"]["problem"] is None
+    assert analysis["tests"]["uncollected"] == []
+    # a ordem do supervisor: smells locais primeiro, extração de método por último
+    order = analysis["order"]
+    assert sorted(order) == sorted(o["occurrence_id"] for o in analysis["occurrences"])
+    last = ["Complex method:discount_rate:74", "Long method:build_report:93"]
+    assert order[-2:] == last
 
 
 @needs_dpy
@@ -177,12 +242,22 @@ def test_progress_and_results_of_a_run(smelly_repo, tmp_path, monkeypatch):
         job_id = post(client, smelly_repo, occurrence_ids=[TEN]).json()["job_id"]
         job = wait(client, job_id)
         results = client.get(f"/refactor/{job_id}/results").json()
+        attempts = client.get(f"/refactor/{job_id}/attempts").json()
+        other = client.get(
+            f"/refactor/{job_id}/attempts", params={"occurrence_id": "outra"}
+        ).json()
 
     progress = job["progress"]
     assert job["summary"]["status"] == "complete"
     assert progress["branch"] == "refactor/orders.service/run-1"
     assert (progress["total"], progress["current"]) == (1, None)
+    assert (progress["attempts"], progress["stage"]) == (1, None)
     assert [o["status"] for o in progress["outcomes"]] == ["resolved"]
+    [attempt] = attempts
+    assert (attempt["occurrence_id"], attempt["attempt"]) == (TEN, 1)
+    assert attempt["reason"] is None
+    assert attempt["output"]["edits"][1]["new_code"] == "weight * 2.5 + BASE_SHIPPING"
+    assert other == []
     [occurrence] = results["occurrences"]
     [change] = occurrence["changes"]
     assert change["path"] == SERVICE
