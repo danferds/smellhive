@@ -63,6 +63,7 @@ class OccurrenceState(TypedDict, total=False):
     refactoring: RefactoringOutput | None  # None se o agente não respondeu
     tool_calls: list[str]  # da tentativa atual
     attempt_tokens: TokenUsage  # da tentativa atual
+    last_attempt: AttemptRecord
     files_changed: list[str]
     validation: ValidationResult | None  # None se a tentativa falhou antes
     tokens: TokenUsage  # soma das tentativas
@@ -188,25 +189,25 @@ def _end_attempt(
     """Fecha a tentativa: grava a resposta do agente no attempts_run-<n>.jsonl
     e, se ela falhou, guarda o motivo e o erro para a próxima tentativa; a
     tentativa anterior a ela passa para o histórico."""
-    ctx.output.append_attempt(
-        AttemptRecord(
-            run_id=ctx.output.run_id,
-            occurrence_id=state["occurrence"].occurrence_id,
-            attempt=state["attempt"],
-            reason=reason,
-            error=error,
-            output=state["refactoring"],
-            tool_calls=state["tool_calls"],
-            tokens=state["attempt_tokens"],
-        )
+    record = AttemptRecord(
+        run_id=ctx.output.run_id,
+        occurrence_id=state["occurrence"].occurrence_id,
+        attempt=state["attempt"],
+        reason=reason,
+        error=error,
+        output=state["refactoring"],
+        tool_calls=state["tool_calls"],
+        tokens=state["attempt_tokens"],
     )
+    ctx.output.append_attempt(record)
     reasons = [*state["attempt_reasons"], reason]
     if reason is None:
-        return {"attempt_reasons": reasons}
+        return {"attempt_reasons": reasons, "last_attempt": record}
     earlier = state["earlier"]
     if state["previous"]:
         earlier = [*earlier, state["previous"]]
     return {
+        "last_attempt": record,
         "last_reason": reason,
         "attempt_reasons": reasons,
         "earlier": earlier,

@@ -203,6 +203,7 @@ class RunSummary(BaseModel):
     model: str
     temperature: float
     outcomes: dict[str, int] = {}  # ocorrências por status
+    uncollected_tests: list[str] = []  # módulos de teste com erro de coleta no início
     tokens: TokenUsage = TokenUsage()
     started_at: str = Field(default_factory=utc_now)
     finished_at: str | None = None

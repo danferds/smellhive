@@ -2,6 +2,7 @@ import json
 import subprocess
 
 import pytest
+from conftest import git_commit
 from helpers import BASE_CONSTANT, MAGIC_FIX, SERVICE, refactoring
 
 from py_smell_agents import refactor_supervisor
@@ -134,17 +135,58 @@ def test_unknown_occurrence_stops_the_run(run):
     assert agent.requests == []
 
 
-def test_each_finished_node_is_reported(run):
+def test_each_node_is_reported_when_it_starts_and_ends(run):
     updates = []
     summary, _ = run(
         {TEN: TEN_FIX}, occurrence_ids=[TEN], on_update=lambda *u: updates.append(u)
     )
 
-    nodes = [node for node, _ in updates]
-    assert nodes[:3] == ["Preparando", "SmellDetector", "StructuralAnalyzer"]
-    assert {"Raciocinando", "Validando", "Ocorrencia"} <= set(nodes)  # do subgrafo
-    assert nodes[-1] == "Finalizando"
+    started = [node for node, update in updates if update is None]
+    finished = [node for node, update in updates if update is not None]
+    assert started[:3] == ["Preparando", "VerificandoTestes", "SmellDetector"]
+    assert finished[:4] == [
+        "Preparando",
+        "VerificandoTestes",
+        "SmellDetector",
+        "StructuralAnalyzer",
+    ]
+    lifecycle = ["Baseline", "Raciocinando", "Aplicando", "Validando", "Resolvida"]
+    assert [node for node in started if node in lifecycle] == lifecycle  # subgrafo
+    assert finished[-1] == "Finalizando"
     assert updates[-1][1]["summary"] == summary
+    attempts = [u["last_attempt"] for _, u in updates if u and "last_attempt" in u]
+    assert [(a.occurrence_id, a.attempt, a.reason) for a in attempts] == [
+        (TEN, 1, None)
+    ]
+
+
+def test_tests_that_do_not_run_stop_the_run_before_the_agents(run, smelly_repo):
+    for name in ("test_service.py", "test_checkout.py"):
+        test = smelly_repo / "tests" / name
+        code = test.read_text("utf-8")
+        test.write_text("import modulo_inexistente\n" + code, "utf-8")
+    git_commit(smelly_repo, "testes sem a dependência")
+
+    summary, agent = run({TEN: TEN_FIX})
+
+    assert summary.status == "incomplete"
+    assert summary.error.startswith("Os testes relacionados não rodam antes da")
+    assert "No module named 'modulo_inexistente'" in summary.error
+    assert agent.requests == []
+    assert summary.outcomes == {}
+    assert len(git(smelly_repo, "worktree", "list")) == 1
+
+
+def test_module_with_import_error_is_recorded(run, smelly_repo):
+    (smelly_repo / "tests" / "test_extra.py").write_text(
+        "import modulo_inexistente\nfrom orders.service import shipping_cost\n"
+    )
+    git_commit(smelly_repo, "teste sem a dependência")
+
+    summary, _ = run({TEN: TEN_FIX}, occurrence_ids=[TEN])
+
+    assert summary.status == "complete"
+    assert summary.uncollected_tests == ["tests.test_extra"]
 
 
 def test_unknown_smell_type_is_rejected_before_creating_a_branch(run, smelly_repo):

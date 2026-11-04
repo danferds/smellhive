@@ -3,6 +3,7 @@ quebrou os testes dos arquivos modificados.
 """
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -49,6 +50,7 @@ def run_tests(
             "pytest",
             *files,
             "-q",
+            "--continue-on-collection-errors",
             "-p",
             "no:cacheprovider",
             f"--junitxml={report}",
@@ -64,7 +66,7 @@ def run_tests(
                 encoding="utf-8",
                 errors="replace",
                 timeout=timeout,
-                env=_test_env(),
+                env=project_env(root),
             )
         except subprocess.TimeoutExpired:
             return TestRun(
@@ -128,8 +130,58 @@ def broken_tests(before: TestRun | TestBaseline, after: TestRun) -> list[str]:
     )
 
 
-def _test_env() -> dict[str, str]:
+def uncollected(run: TestRun) -> list[str]:
+    """Módulos de teste que o pytest não conseguiu importar (erro de coleta)."""
+    return sorted(
+        test.split("::", 1)[1]
+        for test, outcome in run.outcomes.items()
+        if test.startswith("::") and outcome == "error"
+    )
+
+
+def baseline_problem(target_file: str, run: TestRun) -> str | None:
+    """Por que os testes relacionados não validariam a refatoração do arquivo;
+    None se ao menos um deles passa antes dela."""
+    if not run.test_files:
+        return (
+            f"Nenhum teste relacionado a {target_file}; a refatoração não teria "
+            "como ser validada."
+        )
+    outcomes = list(run.outcomes.values())
+    if "passed" in outcomes:
+        return None
+    if not outcomes or uncollected(run):
+        cause = _first_error(run.output)
+        return (
+            "Os testes relacionados não rodam antes da refatoração"
+            + (f" ({cause})" if cause else "")
+            + ". Configure o ambiente virtual do projeto, com as dependências "
+            "e o pytest."
+        )
+    return (
+        f"Nenhum dos {len(outcomes)} testes relacionados passa antes da "
+        "refatoração; não há como saber se ela quebra algo."
+    )
+
+
+def _first_error(output: str) -> str | None:
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    for line in lines:
+        if found := re.match(r"E\s+(\w+(?:Error|Exception)\b.*)", line):
+            return found.group(1)
+    return lines[-1] if lines else None
+
+
+def project_env(root: Path | None = None) -> dict[str, str]:
+    """Ambiente sem as chaves de API. Com root, o código dele vem antes no caminho
+    de importação: uma instalação editável apontando para a pasta original do
+    projeto não esconde o código refatorado na cópia de trabalho."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(SECRET_PREFIXES)}
+    paths = [str(p) for p in (root / "src", root) if p.is_dir()] if root else []
+    if env.get("PYTHONPATH"):
+        paths.append(env["PYTHONPATH"])
+    if paths:
+        env["PYTHONPATH"] = os.pathsep.join(paths)
     return env | {"PYTHONDONTWRITEBYTECODE": "1"}
 
 

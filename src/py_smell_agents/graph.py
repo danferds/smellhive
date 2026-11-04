@@ -31,8 +31,14 @@ from py_smell_agents.contracts import (
     utc_now,
 )
 from py_smell_agents.occurrence_lifecycle import LifecycleContext, run_occurrence
+from py_smell_agents.project_index import find_related_tests
 from py_smell_agents.refactor_supervisor import TrackedOccurrence
 from py_smell_agents.run_output import RUNS_DIR, RunOutput
+from py_smell_agents.transformation.targeted_test_runner import (
+    baseline_problem,
+    run_tests,
+    uncollected,
+)
 from py_smell_agents.workspace_manager import WorkspaceManager
 
 
@@ -132,6 +138,18 @@ def _guarded(node):
             return {"error": f"{type(e).__name__}: {e}"}
 
     return run
+
+
+@_guarded
+def verificando_testes(state: RunState, runtime: Ctx) -> dict:
+    """Ao menos um teste relacionado precisa passar antes da refatoração: sem
+    isso, nenhum teste quebraria e uma refatoração errada passaria na validação."""
+    tests = find_related_tests(state["worktree"], [state["target_file"]])
+    run = run_tests(state["worktree"], tests, _config(runtime).python)
+    if problem := baseline_problem(state["target_file"], run):
+        return {"error": problem}
+    update = {"uncollected_tests": uncollected(run)}
+    return {"summary": state["summary"].model_copy(update=update)}
 
 
 @_guarded
@@ -265,6 +283,7 @@ def build_graph():
         output_schema=RunResult,
     )
     graph.add_node("Preparando", preparando)
+    graph.add_node("VerificandoTestes", verificando_testes)
     graph.add_node("SmellDetector", smell_detector)
     graph.add_node("StructuralAnalyzer", structural_analyzer)
     graph.add_node("RefactorSupervisor", refactor_supervisor)
@@ -272,7 +291,10 @@ def build_graph():
     graph.add_node("Finalizando", finalizando)
 
     graph.add_edge(START, "Preparando")
-    graph.add_edge("Preparando", "SmellDetector")
+    graph.add_edge("Preparando", "VerificandoTestes")
+    graph.add_conditional_edges(
+        "VerificandoTestes", _to("SmellDetector"), ["SmellDetector", "Finalizando"]
+    )
     graph.add_conditional_edges(
         "SmellDetector",
         _to("StructuralAnalyzer"),
@@ -302,11 +324,11 @@ def run_file(
     smell_types: list[SmellType] | None = None,
     config: RunConfig | None = None,
     occurrence_ids: list[str] | None = None,
-    on_update: Callable[[str, dict], None] | None = None,
+    on_update: Callable[[str, dict | None], None] | None = None,
 ) -> RunSummary:
     """Uma execução completa sobre um arquivo; devolve o summary. Com on_update,
-    cada nó que termina, inclusive os do ciclo da ocorrência, é informado com o
-    nome e o que mudou no estado."""
+    cada nó, inclusive os do ciclo da ocorrência, é informado ao começar (com
+    None) e ao terminar (com o que mudou no estado)."""
     run_input = {
         "repo_path": str(repo_path),
         "target_file": Path(target_file).as_posix(),
@@ -317,10 +339,17 @@ def run_file(
     if on_update is None:
         return graph.invoke(run_input, context=context)["summary"]
     summary = None
-    for _, chunk in graph.stream(
-        run_input, context=context, stream_mode="updates", subgraphs=True
+    for _, mode, data in graph.stream(
+        run_input,
+        context=context,
+        stream_mode=["updates", "tasks"],
+        subgraphs=True,
     ):
-        for node, update in chunk.items():
+        if mode == "tasks":
+            if "input" in data:
+                on_update(data["name"], None)
+            continue
+        for node, update in data.items():
             on_update(node, update or {})
             summary = (update or {}).get("summary", summary)
     return summary

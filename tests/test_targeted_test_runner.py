@@ -4,7 +4,12 @@ from pathlib import Path
 import pytest
 
 from py_smell_agents.project_index import find_related_tests
-from py_smell_agents.transformation.targeted_test_runner import broken_tests, run_tests
+from py_smell_agents.transformation.targeted_test_runner import (
+    baseline_problem,
+    broken_tests,
+    run_tests,
+    uncollected,
+)
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_project"
 
@@ -42,6 +47,21 @@ def test_tests_do_not_see_the_api_keys(project, monkeypatch):
     assert run_tests(project, ["tests/test_env.py"]).passed
 
 
+def test_tests_import_the_code_of_the_working_copy(tmp_path, monkeypatch):
+    # como uma instalação editável (pip install -e .) apontando para o original
+    for name, value in (("original", 1), ("copia", 2)):
+        package = tmp_path / name / "src" / "calc"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text(f"VALUE = {value}\n")
+    copy = tmp_path / "copia"
+    (copy / "tests").mkdir()
+    (copy / "tests" / "test_calc.py").write_text(
+        "from calc import VALUE\n\n\ndef test_value():\n    assert VALUE == 2\n"
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "original" / "src"))
+    assert run_tests(copy, ["tests/test_calc.py"]).passed
+
+
 def test_breaking_refactoring_is_detected(project):
     tests = find_related_tests(project, ["shop/pricing.py"])
     before = run_tests(project, tests)
@@ -76,6 +96,58 @@ def test_no_related_tests(project):
     tests = find_related_tests(project, ["shop/orphan.py"])
     assert tests == []
     assert run_tests(project, tests).exit_code == 5
+
+
+def write_test(project, name, body):
+    (project / "tests" / name).write_text(body)
+    return Path("tests") / name
+
+
+def test_baseline_problem_when_no_related_test_passes(project):
+    broken = write_test(project, "test_broken.py", "import modulo_inexistente\n")
+    failing = write_test(
+        project,
+        "test_failing.py",
+        "def test_a():\n    assert False\n\n\ndef test_b():\n    assert False\n",
+    )
+
+    none = baseline_problem("shop/orphan.py", run_tests(project, []))
+    not_running = run_tests(project, [broken])
+    all_failing = run_tests(project, [failing])
+
+    assert none.startswith("Nenhum teste relacionado a shop/orphan.py")
+    assert baseline_problem("shop/pricing.py", not_running) == (
+        "Os testes relacionados não rodam antes da refatoração (ModuleNotFoundError: "
+        "No module named 'modulo_inexistente'). Configure o ambiente virtual do "
+        "projeto, com as dependências e o pytest."
+    )
+    assert uncollected(not_running) == ["tests.test_broken"]
+    assert baseline_problem("shop/pricing.py", all_failing).startswith(
+        "Nenhum dos 2 testes relacionados passa antes da refatoração"
+    )
+
+
+def test_tests_that_pass_validate_even_with_a_module_that_does_not_run(project):
+    broken = write_test(project, "test_broken.py", "import modulo_inexistente\n")
+    tests = [*find_related_tests(project, ["shop/pricing.py"]), broken]
+
+    run = run_tests(project, tests)
+
+    assert baseline_problem("shop/pricing.py", run) is None
+    assert uncollected(run) == ["tests.test_broken"]
+    assert run.outcomes["tests.test_pricing::test_total"] == "passed"
+
+
+def test_module_that_stops_importing_breaks_its_tests_only(project):
+    write_test(project, "test_other.py", "def test_other():\n    assert True\n")
+    tests = [*find_related_tests(project, ["shop/pricing.py"]), "tests/test_other.py"]
+    before = run_tests(project, tests)
+
+    (project / "shop" / "pricing.py").write_text("def total(prices:\n")
+    after = run_tests(project, tests)
+
+    assert after.outcomes["tests.test_other::test_other"] == "passed"
+    assert "tests.test_pricing::test_total" in broken_tests(before, after)
 
 
 def test_smelly_project_service_selects_its_tests_and_passes():
