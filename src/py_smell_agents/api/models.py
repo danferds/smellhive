@@ -14,6 +14,29 @@ from py_smell_agents.contracts import (
 JobStatus = Literal["queued", "running", "finished", "failed"]
 
 
+class AgentInfo(BaseModel):
+    smell_type: SmellType
+    agent: str
+
+
+class Folder(BaseModel):
+    name: str
+    path: str
+    is_repo: bool
+
+
+class FolderList(BaseModel):
+    path: str | None = None  # None: pasta pessoal e discos
+    parent: str | None = None
+    is_repo: bool = False
+    folders: list[Folder] = []
+
+
+class PythonEnv(BaseModel):
+    python: str | None = None  # None: nenhum ambiente que sirva para os testes
+    message: str
+
+
 class FileList(BaseModel):
     repo_path: str
     files: list[str]
@@ -29,11 +52,14 @@ class RelatedTests(BaseModel):
     files: list[str]
     outcomes: dict[str, str]  # teste -> passed, failed, error, skipped
     output: str
+    problem: str | None = None  # por que a refatoração não seria validada
+    uncollected: list[str] = []  # módulos de teste com erro de coleta
 
 
 class Analysis(BaseModel):
     source: str
     occurrences: list[Occurrence]
+    order: list[str]  # occurrence_ids na ordem em que o supervisor os processa
     tests: RelatedTests
 
 
@@ -52,6 +78,8 @@ class Progress(BaseModel):
     total: int = 0
     current: str | None = None  # occurrence_id em andamento
     attempt: int = 0
+    stage: str | None = None  # nó do ciclo da ocorrência em andamento
+    attempts: int = 0  # tentativas já terminadas, de todas as ocorrências
     outcomes: list[OccurrenceOutcome] = []
 
 

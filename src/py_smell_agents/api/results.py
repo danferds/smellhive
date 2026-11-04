@@ -1,5 +1,4 @@
-"""Resultados de um pedido, com o antes e o depois de cada ocorrência resolvida.
-"""
+"""Resultados de um pedido, com o antes e o depois de cada ocorrência resolvida."""
 
 import subprocess
 from pathlib import Path

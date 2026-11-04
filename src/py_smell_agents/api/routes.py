@@ -5,21 +5,43 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 
 from py_smell_agents.api.analysis import analyze
+from py_smell_agents.api.environment import find_python
+from py_smell_agents.api.folders import list_folders
 from py_smell_agents.api.jobs import JobQueue
 from py_smell_agents.api.models import (
+    AgentInfo,
     Analysis,
     AnalysisRequest,
     FileList,
+    FolderList,
     Job,
+    PythonEnv,
     RefactorRequest,
     Results,
 )
 from py_smell_agents.api.results import results
+from py_smell_agents.contracts import AttemptRecord
 from py_smell_agents.project_index import python_files
+from py_smell_agents.refactor_supervisor import AGENTS
 
 
 def create_router(queue: JobQueue) -> APIRouter:
     router = APIRouter()
+
+    @router.get("/agents")
+    def agents() -> list[AgentInfo]:
+        """O agente especializado de cada tipo de smell."""
+        return [AgentInfo(smell_type=t, agent=a.__name__) for t, a in AGENTS.items()]
+
+    @router.get("/folders")
+    def folders(path: str = "") -> FolderList:
+        """Subpastas de um caminho; sem caminho, a pasta pessoal e os discos."""
+        try:
+            return list_folders(path)
+        except (NotADirectoryError, FileNotFoundError):
+            raise HTTPException(400, f"{path} não é uma pasta.") from None
+        except PermissionError:
+            raise HTTPException(403, f"Sem permissão para ler {path}.") from None
 
     @router.get("/files")
     def files(repo_path: str) -> FileList:
@@ -28,17 +50,24 @@ def create_router(queue: JobQueue) -> APIRouter:
         found = [f.relative_to(repo).as_posix() for f in python_files(repo)]
         return FileList(repo_path=repo_path, files=found)
 
+    @router.get("/python")
+    def python(repo_path: str) -> PythonEnv:
+        """O Python do ambiente virtual do repositório, se ele tiver o pytest."""
+        return find_python(_repo(repo_path))
+
     @router.post("/analysis")
     def analysis(request: AnalysisRequest) -> Analysis:
         """Código, ocorrências do DPy e testes relacionados, antes da refatoração."""
         repo = _repo(request.repo_path)
         _target(repo, request.target_file)
+        _python(request.python)
         return analyze(repo, request.target_file, request.python)
 
     @router.post("/refactor", status_code=202)
     def refactor(request: RefactorRequest) -> Job:
         """Põe o arquivo na fila e devolve o job_id."""
         _target(_repo(request.repo_path), request.target_file)
+        _python(request.python)
         return queue.submit(request)
 
     @router.get("/refactor/{job_id}")
@@ -54,6 +83,14 @@ def create_router(queue: JobQueue) -> APIRouter:
             raise HTTPException(409, f"O pedido {job_id} ainda não terminou.")
         return results(job)
 
+    @router.get("/refactor/{job_id}/attempts")
+    def attempts(job_id: str, occurrence_id: str | None = None) -> list[AttemptRecord]:
+        """Tentativas já terminadas: plano, edições, ferramentas, motivo e erro."""
+        found = queue.attempts_of(job_id)
+        if found is None:
+            raise HTTPException(404, f"Pedido {job_id} não encontrado.")
+        return [a for a in found if occurrence_id in (None, a.occurrence_id)]
+
     return router
 
 
@@ -68,6 +105,11 @@ def _target(repo: Path, target_file: str) -> None:
     target = (repo / target_file).resolve()
     if not target.is_relative_to(repo) or not target.is_file():
         raise HTTPException(400, f"{target_file} não é um arquivo do repositório.")
+
+
+def _python(python: str | None) -> None:
+    if python and not Path(python).is_file():
+        raise HTTPException(400, f"O Python do ambiente virtual não existe: {python}")
 
 
 def _job(queue: JobQueue, job_id: str) -> Job:
