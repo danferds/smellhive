@@ -116,6 +116,12 @@ def test_related_tests(tools):
             "not defined",
         ),
         ("find_definition", {"name": "nope"}, "No definition"),
+        (
+            "find_references",
+            {"file": "orders/service.py", "name": "35.0"},
+            "'35.0' is not a name",
+        ),
+        ("find_definition", {"name": "weight * 2.5"}, "is not a name"),
     ],
 )
 def test_errors_are_returned_to_the_agent(tools, tool, args, message):

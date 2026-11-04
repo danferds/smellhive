@@ -12,12 +12,20 @@ from langchain.agents.middleware import (
     ModelRequest,
     ModelResponse,
     ModelRetryMiddleware,
+    ToolCallRequest,
     wrap_model_call,
+    wrap_tool_call,
 )
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
+from langchain_core.messages import (
+    AIMessage,
+    AnyMessage,
+    HumanMessage,
+    ToolCall,
+    ToolMessage,
+)
 from langchain_core.outputs import LLMResult
 
 from py_smell_agents.agents.base import AgentRequest, AgentResponse
@@ -49,6 +57,39 @@ def _provider_error(
     return response
 
 
+@wrap_tool_call
+def _repeated_call(
+    request: ToolCallRequest, handler: Callable[[ToolCallRequest], ToolMessage]
+) -> ToolMessage:
+    """Não executa de novo uma chamada idêntica a uma anterior da tentativa: o
+    modelo recebe um aviso no lugar do mesmo resultado, para sair do laço."""
+    call = request.tool_call
+    if not _called_before(request.state["messages"], call):
+        return handler(request)
+    return ToolMessage(
+        f"You already called {call['name']} with these same arguments in this "
+        "attempt; its result is above. Do not repeat the call: use that result, "
+        f"call another tool or return {OUTPUT_TOOL}.",
+        tool_call_id=call["id"],
+        name=call["name"],
+        status="error",
+    )
+
+
+def _called_before(messages: list[AnyMessage], call: ToolCall) -> bool:
+    for message in messages:
+        if not isinstance(message, AIMessage):
+            continue
+        if any(c["id"] == call["id"] for c in message.tool_calls):
+            continue
+        if any(
+            c["name"] == call["name"] and c["args"] == call["args"]
+            for c in message.tool_calls
+        ):
+            return True
+    return False
+
+
 class SmellAgent:
     prompt: SmellPrompt
 
@@ -73,6 +114,7 @@ class SmellAgent:
                     on_failure="error",
                 ),
                 _provider_error,
+                _repeated_call,
             ],
         )
 

@@ -30,6 +30,7 @@ class CodeContext:
             file: Path relative to the repository root.
             name: Function or class name; use Class.method for methods.
         """
+        _check_name(name)
         path = self._path(file)
         node = find_definition(self._parse(path), name)
         if node is None:
@@ -76,6 +77,7 @@ class CodeContext:
             line: Line near the definition. Required when the name is defined
                 in several scopes, such as a parameter of several functions.
         """
+        _check_name(name)
         path = self._path(file)
         qualifier, _, short = name.rpartition(".")
         script = jedi.Script(path=path, project=self.project)
@@ -118,6 +120,7 @@ class CodeContext:
         Args:
             name: Name to look up; use Class.method for methods.
         """
+        _check_name(name)
         found = []
         for d in self.project.search(name):
             module = self._in_repository(d.module_path)
@@ -204,6 +207,18 @@ def make_context_tools(repo_root: str | Path) -> list[BaseTool]:
 def number_lines(lines: list[str], numbers: Iterable[int]) -> str:
     """Linhas no formato mostrado ao agente: '  32 | código'."""
     return "\n".join(f"{n:>4} | {lines[n - 1]}" for n in numbers)
+
+
+def _check_name(name: str) -> None:
+    """Recusa um valor no lugar do nome, como find_references(name='35.0'), com
+    uma resposta que não convida a repetir a chamada."""
+    if not all(part.isidentifier() for part in name.split(".")):
+        raise ToolException(
+            f"'{name}' is not a name. This tool looks up identifiers (variables, "
+            "functions, classes, attributes), not literal values or expressions. "
+            "The code of the occurrence is in the request; use read_lines or "
+            "read_function to see more of it."
+        )
 
 
 def _import_lines(path: Path) -> set[int]:

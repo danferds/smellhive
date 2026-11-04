@@ -5,7 +5,7 @@ import openai
 import pytest
 from helpers import MAGIC_10, SERVICE
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 
 from py_smell_agents.agents.base import AgentRequest
 from py_smell_agents.agents.magic_number import MagicNumberAgent
@@ -38,12 +38,14 @@ class FakeModel(GenericFakeChatModel):
 
     rejections: int = 0
     calls: int = 0
+    received: list = []
 
     def bind_tools(self, tools, **kwargs):
         return self
 
-    def _generate(self, *args, **kwargs):
+    def _generate(self, messages, *args, **kwargs):
         self.calls += 1
+        self.received = messages
         if self.calls <= self.rejections:
             request = httpx.Request("POST", "https://llm.test/chat/completions")
             raise openai.BadRequestError(
@@ -51,7 +53,7 @@ class FakeModel(GenericFakeChatModel):
                 response=httpx.Response(400, request=request),
                 body=None,
             )
-        return super()._generate(*args, **kwargs)
+        return super()._generate(messages, *args, **kwargs)
 
 
 def ai(*calls, text="", finish_reason=None):
@@ -66,8 +68,8 @@ def ai(*calls, text="", finish_reason=None):
     )
 
 
-def refactor(project, *messages, rejections=0, max_model_calls=10):
-    model = FakeModel(messages=iter(messages), rejections=rejections)
+def refactor(project, *messages, rejections=0, max_model_calls=10, model=None):
+    model = model or FakeModel(messages=iter(messages), rejections=rejections)
     agent = MagicNumberAgent(model, project, max_model_calls)
     request = AgentRequest(
         occurrence=MAGIC_10,
@@ -75,6 +77,28 @@ def refactor(project, *messages, rejections=0, max_model_calls=10):
         attempt=1,
     )
     return agent.refactor(request)
+
+
+def test_repeated_tool_call_gets_a_warning_instead_of_the_result(smelly_copy):
+    read = ("read_function", {"file": SERVICE, "name": "shipping_cost"})
+    answer = ai(("RefactoringOutput", ANSWER))
+    model = FakeModel(messages=iter([ai(read), ai(read), answer]))
+    response = refactor(smelly_copy, model=model)
+    first, repeated = [m for m in model.received if isinstance(m, ToolMessage)]
+    assert "def shipping_cost(weight):" in first.text
+    assert repeated.text.startswith("You already called read_function")
+    assert response.output.model_dump() == ANSWER
+    assert len(response.tool_calls) == 2
+
+
+def test_same_call_twice_in_one_message_runs_both(smelly_copy):
+    read = ("read_function", {"file": SERVICE, "name": "shipping_cost"})
+    answer = ai(("RefactoringOutput", ANSWER))
+    model = FakeModel(messages=iter([ai(read, read), answer]))
+    refactor(smelly_copy, model=model)
+    results = [m.text for m in model.received if isinstance(m, ToolMessage)]
+    assert all("def shipping_cost(weight):" in r for r in results)
+    assert len(results) == 2
 
 
 def test_reads_context_then_answers(smelly_copy):
