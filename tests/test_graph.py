@@ -46,11 +46,12 @@ class AgentById:
 def run(smelly_repo, tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_MODEL", "scripted")
 
-    def run(answers, smell_types=("Magic number",)):
+    def run(answers, smell_types=("Magic number",), **options):
         agent = AgentById(answers)
         monkeypatch.setattr(refactor_supervisor, "make_agent", lambda *args: agent)
         config = RunConfig(runs_dir=str(tmp_path / "runs"))
-        return run_file(smelly_repo, SERVICE, list(smell_types), config), agent
+        summary = run_file(smelly_repo, SERVICE, list(smell_types), config, **options)
+        return summary, agent
 
     return run
 
@@ -111,6 +112,39 @@ def test_failure_stops_the_run_and_keeps_partial_results(run, smelly_repo, tmp_p
     assert summary.outcomes == {"resolved": 1}
     assert git(smelly_repo, "log", "--format=%s", BRANCH) == [TEN, "inicial"]
     assert len(git(smelly_repo, "worktree", "list")) == 1
+
+
+def test_only_the_chosen_occurrences_are_processed(run, tmp_path):
+    summary, agent = run({TEN: TEN_FIX}, occurrence_ids=[TEN])
+
+    assert summary.status == "complete"
+    assert summary.outcomes == {"resolved": 1}
+    assert summary.occurrence_ids == [TEN]
+    assert [r.occurrence.occurrence_id for r in agent.requests] == [TEN]
+    assert [o["occurrence_id"] for o in outcomes(tmp_path)] == [TEN]
+
+
+def test_unknown_occurrence_stops_the_run(run):
+    summary, agent = run({}, occurrence_ids=["Magic number:shipping_cost:99:7"])
+
+    assert summary.status == "incomplete"
+    assert summary.error == (
+        "ValueError: Ocorrências não encontradas: Magic number:shipping_cost:99:7"
+    )
+    assert agent.requests == []
+
+
+def test_each_finished_node_is_reported(run):
+    updates = []
+    summary, _ = run(
+        {TEN: TEN_FIX}, occurrence_ids=[TEN], on_update=lambda *u: updates.append(u)
+    )
+
+    nodes = [node for node, _ in updates]
+    assert nodes[:3] == ["Preparando", "SmellDetector", "StructuralAnalyzer"]
+    assert {"Raciocinando", "Validando", "Ocorrencia"} <= set(nodes)  # do subgrafo
+    assert nodes[-1] == "Finalizando"
+    assert updates[-1][1]["summary"] == summary
 
 
 def test_unknown_smell_type_is_rejected_before_creating_a_branch(run, smelly_repo):

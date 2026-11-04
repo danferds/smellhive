@@ -14,6 +14,7 @@ from py_smell_agents.project_index import find_related_tests, resolve_path
 from py_smell_agents.workspace_manager import WorkspaceManager
 
 OUTPUT_TAIL_CHARS = 4000
+SECRET_PREFIXES = ("LLM_", "OPENAI_", "LANGSMITH_", "LANGCHAIN_")
 
 
 @dataclass(frozen=True)
@@ -63,7 +64,7 @@ def run_tests(
                 encoding="utf-8",
                 errors="replace",
                 timeout=timeout,
-                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+                env=_test_env(),
             )
         except subprocess.TimeoutExpired:
             return TestRun(
@@ -125,6 +126,11 @@ def broken_tests(before: TestRun | TestBaseline, after: TestRun) -> list[str]:
         for test, outcome in before.outcomes.items()
         if outcome == "passed" and after.outcomes.get(test) != "passed"
     )
+
+
+def _test_env() -> dict[str, str]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith(SECRET_PREFIXES)}
+    return env | {"PYTHONDONTWRITEBYTECODE": "1"}
 
 
 def _parse_junit(report: Path) -> dict[str, str]:

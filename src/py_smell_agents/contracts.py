@@ -199,6 +199,7 @@ class RunSummary(BaseModel):
     status: RunStatus = "incomplete"
     error: str | None = None
     smell_types: list[SmellType]  # tipos processados nesta execução
+    occurrence_ids: list[str] | None = None  # None: todas as desses tipos
     model: str
     temperature: float
     outcomes: dict[str, int] = {}  # ocorrências por status

@@ -30,6 +30,18 @@ def test_safe_refactoring_breaks_nothing(project):
     assert broken_tests(before, after) == []
 
 
+def test_tests_do_not_see_the_api_keys(project, monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "segredo")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "segredo")
+    (project / "tests" / "test_env.py").write_text(
+        "import os\n\n\n"
+        "def test_no_keys():\n"
+        '    assert "LLM_API_KEY" not in os.environ\n'
+        '    assert "LANGSMITH_API_KEY" not in os.environ\n'
+    )
+    assert run_tests(project, ["tests/test_env.py"]).passed
+
+
 def test_breaking_refactoring_is_detected(project):
     tests = find_related_tests(project, ["shop/pricing.py"])
     before = run_tests(project, tests)

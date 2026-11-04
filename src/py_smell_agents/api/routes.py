@@ -1,0 +1,77 @@
+"""Rotas da API."""
+
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException
+
+from py_smell_agents.api.analysis import analyze
+from py_smell_agents.api.jobs import JobQueue
+from py_smell_agents.api.models import (
+    Analysis,
+    AnalysisRequest,
+    FileList,
+    Job,
+    RefactorRequest,
+    Results,
+)
+from py_smell_agents.api.results import results
+from py_smell_agents.project_index import python_files
+
+
+def create_router(queue: JobQueue) -> APIRouter:
+    router = APIRouter()
+
+    @router.get("/files")
+    def files(repo_path: str) -> FileList:
+        """Arquivos Python do repositório."""
+        repo = _repo(repo_path)
+        found = [f.relative_to(repo).as_posix() for f in python_files(repo)]
+        return FileList(repo_path=repo_path, files=found)
+
+    @router.post("/analysis")
+    def analysis(request: AnalysisRequest) -> Analysis:
+        """Código, ocorrências do DPy e testes relacionados, antes da refatoração."""
+        repo = _repo(request.repo_path)
+        _target(repo, request.target_file)
+        return analyze(repo, request.target_file, request.python)
+
+    @router.post("/refactor", status_code=202)
+    def refactor(request: RefactorRequest) -> Job:
+        """Põe o arquivo na fila e devolve o job_id."""
+        _target(_repo(request.repo_path), request.target_file)
+        return queue.submit(request)
+
+    @router.get("/refactor/{job_id}")
+    def status(job_id: str) -> Job:
+        """Situação e andamento do pedido; o summary aparece quando ele termina."""
+        return _job(queue, job_id)
+
+    @router.get("/refactor/{job_id}/results")
+    def job_results(job_id: str) -> Results:
+        """Resultado de cada ocorrência e o código antes e depois das resolvidas."""
+        job = _job(queue, job_id)
+        if job.status in ("queued", "running"):
+            raise HTTPException(409, f"O pedido {job_id} ainda não terminou.")
+        return results(job)
+
+    return router
+
+
+def _repo(repo_path: str) -> Path:
+    repo = Path(repo_path).resolve()
+    if not (repo / ".git").exists():
+        raise HTTPException(400, f"{repo_path} não é um repositório git.")
+    return repo
+
+
+def _target(repo: Path, target_file: str) -> None:
+    target = (repo / target_file).resolve()
+    if not target.is_relative_to(repo) or not target.is_file():
+        raise HTTPException(400, f"{target_file} não é um arquivo do repositório.")
+
+
+def _job(queue: JobQueue, job_id: str) -> Job:
+    job = queue.get(job_id)
+    if job is None:
+        raise HTTPException(404, f"Pedido {job_id} não encontrado.")
+    return job

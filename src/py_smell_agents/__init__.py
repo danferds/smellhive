@@ -21,6 +21,12 @@ def main() -> None:
         metavar="TIPO",
         help=f"tipos de smell a processar (padrão: todos com agente: {list(AGENTS)})",
     )
+    parser.add_argument(
+        "--occurrences",
+        nargs="+",
+        metavar="ID",
+        help="occurrence_ids a processar (padrão: todas as dos tipos escolhidos)",
+    )
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument(
         "--python",
@@ -31,6 +37,8 @@ def main() -> None:
 
     get_llm()  # falha logo se o .env não define o LLM
     config = RunConfig(temperature=args.temperature, python=args.python)
-    summary = run_file(args.repo, args.file, args.smells, config)
+    summary = run_file(
+        args.repo, args.file, args.smells, config, occurrence_ids=args.occurrences
+    )
     print(summary.model_dump_json(indent=2))
     sys.exit(0 if summary.status == "complete" else 1)

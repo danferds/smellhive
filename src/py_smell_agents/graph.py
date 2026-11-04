@@ -6,6 +6,7 @@ import sys
 import time
 import traceback
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NotRequired, TypedDict
@@ -47,6 +48,7 @@ class RunInput(TypedDict):
     repo_path: str
     target_file: str  # relativo à raiz do repositório
     smell_types: NotRequired[list[SmellType] | None]
+    occurrence_ids: NotRequired[list[str] | None]
 
 
 class RunResult(TypedDict):
@@ -96,6 +98,7 @@ def preparando(state: RunState, runtime: Ctx) -> dict:
             target_file=target_file,
             branch=workspace.branch,
             smell_types=smell_types,
+            occurrence_ids=state.get("occurrence_ids"),
             model=os.getenv("LLM_MODEL") or "unknown",
             temperature=config.temperature,
         )
@@ -134,12 +137,20 @@ def _guarded(node):
 @_guarded
 def smell_detector(state: RunState, runtime: Ctx) -> dict:
     """Detecta os smells do arquivo alvo, grava o smells_detected_run-<n>.json
-    e enfileira as ocorrências dos tipos escolhidos, na ordem de processamento."""
+    e enfileira as ocorrências escolhidas (por tipo e, se houver, por id), na
+    ordem de processamento."""
     output = _output(state, runtime)
     report = run_smell_detector(
         state["worktree"], state["target_file"], output.smells_path, output.run_id
     )
     selected = [o for o in report.occurrences if o.smell_type in state["smell_types"]]
+    if ids := state.get("occurrence_ids"):
+        missing = set(ids) - {o.occurrence_id for o in selected}
+        if missing:
+            raise ValueError(
+                f"Ocorrências não encontradas: {', '.join(sorted(missing))}"
+            )
+        selected = [o for o in selected if o.occurrence_id in ids]
     return {
         "current": report.occurrences,
         "text": _target_text(state),
@@ -290,17 +301,29 @@ def run_file(
     target_file: str | Path,
     smell_types: list[SmellType] | None = None,
     config: RunConfig | None = None,
+    occurrence_ids: list[str] | None = None,
+    on_update: Callable[[str, dict], None] | None = None,
 ) -> RunSummary:
-    """Uma execução completa sobre um arquivo; devolve o summary."""
-    state = graph.invoke(
-        {
-            "repo_path": str(repo_path),
-            "target_file": Path(target_file).as_posix(),
-            "smell_types": smell_types,
-        },
-        context=config or RunConfig(),
-    )
-    return state["summary"]
+    """Uma execução completa sobre um arquivo; devolve o summary. Com on_update,
+    cada nó que termina, inclusive os do ciclo da ocorrência, é informado com o
+    nome e o que mudou no estado."""
+    run_input = {
+        "repo_path": str(repo_path),
+        "target_file": Path(target_file).as_posix(),
+        "smell_types": smell_types,
+        "occurrence_ids": occurrence_ids,
+    }
+    context = config or RunConfig()
+    if on_update is None:
+        return graph.invoke(run_input, context=context)["summary"]
+    summary = None
+    for _, chunk in graph.stream(
+        run_input, context=context, stream_mode="updates", subgraphs=True
+    ):
+        for node, update in chunk.items():
+            on_update(node, update or {})
+            summary = (update or {}).get("summary", summary)
+    return summary
 
 
 def _config(runtime: Ctx) -> RunConfig:

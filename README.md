@@ -270,14 +270,52 @@ uv run py-smell-agents caminho/do/repo pacote/modulo.py --smells "Magic number" 
     --temperature 0.2 --python caminho/do/projeto/.venv/Scripts/python.exe
 ```
 
-Sem `--smells`, a execução processa os 11 tipos. O
-`--python` é o interpretador do projeto alvo, usado para rodar os testes dele
-(padrão: o deste projeto). No código:
+Sem `--smells`, a execução processa os 11 tipos. Com `--occurrences`, processa
+só as ocorrências indicadas (os `occurrence_id` do DPy); um id que não existe
+interrompe a execução. O `--python` é o interpretador do projeto alvo, usado
+para rodar os testes dele (padrão: o deste projeto). No código:
 
 ```python
 from py_smell_agents.graph import RunConfig, run_file
 
 summary = run_file("caminho/do/repo", "pacote/modulo.py", ["Magic number"], RunConfig())
+```
+
+## API
+
+A API ([api/](src/py_smell_agents/api/)) recebe os mesmos parâmetros da linha
+de comando e roda a mesma execução, de forma assíncrona:
+
+```bash
+uv run py-smell-agents-api               # http://127.0.0.1:8000 (--host, --port)
+```
+
+- `GET /files?repo_path=...` lista os arquivos Python do repositório.
+- `POST /analysis` com `repo_path`, `target_file` e, opcional, `python` devolve,
+  antes da refatoração, o código do arquivo, as ocorrências que o DPy detecta e
+  o resultado dos testes relacionados.
+- `POST /refactor` com `repo_path`, `target_file` e, opcionais, `smell_types`,
+  `occurrence_ids` (as ocorrências escolhidas, de uma a todas), `temperature` e
+  `python`. Confere na hora se o repositório e o arquivo existem, põe o pedido
+  na fila e responde `202` com o `job_id`.
+- `GET /refactor/{job_id}` devolve o `status` (`queued`, `running`, `finished`
+  ou `failed`), o andamento (`progress`: branch, total de ocorrências, a atual,
+  a tentativa e os resultados já prontos) e, no fim, o `summary` da execução (o
+  mesmo `summary_run-<n>.json`) ou o `error`, se a execução nem chegou a um
+  summary.
+- `GET /refactor/{job_id}/results`, depois que o pedido termina, devolve o
+  resultado de cada ocorrência e, nas resolvidas, o código antes e depois de
+  cada arquivo alterado, tirado do commit da ocorrência no branch.
+
+Os pedidos rodam um por vez, na ordem de chegada: dois pedidos no mesmo
+repositório disputariam os branches e os worktrees. A situação dos pedidos fica
+só na memória do servidor; os resultados ficam em `runs/`. A documentação
+interativa fica em `http://127.0.0.1:8000/docs`.
+
+```bash
+curl -X POST http://127.0.0.1:8000/refactor -H "Content-Type: application/json" \
+    -d '{"repo_path": "caminho/do/repo", "target_file": "pacote/modulo.py"}'
+curl http://127.0.0.1:8000/refactor/<job_id>
 ```
 
 ## Resultados de cada execução
@@ -306,6 +344,7 @@ descarte as execuções cujo `summary_run-<n>.json` não esteja `complete`.
 
 ```bash
 uv run py-smell-agents <repo> <arquivo>  # uma execução sobre o arquivo
+uv run py-smell-agents-api               # API em http://127.0.0.1:8000
 uv run pytest            # testes
 uv run pytest -m llm -s  # testes com o LLM do .env (gastam tokens)
 uv run pytest -m llm -s -k "Empty or Missing"  # só os agentes desses smells
@@ -344,6 +383,13 @@ src/py_smell_agents/
   analysis/           # nós de análise
     structural_analyzer.py  # StructuralAnalyzer (estrutura do arquivo alvo com ast)
     smell_detector.py       # SmellDetector (implementation smells com o DPy)
+  api/                # API FastAPI
+    models.py               # formato dos pedidos, do andamento e dos resultados
+    jobs.py                 # JobQueue: pedidos em fila, um por vez, e o andamento
+    analysis.py             # código, smells e testes do arquivo antes da refatoração
+    results.py              # antes e depois de cada ocorrência, pelos commits
+    routes.py               # rotas da API
+    app.py                  # create_app e o comando que sobe o servidor
   workspace_manager.py # WorkspaceManager (git worktree e branch por execução)
   transformation/     # nós de transformação
     apply_refactoring.py    # ApplyRefactoring
