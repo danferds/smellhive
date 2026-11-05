@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 
-from py_smell_agents.api.analysis import analyze
+from py_smell_agents.api.analysis import analyze, uncommitted_problem
 from py_smell_agents.api.environment import find_python
 from py_smell_agents.api.folders import list_folders
 from py_smell_agents.api.jobs import JobQueue
@@ -66,8 +66,11 @@ def create_router(queue: JobQueue) -> APIRouter:
     @router.post("/refactor", status_code=202)
     def refactor(request: RefactorRequest) -> Job:
         """Põe o arquivo na fila e devolve o job_id."""
-        _target(_repo(request.repo_path), request.target_file)
+        repo = _repo(request.repo_path)
+        _target(repo, request.target_file)
         _python(request.python)
+        if problem := uncommitted_problem(repo):
+            raise HTTPException(409, problem)
         return queue.submit(request)
 
     @router.get("/refactor/{job_id}")

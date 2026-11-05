@@ -143,6 +143,21 @@ def test_invalid_requests_are_rejected_before_the_queue(smelly_repo, tmp_path):
     assert runner.requests == []
 
 
+def test_refactor_is_refused_with_uncommitted_python_changes(smelly_repo):
+    service = smelly_repo / SERVICE
+    service.write_text("# mudou\n" + service.read_text("utf-8"), "utf-8")
+    runner = FakeRunner()
+    with TestClient(create_app(runner)) as client:
+        response = post(client, smelly_repo)
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "O repositório tem mudanças sem commit em arquivos Python "
+        "(orders/service.py). A refatoração parte do último commit; faça o commit "
+        "antes de refatorar."
+    )
+    assert runner.requests == []
+
+
 def test_lists_the_python_files_of_the_repository(smelly_repo):
     with TestClient(create_app(FakeRunner())) as client:
         files = client.get("/files", params={"repo_path": str(smelly_repo)}).json()
@@ -211,6 +226,7 @@ def test_analysis_shows_the_code_the_smells_and_the_tests(smelly_repo):
     assert set(analysis["tests"]["outcomes"].values()) == {"passed"}
     assert analysis["tests"]["problem"] is None
     assert analysis["tests"]["uncollected"] == []
+    assert analysis["uncommitted"] is None
     # a ordem do supervisor: smells locais primeiro, extração de método por último
     order = analysis["order"]
     assert sorted(order) == sorted(o["occurrence_id"] for o in analysis["occurrences"])

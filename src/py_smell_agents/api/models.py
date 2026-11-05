@@ -61,6 +61,7 @@ class Analysis(BaseModel):
     occurrences: list[Occurrence]
     order: list[str]  # occurrence_ids na ordem em que o supervisor os processa
     tests: RelatedTests
+    uncommitted: str | None = None  # aviso de arquivos Python sem commit
 
 
 class RefactorRequest(BaseModel):

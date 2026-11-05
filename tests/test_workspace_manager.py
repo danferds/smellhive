@@ -1,8 +1,9 @@
 import subprocess
 
+from conftest import git
 from helpers import SERVICE
 
-from py_smell_agents.workspace_manager import WorkspaceManager
+from py_smell_agents.workspace_manager import WorkspaceManager, uncommitted_python
 
 
 def test_worktree_starts_from_repo_head_and_is_removed(smelly_repo):
@@ -108,3 +109,17 @@ def test_branch_keeps_the_refactoring_after_removal(smelly_repo):
     ).stdout.strip()
     assert after == current
     assert "weight * 2.5 + 10" in (smelly_repo / SERVICE).read_text("utf-8")
+
+
+def test_uncommitted_python_files_are_listed(smelly_repo):
+    assert uncommitted_python(smelly_repo) == []
+    (smelly_repo / SERVICE).write_text("# mudou\n", encoding="utf-8")
+    (smelly_repo / "orders" / "novo.py").write_text("X = 1\n", encoding="utf-8")
+    (smelly_repo / "NOTAS.md").write_text("só texto\n", encoding="utf-8")
+    git(smelly_repo, "mv", "orders/models.py", "orders/modelos.py")
+
+    assert uncommitted_python(smelly_repo) == [
+        "orders/modelos.py",
+        "orders/novo.py",
+        SERVICE,
+    ]

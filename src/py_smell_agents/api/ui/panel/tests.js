@@ -1,6 +1,7 @@
 import { $, el, fill, icon } from "../core/dom.js";
 import { TEST_ICONS } from "../core/labels.js";
 import { state } from "../core/store.js";
+import { notice } from "./panel.js";
 
 export function testCounts(outcomes) {
   const values = Object.values(outcomes);
@@ -11,25 +12,11 @@ export function testCounts(outcomes) {
 }
 
 function testsNotice(tests) {
-  if (tests.problem) {
-    return el(
-      "p",
-      { class: "tests-notice blocked" },
-      icon("codicon-error"),
-      el("span", {}, `Refatoração bloqueada. ${tests.problem}`),
-    );
-  }
+  if (tests.problem) return notice(tests.problem, true);
   if (!tests.uncollected.length) return null;
-  return el(
-    "p",
-    { class: "tests-notice" },
-    icon("codicon-warning"),
-    el(
-      "span",
-      {},
-      `Estes módulos de teste não rodaram (erro de coleta): ${tests.uncollected.join(", ")}. ` +
-        "Os outros testes ainda validam a refatoração.",
-    ),
+  return notice(
+    `Estes módulos de teste não rodaram (erro de coleta): ${tests.uncollected.join(", ")}. ` +
+      "Os outros testes ainda validam a refatoração.",
   );
 }
 

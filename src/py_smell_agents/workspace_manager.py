@@ -120,6 +120,27 @@ def next_run(repo: Path, target_file: str) -> tuple[str, int]:
     return module, run
 
 
+def uncommitted_python(repo: str | Path) -> list[str]:
+    """Arquivos Python modificados, novos ou removidos que ainda não estão no
+    último commit. A execução parte do último commit, então essas mudanças não
+    entrariam na refatoração."""
+    entries = iter(
+        _git(
+            Path(repo), "status", "--porcelain=v1", "-z", "--untracked-files=all"
+        ).split("\0")
+    )
+    files = []
+    for entry in entries:
+        if not entry:
+            continue
+        status, path = entry[:2], entry[3:]
+        if "R" in status or "C" in status:
+            next(entries, None)  # o caminho de origem vem na entrada seguinte
+        if path.endswith(".py"):
+            files.append(path)
+    return sorted(files)
+
+
 def _git(cwd: Path, *args: str) -> str:
     proc = subprocess.run(
         ["git", *args],

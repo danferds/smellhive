@@ -342,7 +342,11 @@ uv run py-smell-agents-api               # http://127.0.0.1:8000 (--host, --port
 - `POST /refactor` com `repo_path`, `target_file` e, opcionais, `smell_types`,
   `occurrence_ids` (as ocorrências escolhidas, de uma a todas), `temperature` e
   `python`. Confere na hora se o repositório e o arquivo existem, põe o pedido
-  na fila e responde `202` com o `job_id`.
+  na fila e responde `202` com o `job_id`. Responde `409` se o repositório tem
+  arquivos Python modificados, novos ou removidos sem commit: a execução parte
+  do último commit, então essas mudanças ficariam de fora, e as ocorrências
+  vistas na pasta poderiam não existir no commit. A análise devolve o mesmo
+  aviso em `uncommitted`, e a interface desabilita o botão Refatorar.
 - `GET /refactor/{job_id}` devolve o `status` (`queued`, `running`, `finished`
   ou `failed`), o andamento (`progress`: branch, total de ocorrências, a atual,
   a tentativa, o passo do ciclo em andamento, quantas tentativas já terminaram e

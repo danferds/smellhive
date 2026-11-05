@@ -1,8 +1,9 @@
 import { renderAgents } from "../agents/agents.js";
-import { $, el, icon } from "../core/dom.js";
+import { $, el, fill, icon } from "../core/dom.js";
 import { STATUS, STATUS_ICONS } from "../core/labels.js";
 import { jobRunning, state } from "../core/store.js";
 import { reveal, updateMarkers } from "../editor/source.js";
+import { notice } from "./panel.js";
 
 function checkbox(checked, onchange) {
   const input = el("input", {
@@ -33,19 +34,23 @@ function toggle(ids, on) {
 
 export function renderProblems() {
   const occurrences = state.analysis?.occurrences ?? [];
+  const uncommitted = state.analysis?.uncommitted;
+  const warning = uncommitted ? notice(uncommitted, true) : null;
   $("problems-count").textContent = occurrences.length;
   updateRefactorButton();
   if (!occurrences.length) {
     const text = state.analysis
       ? "O DPy não encontrou smells neste arquivo."
       : "Abra um arquivo para ver as ocorrências.";
-    $("problems").replaceChildren(el("p", { class: "empty" }, text));
+    fill("problems", warning, el("p", { class: "empty" }, text));
     return;
   }
   const allIds = occurrences.map((o) => o.occurrence_id);
   const groups = {};
   for (const o of occurrences) (groups[o.smell_type] ??= []).push(o);
-  $("problems").replaceChildren(
+  fill(
+    "problems",
+    warning,
     el(
       "div",
       { class: "problems-header" },
@@ -90,7 +95,7 @@ function problem(o) {
 }
 
 function updateRefactorButton() {
-  const problem = state.analysis?.tests.problem;
+  const problem = state.analysis?.uncommitted ?? state.analysis?.tests.problem;
   $("refactor").disabled = jobRunning() || state.selected.size === 0 || Boolean(problem);
   $("refactor").title = problem ?? "";
   $("refactor-label").textContent = jobRunning()
