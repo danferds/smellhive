@@ -87,8 +87,17 @@ def validate(
         )
     if not recheck.removed:
         reason = reason or "smell_not_removed"
-        details = "; ".join(o.details for o in recheck.remaining)
-        errors.append(f"DPy still reports the smell: {details or occurrence.details}")
+        if not recheck.remaining and recheck.moved:
+            details = "; ".join(o.details for o in recheck.moved)
+            errors.append(
+                f"The smell was moved, not removed. DPy now reports: {details} "
+                "Remove it instead of moving it to other code."
+            )
+        else:
+            details = "; ".join(o.details for o in recheck.remaining)
+            errors.append(
+                f"DPy still reports the smell: {details or occurrence.details}"
+            )
     return ValidationResult(
         syntax_ok=True,
         smell_removed=recheck.removed,

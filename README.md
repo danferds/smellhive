@@ -184,7 +184,11 @@ Uma tentativa de refatoração passa por:
 2. **Validação** ([validation.py](src/py_smell_agents/transformation/validation.py)):
    Sintaxe (compilador do Python) ∧ SmellRemovido (DPy de novo no arquivo
    alvo, reconhecendo a ocorrência sem usar a linha) ∧ Testes (nenhum teste que
-   passava antes deixa de passar).
+   passava antes deixa de passar). O smell só conta como removido se o arquivo
+   ficar com uma ocorrência a menos daquele tipo: tirar um número mágico de uma
+   função e pô-lo numa função nova não remove o smell, e o agente é avisado de
+   que o smell foi movido. Smells novos de outros tipos ficam registrados em
+   `smells_introduced`, sem reprovar a tentativa.
 3. **Sucesso:** commit no worktree e diff. **Falha:** RevertRefactoring
    ([revert_refactoring.py](src/py_smell_agents/transformation/revert_refactoring.py))
    volta ao último commit.

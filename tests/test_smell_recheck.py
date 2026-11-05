@@ -46,6 +46,25 @@ def test_smell_not_removed(smelly_copy, before):
     assert [o.details for o in result.remaining] == [
         "create_invoice has 6 parameters, exceeding the max of 5."
     ]
+    assert result.introduced == {}  # o que ficou não é smell novo
+
+
+def test_smell_moved_to_another_function_is_not_removed(smelly_copy, before):
+    result = recheck(
+        smelly_copy,
+        before,
+        MAGIC_10,
+        (
+            SERVICE,
+            "def shipping_cost(weight):",
+            "def _base():\n    return 10\n\n\ndef shipping_cost(weight):",
+        ),
+        (SERVICE, "weight * 2.5 + 10", "weight * 2.5 + _base()"),
+    )
+    assert not result.removed
+    assert result.remaining == []
+    assert [o.function_name for o in result.moved] == ["_base"]
+    assert result.introduced == {}
 
 
 def test_introduced_smells_are_counted_by_type(smelly_copy, before):

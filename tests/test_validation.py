@@ -77,6 +77,21 @@ def test_smell_not_removed(workspace):
     )
 
 
+def test_smell_moved_to_another_function_fails_and_says_so(workspace):
+    helper = "def _base():\n    return 10\n\n\ndef shipping_cost(weight):"
+    result = attempt(
+        workspace,
+        MAGIC_10,
+        (SERVICE, "def shipping_cost(weight):", helper),
+        (SERVICE, "weight * 2.5 + 10", "weight * 2.5 + _base()"),
+    )
+    assert result.reason == "smell_not_removed"
+    assert result.error.startswith(
+        "The smell was moved, not removed. DPy now reports: "
+        "Magic number 10 used in _base."
+    )
+
+
 def test_check_syntax_rejects_what_python_rejects(tmp_path):
     (tmp_path / "a.py").write_text("return 1\n", "utf-8")
     assert check_syntax(tmp_path, ["a.py"]) == (
