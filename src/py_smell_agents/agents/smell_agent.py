@@ -33,7 +33,7 @@ from py_smell_agents.agents.prompts import SmellPrompt, render_request, system_p
 from py_smell_agents.context_tools import CodeContext
 from py_smell_agents.contracts import RefactoringOutput, TokenUsage
 
-MAX_MODEL_CALLS = 10  # por tentativa: leituras de contexto + resposta final
+MAX_MODEL_CALLS = 20  # por tentativa: leituras de contexto + resposta final
 PROVIDER_RETRIES = 2
 OUTPUT_TOOL = RefactoringOutput.__name__
 MAX_ERROR_CHARS = 500
