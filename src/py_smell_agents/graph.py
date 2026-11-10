@@ -103,6 +103,7 @@ def preparando(state: RunState, runtime: Ctx) -> dict:
             run_id=output.run_id,
             target_file=target_file,
             branch=workspace.branch,
+            base_commit=workspace.head(),
             smell_types=smell_types,
             occurrence_ids=state.get("occurrence_ids"),
             model=os.getenv("LLM_MODEL") or "unknown",

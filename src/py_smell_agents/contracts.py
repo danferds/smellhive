@@ -196,6 +196,7 @@ class RunSummary(BaseModel):
     run_id: str
     target_file: str
     branch: str
+    base_commit: str | None = None  # commit de onde a execução partiu
     status: RunStatus = "incomplete"
     error: str | None = None
     smell_types: list[SmellType]  # tipos processados nesta execução

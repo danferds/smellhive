@@ -115,12 +115,13 @@ def test_failure_stops_the_run_and_keeps_partial_results(run, smelly_repo, tmp_p
     assert len(git(smelly_repo, "worktree", "list")) == 1
 
 
-def test_only_the_chosen_occurrences_are_processed(run, tmp_path):
+def test_only_the_chosen_occurrences_are_processed(run, smelly_repo, tmp_path):
     summary, agent = run({TEN: TEN_FIX}, occurrence_ids=[TEN])
 
     assert summary.status == "complete"
     assert summary.outcomes == {"resolved": 1}
     assert summary.occurrence_ids == [TEN]
+    assert summary.base_commit == git(smelly_repo, "rev-parse", "HEAD")[0]
     assert [r.occurrence.occurrence_id for r in agent.requests] == [TEN]
     assert [o["occurrence_id"] for o in outcomes(tmp_path)] == [TEN]
 
