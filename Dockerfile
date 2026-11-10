@@ -1,13 +1,20 @@
 # Imagem do py-smell-agents: o sistema, o DPy para Linux e as ferramentas para
-# instalar as dependências dos projetos alvo. As chaves do LLM entram só na
-# hora de rodar (--env-file .env); nunca ficam na imagem.
+# instalar as dependências dos projetos alvo.
 FROM python:3.12-slim-bookworm
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.14 /uv /uvx /bin/
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git build-essential \
+    && apt-get install -y --no-install-recommends git build-essential ripgrep \
     && rm -rf /var/lib/apt/lists/*
+
+# OpenCode, a condição de comparação da QP3, em versão fixa: o binário Linux do
+# pacote oficial no npm, sem precisar do Node.
+ARG OPENCODE_VERSION=1.19.5
+ADD https://registry.npmjs.org/opencode-linux-x64/-/opencode-linux-x64-${OPENCODE_VERSION}.tgz /tmp/opencode.tgz
+RUN tar -xzf /tmp/opencode.tgz -C /tmp \
+    && install -m 755 /tmp/package/bin/opencode /usr/local/bin/opencode \
+    && rm -rf /tmp/package /tmp/opencode.tgz
 
 # Identidade dos commits dos branches de refatoração; safe.directory porque os
 # projetos montados de fora do contêiner pertencem a outro usuário.
