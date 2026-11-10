@@ -1,6 +1,6 @@
 import subprocess
 
-from conftest import git
+from conftest import git, git_commit
 from helpers import SERVICE
 
 from py_smell_agents.workspace_manager import WorkspaceManager, uncommitted_python
@@ -20,6 +20,22 @@ def test_worktree_starts_from_repo_head_and_is_removed(smelly_repo):
         ["git", "worktree", "list"], cwd=smelly_repo, capture_output=True, text=True
     ).stdout
     assert len(worktrees.splitlines()) == 1
+
+
+def test_python_files_generated_by_the_install_are_copied(smelly_repo):
+    (smelly_repo / ".gitignore").write_text("_version.py\nbuild/\n")
+    git_commit(smelly_repo, "ignora os gerados")
+    (smelly_repo / "orders" / "_version.py").write_text("VERSION = '1.0'\n")
+    (smelly_repo / "build").mkdir()
+    (smelly_repo / "build" / "gerado.py").write_text("X = 1\n")
+
+    with WorkspaceManager.create(smelly_repo, SERVICE) as ws:
+        version = ws.path / "orders" / "_version.py"
+        assert version.read_text() == "VERSION = '1.0'\n"
+        assert not (ws.path / "build").exists()
+        assert ws.changed_files() == []
+        ws.restore()
+        assert version.is_file()
 
 
 def test_commit_and_diff_do_not_touch_original_repo(workspace, smelly_repo):
@@ -78,6 +94,13 @@ def test_each_run_gets_a_numbered_branch_per_file(smelly_repo):
         assert second.branch == "refactor/orders.service/run-2"
     with WorkspaceManager.create(smelly_repo, "orders/models.py") as other:
         assert other.branch == "refactor/orders.models/run-1"
+
+
+def test_other_prefix_numbers_its_branches_separately(smelly_repo):
+    with WorkspaceManager.create(smelly_repo, SERVICE):
+        pass
+    with WorkspaceManager.create(smelly_repo, SERVICE, prefix="opencode") as ws:
+        assert ws.branch == "opencode/orders.service/run-1"
 
 
 def test_branch_keeps_the_refactoring_after_removal(smelly_repo):

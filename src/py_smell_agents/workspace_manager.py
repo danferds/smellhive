@@ -25,24 +25,30 @@ GIT_CONFIG = [
 
 
 class WorkspaceManager:
-    def __init__(self, repo: Path, path: Path, module: str, run: int):
+    def __init__(
+        self, repo: Path, path: Path, module: str, run: int, prefix: str = "refactor"
+    ):
         self.repo = repo
         self.path = path
         self.module = module  # ex.: orders.service
         self.run = run  # número da execução para esse arquivo
+        self.prefix = prefix  # primeira parte do branch: refactor/<módulo>/run-<n>
 
     @property
     def branch(self) -> str:
-        return branch_name(self.module, self.run)
+        return branch_name(self.module, self.run, self.prefix)
 
     @classmethod
-    def create(cls, repo_path: str | Path, target_file: str) -> "WorkspaceManager":
+    def create(
+        cls, repo_path: str | Path, target_file: str, prefix: str = "refactor"
+    ) -> "WorkspaceManager":
         repo = Path(_git(Path(repo_path), "rev-parse", "--show-toplevel").strip())
-        module, run = next_run(repo, target_file)
+        module, run = next_run(repo, target_file, prefix)
         path = Path(tempfile.mkdtemp(prefix="py-smell-")) / "worktree"
-        branch = branch_name(module, run)
+        branch = branch_name(module, run, prefix)
         _git(repo, "worktree", "add", "-q", "-b", branch, str(path), "HEAD")
-        return cls(repo.resolve(), path.resolve(), module, run)
+        _copy_ignored_python(repo, path)
+        return cls(repo.resolve(), path.resolve(), module, run, prefix)
 
     def head(self) -> str:
         return _git(self.path, "rev-parse", "HEAD").strip()
@@ -98,25 +104,29 @@ class WorkspaceManager:
         self.remove()
 
 
-def branch_name(module: str, run: int) -> str:
-    return f"refactor/{module}/run-{run}"
+def branch_name(module: str, run: int, prefix: str = "refactor") -> str:
+    return f"{prefix}/{module}/run-{run}"
 
 
-def next_run(repo: Path, target_file: str) -> tuple[str, int]:
+def module_name(target_file: str | Path) -> str:
+    """Nome do módulo usado nos branches e em runs/: orders/service.py ->
+    orders.service."""
+    return Path(target_file).with_suffix("").as_posix().replace("/", ".")
+
+
+def next_run(repo: Path, target_file: str, prefix: str = "refactor") -> tuple[str, int]:
     """Módulo do arquivo e número da próxima execução, seguindo os branches
-    refactor/<módulo>/run-<n> já existentes."""
-    module = Path(target_file).with_suffix("").as_posix().replace("/", ".")
-    prefix = f"refactor/{module}/"
-    refs = _git(
-        repo, "for-each-ref", "--format=%(refname:short)", f"refs/heads/{prefix}"
-    )
+    <prefixo>/<módulo>/run-<n> já existentes."""
+    module = module_name(target_file)
+    base = f"{prefix}/{module}/"
+    refs = _git(repo, "for-each-ref", "--format=%(refname:short)", f"refs/heads/{base}")
     runs = [
         int(m.group(1))
         for ref in refs.split()
-        if (m := re.fullmatch(re.escape(prefix) + r"run-(\d+)", ref))
+        if (m := re.fullmatch(re.escape(base) + r"run-(\d+)", ref))
     ]
     run = max(runs, default=0) + 1
-    _git(repo, "check-ref-format", "--branch", branch_name(module, run))
+    _git(repo, "check-ref-format", "--branch", branch_name(module, run, prefix))
     return module, run
 
 
@@ -139,6 +149,26 @@ def uncommitted_python(repo: str | Path) -> list[str]:
         if path.endswith(".py"):
             files.append(path)
     return sorted(files)
+
+
+def _copy_ignored_python(repo: Path, worktree: Path) -> None:
+    """Copia para o worktree os .py ignorados pelo git em pastas versionadas,
+    como o _version.py que o setuptools-scm gera na instalação: sem eles, o
+    pacote pode não importar."""
+    out = _git(
+        repo,
+        "ls-files",
+        "-z",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--directory",
+    )
+    for name in out.split("\0"):
+        if name.endswith(".py"):
+            target = worktree / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(repo / name, target)
 
 
 def _git(cwd: Path, *args: str) -> str:
