@@ -210,7 +210,7 @@ Raciocinando com o motivo `no_output` e segue para Restaurando.
 Cada agente é especializado em um smell e herda de `SmellAgent`
 ([smell_agent.py](src/py_smell_agents/agents/smell_agent.py)): um `create_agent`
 do LangChain com as CodeContextTools e o `RefactoringOutput` como ferramenta de
-saída (só exige tool calling do modelo). Cada tentativa pode fazer até 10
+saída (só exige tool calling do modelo). Cada tentativa pode fazer até 20
 chamadas ao modelo. Uma resposta recusada pelo provedor (por exemplo, quando o
 modelo não chama nenhuma ferramenta) é pedida de novo até 2 vezes dentro da
 mesma tentativa. Respostas em texto, o limite de chamadas atingido ou recusas
@@ -408,6 +408,16 @@ build, organizados em pastas por funcionalidade. Ela usa só as rotas acima:
   atual aceso durante a execução ou o passo em que a última tentativa parou, e
   um cartão por tentativa com o plano do agente, as ferramentas chamadas, as
   edições, a justificativa, o erro e os tokens.
+- **Execuções** (terceiro ícone, o relógio): as execuções do sistema
+  multiagente gravadas em `runs/`, inclusive as do script do experimento,
+  agrupadas pela pasta de saída (por exemplo, `piloto/devstral-2512`), das
+  mais novas para as mais antigas. As do OpenCode ficam de fora; elas se
+  acompanham pelo log do subcomando. As que estão rodando mostram quantas
+  ocorrências já terminaram; a lista se atualiza a cada 10 segundos. Abrir uma
+  execução mostra as ocorrências com o status, as tentativas e o motivo da
+  falha; abrir uma ocorrência mostra os cartões das tentativas. Rotas
+  `GET /runs` e `GET /runs/detail?id=`, que leem os arquivos de `runs/`
+  ([runs.py](src/py_smell_agents/api/runs.py)).
 
 As abas do editor (arquivo, diff e linha do tempo) fecham pelo × ou com o botão
 do meio do mouse; fechar a do arquivo não descarta a análise, e clicar numa
@@ -438,11 +448,231 @@ edições, a justificativa, o motivo e o erro da falha, as ferramentas chamadas 
 os tokens; serve para entender as falhas e ajustar os prompts. Na análise,
 descarte as execuções cujo `summary_run-<n>.json` não esteja `complete`.
 
+## Experimento
+
+Os scripts do experimento ficam em
+[experiment/](src/py_smell_agents/experiment/) e rodam pelo comando
+`py-smell-agents-experiment`, um projeto por vez. Eles dependem de:
+
+- **A pasta dos projetos**, com cada projeto em `<pasta>/<projeto>/`, o
+  ambiente virtual dentro dele (`.venv`, `venv` ou `env`) e nenhuma mudança sem
+  commit em arquivos Python. No Docker, a pasta é `/projects`. Clonar cada
+  projeto e instalar as dependências dele é feito à mão.
+- **O dataset**, em `dataset/dataset.csv`, que o subcomando `dataset` grava:
+  uma linha por ocorrência coberta pelos testes, com o que a execução e a
+  reprodução precisam. A coluna `amostra`, que o `sortear` marca, diz quais
+  entram no experimento. As duas condições e a medição leem só as linhas
+  sorteadas do projeto e, portanto, recebem as mesmas ocorrências. Antes de
+  rodar, as condições conferem se o projeto está no `commit` do dataset.
+
+```bash
+uv run py-smell-agents-experiment candidatos v1.csv --fora "Kattis/problemtools=usado no piloto"
+uv run py-smell-agents-experiment dataset --projetos /projects --projeto hotel-demo \
+    --instalacao "uv venv .venv --python 3.12 && uv pip install --python .venv -e . pytest"
+uv run py-smell-agents-experiment sortear
+uv run py-smell-agents-experiment multiagente --projetos /projects --projeto hotel-demo
+uv run py-smell-agents-experiment opencode --projetos /projects --projeto hotel-demo
+uv run py-smell-agents-experiment medir --projetos /projects --projeto hotel-demo
+uv run py-smell-agents-experiment analisar
+```
+
+| Subcomando | O que faz |
+|---|---|
+| `candidatos` | Sorteia a ordem em que os projetos candidatos são tentados e grava o `dataset/candidatos.csv`, uma vez só. Os de `--fora` ficam fora do sorteio, com o motivo. |
+| `dataset` | Roda uma vez os testes relacionados do projeto com o coverage, roda o DPy nos arquivos de código e grava no dataset as ocorrências cobertas, no lugar das linhas que o projeto já tinha; a amostra fica desfeita. As contagens por tipo (detectadas e cobertas) vão para o log. |
+| `sortear` | Sorteia as ocorrências do experimento (`--total`, 250) entre as cobertas dos projetos incluídos no `candidatos.csv` e marca a coluna `amostra`. As contagens por tipo e por projeto vão para o log. |
+| `multiagente` | Roda o sistema em cada arquivo do projeto na amostra até ter `--repeticoes` (3) execuções completas. Uma execução incompleta (erro do provedor, por exemplo) encerra aquele arquivo; rodar de novo continua de onde parou. |
+| `opencode` | O mesmo, com o OpenCode como agente único (condição da QP3). |
+| `medir` | Gera os CSVs brutos do projeto (sem `--projeto`, de todos os do dataset). Medir um projeto não refaz os outros. |
+| `analisar` | Junta os brutos de todos os projetos e gera os CSVs de resultados. |
+
+**Projetos** ([sampling.py](src/py_smell_agents/experiment/sampling.py)). Os
+projetos vêm de uma lista de candidatos minerada do GitHub. O subcomando
+`candidatos` sorteia, com semente fixa (42), a ordem em que eles são tentados;
+o sorteio parte da lista ordenada pelo endereço do repositório, então não
+depende da ordem das linhas. Na ordem sorteada, cada projeto é clonado no
+commit da lista, ganha um `.venv` com o Python 3.12 (ou a versão mais próxima
+que ele aceite) e é instalado como no CI dele, só com dependências Python; depois,
+roda o subcomando `dataset`. Um projeto sai, com o motivo anotado no
+`candidatos.csv`, quando não instala, quando o ambiente instalado passa de 3 GB,
+quando nenhum teste relacionado passa, quando não tem nenhuma ocorrência coberta
+ou quando os testes passam de 1 h. A
+seleção para quando 12 projetos entram, desde que somem 250 ocorrências
+cobertas.
+
+Para os projetos virem de domínios variados, cada candidato recebe, antes das
+tentativas, um domínio de aplicação de uma lista fixa de 20, pela descrição e
+pelos tópicos do repositório no GitHub. O domínio é o que o projeto faz para
+quem o usa; os projetos cujo produto é a própria IA (agentes, LLMs, MCP,
+treino, inferência e avaliação de modelos) ficam em "IA e aprendizado de
+máquina". Na ordem sorteada, um candidato cujo domínio já tem um projeto
+incluído fica de fora, com o motivo "domínio já representado", e cada projeto
+incluído é de um domínio diferente.
+
+| Coluna do `candidatos.csv` | Conteúdo |
+|---|---|
+| `ordem` | posição no sorteio, que é a ordem das tentativas; vazia nos que ficam fora |
+| `projeto` | nome da pasta: o do repositório, com o dono na frente quando dois candidatos têm o mesmo nome |
+| `repositorio`, `commit` | endereço e SHA de onde o projeto é clonado |
+| `estrelas`, `forks` | do GitHub, conferidos em 2026-11-08 |
+| `loc` | SLOC (Radon) no commit, nos `.py` da pasta de código, sem testes, docs, exemplos, scripts, benchmarks e arquivos de mais de 2 MB, a regra do script de mineração |
+| `dominio` | domínio de aplicação do projeto, da lista fixa |
+| `situacao` | `incluído`, `excluído` ou `não tentado` |
+| `motivo` | por que o projeto saiu ou não foi tentado |
+
+**Amostra** ([sampling.py](src/py_smell_agents/experiment/sampling.py)). O
+`sortear` escolhe as ocorrências do experimento entre as cobertas dos projetos
+incluídos. Cada tipo de smell recebe uma cota igual do total; um tipo com menos
+ocorrências que a cota entra inteiro, e a sobra é dividida entre os outros.
+Dentro de cada tipo, os projetos se alternam, um de cada vez, numa ordem
+sorteada, para nenhum dominar o tipo. A semente é a mesma (42), e o mesmo
+dataset dá sempre a mesma amostra. Regravar um projeto com o `dataset` desfaz a
+amostra, que precisa ser sorteada de novo.
+
+**Dataset** ([dataset.py](src/py_smell_agents/experiment/dataset.py)). Uma
+ocorrência entra no dataset quando o trecho dela roda em ao menos um teste
+relacionado ao arquivo que passa no commit do projeto. Os testes relacionados são
+os que o sistema roda para validar a refatoração: os que importam o arquivo,
+direta ou indiretamente, e os que têm o nome dele. O subcomando roda esses
+testes uma vez com o coverage, cada teste num contexto próprio (um plugin do
+pytest, [coverage_contexts.py](src/py_smell_agents/experiment/coverage_contexts.py)),
+e cruza as linhas executadas com o resultado de cada teste; o que roda ao
+importar o módulo, na coleta dos testes, também conta. O trecho da ocorrência é
+a instrução da linha onde o DPy a aponta; quando a linha é a assinatura de uma
+função ou um `except`, vale o corpo deles. Se o ambiente do projeto não tem o
+coverage, o subcomando o instala com o uv.
+
+| Coluna | Conteúdo |
+|---|---|
+| `projeto` | nome da pasta do projeto |
+| `repositorio` | URL do remote `origin`, sem usuário e senha |
+| `commit` | SHA de onde as execuções partem |
+| `python` | versão do Python do ambiente do projeto |
+| `instalacao` | como as dependências foram instaladas (`--instalacao`) |
+| `arquivo` | arquivo-alvo, relativo à raiz do projeto |
+| `testes` | número de arquivos de teste relacionados (o sistema os encontra de novo ao rodar) |
+| `testes_que_passam` | casos desses testes que passam no commit |
+| `cobertura_arquivo` | % das linhas de código do arquivo que os testes relacionados que passam executam |
+| `occurrence_id`, `tipo`, `classe`, `funcao`, `linha_inicio`, `linha_fim`, `descricao` | a ocorrência, como o DPy a entrega |
+| `amostra` | 1 se a ocorrência foi sorteada para o experimento, 0 se não; vazia antes do sorteio |
+
+Os resultados ficam em `runs/experimento/` (outra pasta com `--saida`). Nos CSVs
+brutos, toda linha tem as colunas `condicao`, `projeto`, `arquivo` e `run`.
+
+```
+runs/experimento/
+  multiagente/<projeto>/<módulo>/  # o que o sistema grava em cada execução
+  opencode/<projeto>/<módulo>/     # o mesmo formato, mais o pedido, o log e a sessão
+  brutos/<projeto>/                # qp1_ocorrencias.csv, qp2_metricas.csv, qp2_smells.csv
+  resultados/                      # qp1_*.csv, qp2_*.csv, qp3_*.csv
+  log/                             # o andamento de cada subcomando
+```
+
+**OpenCode.** A imagem Docker traz a versão 1.19.5. Cada execução recebe o
+arquivo e a lista das ocorrências escolhidas num pedido só, com o smell, a
+descrição do DPy, o escopo e as linhas de cada uma
+([opencode.py](src/py_smell_agents/experiment/opencode.py)). A configuração
+desliga os subagentes (agente único), a web, o LSP e os formatadores, e fixa o
+modelo e a temperatura do sistema; sem isso, o OpenCode usa temperatura 0,55
+nos modelos Qwen. O modelo padrão é `openrouter/<LLM_MODEL do .env>`
+(`--modelo` muda), e a chave vem de `OPENROUTER_API_KEY` ou `LLM_API_KEY`. Cada
+execução tem um tempo máximo (`--tempo-maximo`, 1800 s por padrão, a definir no
+piloto). O que o OpenCode alterou vira um commit no branch
+`opencode/<módulo>/run-<n>`, e esse estado final é avaliado com os critérios e
+os módulos do sistema: sintaxe, testes relacionados (um teste pode ser
+adaptado, mas não enfraquecido) e smell removido pelo DPy. Uma ocorrência é
+resolvida quando o arquivo compila, os testes passam e o smell dela sumiu.
+
+**Medição** ([measure.py](src/py_smell_agents/experiment/measure.py) e
+[metrics.py](src/py_smell_agents/experiment/metrics.py)). O "antes" é o commit
+de onde a execução partiu (`base_commit` no summary), e o "depois" é o último
+commit do branch dela. Entram o arquivo-alvo e os outros arquivos de código que
+a execução alterou; os testes ficam de fora. As métricas são:
+
+- `cc`: média da complexidade ciclomática (Radon) das funções, dos métodos e
+  das funções aninhadas, sem as classes;
+- `func_len`: média das linhas de código das funções, com os limites dados pelo
+  `ast`, sem linhas em branco, comentários e docstrings;
+- `hal_vol` e `hal_eff`: somas dos totais de Halstead (Radon) dos arquivos;
+- `hal_diff`: Effort ÷ Volume do conjunto, que é a média das dificuldades
+  ponderada pelo volume;
+- `loc`: soma do SLOC (Radon).
+
+A sintaxe, os testes e o smell removido vêm dos registros de cada condição. O
+`medir` também confere, no estado final, se o smell de cada ocorrência sumiu
+(coluna `smell_removido_final`), com a mesma regra para as duas condições. O
+`qp2_metricas.csv` traz ainda a duração e os tokens de cada execução, só como
+referência; no OpenCode, os tokens vêm da sessão exportada.
+
+**Análise** ([analysis.py](src/py_smell_agents/experiment/analysis.py)). Cada
+arquivo entra com a média das suas execuções. Nas métricas estruturais e no SRR,
+só contam as execuções cujo estado final compila e passa nos testes
+(`compila_e_passa_nos_testes`).
+
+- **QP1:** pass@1, pass@k (estimador de Chen et al.) e Consistency (resolvida
+  em todas as execuções, Midolo et al.), por condição e tipo de smell. As
+  ocorrências `skipped` contam como sucesso, e o `qp1_indiretas.csv` mostra
+  quantos sucessos vieram dessas remoções indiretas.
+- **QP2:** para cada métrica, o Δ médio e mediano, o Wilcoxon pareado e o
+  Cliff's δ; o SRR por arquivo e por tipo de smell. O SRR adapta o de Cordeiro
+  et al.: a redução dos smells dos arquivos medidos é dividida pelo número de
+  ocorrências-alvo, e não pelo total de smells de antes, porque as condições
+  recebem só as ocorrências do dataset. Um tipo sem alvos fica sem SRR, e as
+  contagens mostram os smells dele criados pelas refatorações.
+- **QP3:** as mesmas métricas lado a lado, com McNemar para as métricas
+  binárias, Wilcoxon para as outras e o Cliff's δ. No `qp3_sucesso.csv`, a
+  comparação sai no geral (`todos`) e por tipo; só os tipos com 10 ou mais
+  ocorrências são testados, e o p deles é ajustado por Holm (`p_holm`).
+
+## Docker
+
+O experimento roda em Linux, num contêiner. Muitos projetos Python só rodam os
+testes em Linux (usam `resource`, `fork` e afins), e o contêiner fixa o ambiente
+para as duas condições do experimento e isola o código gerado pelo LLM. A
+[Dockerfile](Dockerfile) monta uma imagem com Python 3.12 (Debian slim), uv, git,
+`build-essential` (para instalar dependências dos projetos alvo que compilam
+código), o DPy 0.0.7 para Linux, o OpenCode 1.19.5 (com o ripgrep, que ele usa
+nas buscas) e o py-smell-agents com as versões do `uv.lock`. Os commits dos
+branches de refatoração usam a identidade `py-smell-agents`, configurada na
+imagem. As chaves do LLM entram só ao rodar, pelo `.env`, e nunca ficam na
+imagem; o `.dockerignore` deixa de fora o `.env`, o `.venv`, o `tools/` (DPy do
+Windows) e o `runs/`.
+
+O [compose.yaml](compose.yaml) junta o que o experimento precisa:
+
+| Onde | No contêiner | O que guarda |
+|---|---|---|
+| volume `projects` | `/projects` | Os projetos alvo, cada um com o seu `.venv`, e os Pythons que o uv baixa para eles (`/projects/.python`). Fica no disco do Linux, onde os testes e o DPy rodam bem mais rápido do que numa pasta do Windows. |
+| pasta `runs/` do repositório | `/app/runs` | Tudo o que o sistema e os scripts gravam, inclusive `runs/experimento/`. Aparece na hora no Windows. |
+| pasta `dataset/` do repositório | `/app/dataset` | O `candidatos.csv` e o `dataset.csv`, que os subcomandos gravam e leem. |
+| volume `uv-cache` | `/root/.cache/uv` | Cache do uv, para não baixar os pacotes de novo a cada projeto. |
+
+```bash
+docker compose build                     # monta a imagem (de novo depois de mudar o código)
+docker compose up -d                     # API e interface em http://localhost:8000
+docker compose down                      # para a API
+docker compose run --rm app pytest -q    # testes, em Linux
+docker compose run --rm app py-smell-agents-experiment dataset --projetos /projects --projeto problemtools --instalacao "..."
+docker compose run --rm -d app py-smell-agents-experiment multiagente --projetos /projects --projeto problemtools
+```
+
+No PowerShell, os comandos funcionam como estão. No Git Bash, comece cada um
+com `MSYS_NO_PATHCONV=1`: sem isso, ele converte `/projects` em um caminho do
+Windows antes de passar ao Docker, e o comando não acha os projetos.
+
+Com `-d`, a execução continua mesmo com o terminal fechado. Cada subcomando
+grava o andamento, com a hora em UTC, em `runs/experimento/log/` (por exemplo,
+`multiagente-problemtools.log`), que dá para acompanhar pelo Windows. A API só
+aceita conexões do próprio computador (`127.0.0.1`). Para ver ou mexer nos
+projetos do volume, use `docker compose run --rm app bash` ou a extensão Dev
+Containers do VS Code.
+
 ## Comandos
 
 ```bash
 uv run py-smell-agents <repo> <arquivo>  # uma execução sobre o arquivo
 uv run py-smell-agents-api               # API em http://127.0.0.1:8000
+uv run py-smell-agents-experiment --help # scripts do experimento
 uv run pytest            # testes
 uv run pytest -m llm -s  # testes com o LLM do .env (gastam tokens)
 uv run pytest -m llm -s -k "Empty or Missing"  # só os agentes desses smells
@@ -498,6 +728,7 @@ src/py_smell_agents/
       panel/                # Problemas, Testes, Saída e Resultados
       run/                  # envio do pedido e acompanhamento da execução
       agents/               # visão dos Agentes e linha do tempo das tentativas
+      runs/                 # visão das Execuções do sistema gravadas em runs/
   workspace_manager.py # WorkspaceManager (git worktree e branch por execução)
   transformation/     # nós de transformação
     apply_refactoring.py    # ApplyRefactoring
@@ -506,7 +737,21 @@ src/py_smell_agents/
     smell_recheck.py        # SmellRecheck (DPy depois da refatoração)
     targeted_test_runner.py # TargetedTestRunner (pytest nos testes afetados)
     revert_refactoring.py   # RevertRefactoring
+  experiment/         # scripts do experimento
+    cli.py                  # comando py-smell-agents-experiment e subcomandos
+    selection.py            # ocorrências sorteadas do dataset, projetos e execuções concluídas
+    sampling.py             # candidatos e sortear: ordem dos projetos e amostra
+    dataset.py              # dataset: cobertura por teste e ocorrências cobertas
+    coverage_contexts.py    # plugin do pytest: um contexto do coverage por teste
+    multiagent.py           # multiagente: execuções do sistema
+    opencode.py             # opencode: execução e avaliação do OpenCode
+    removal.py              # smells removidos entre duas detecções
+    metrics.py              # as 6 métricas estruturais
+    measure.py              # medir: CSVs brutos
+    analysis.py             # analisar: CSVs de resultados
+    tables.py               # leitura e escrita dos CSVs
 config/       # configuração do DPy
+dataset/      # candidatos.csv e dataset.csv do experimento
 scripts/      # instalação do DPy
 tests/
   fixtures/smelly_project/ # projeto de exemplo com os 11 smells e testes
