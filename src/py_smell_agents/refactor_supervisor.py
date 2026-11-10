@@ -102,15 +102,12 @@ def follow(
     new_line: Callable[[int], int],
     renames: dict[str, str] | None = None,
 ) -> tuple[list[TrackedOccurrence], list[TrackedOccurrence]]:
-    """Reencontra as ocorrências pendentes na nova detecção: mesma chave (tipo,
-    função, com o nome novo se foi renomeada, e número ou identificador) e a
-    linha mais próxima da prevista. Devolve as que continuam, com a posição
-    nova, e as que sumiram."""
+    """Reencontra as ocorrências pendentes na nova detecção."""
     renames = renames or {}
 
-    def key(o: Occurrence) -> tuple[str, str, str]:
-        smell_type, function, detail = occurrence_key(o)
-        return smell_type, renames.get(function, function), detail
+    def key(o: Occurrence) -> tuple[str, str, str, str]:
+        smell_type, class_name, function, detail = occurrence_key(o)
+        return smell_type, class_name, renames.get(function, function), detail
 
     pairs = sorted(
         (abs(new_line(t.current.line_start or 0) - (c.line_start or 0)), i, j)

@@ -26,9 +26,16 @@ def recheck(project, before, occurrence, *edits):
     return recheck_smell(project, occurrence, before)
 
 
-def test_key_ignores_line_and_keeps_number():
-    assert occurrence_key(MAGIC_10) == ("Magic number", "shipping_cost", "10")
-    assert occurrence_key(LONG_PARAMS) == ("Long parameter list", "create_invoice", "")
+def test_key_ignores_line_and_keeps_class_and_number():
+    assert occurrence_key(MAGIC_10) == ("Magic number", "", "shipping_cost", "10")
+    assert occurrence_key(LONG_PARAMS) == (
+        "Long parameter list",
+        "",
+        "create_invoice",
+        "",
+    )
+    method = MAGIC_10.model_copy(update={"class_name": "Order"})
+    assert occurrence_key(method) == ("Magic number", "Order", "shipping_cost", "10")
 
 
 def test_removed_smell(smelly_copy, before):

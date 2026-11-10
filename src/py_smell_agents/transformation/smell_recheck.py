@@ -1,11 +1,4 @@
-"""SmellRecheck: roda o DPy de novo no arquivo alvo depois da refatoração.
-
-A refatoração desloca as linhas, então a ocorrência é reconhecida por uma
-chave sem a linha: tipo do smell, função e, quando houver, o número (Magic
-number) ou o identificador (Long identifier). O smell conta como removido se
-o número de ocorrências com essa chave diminuiu e o arquivo ficou com uma
-ocorrência a menos daquele tipo.
-"""
+"""SmellRecheck: roda o DPy de novo no arquivo alvo depois da refatoração."""
 
 import re
 from collections import Counter
@@ -27,12 +20,13 @@ class SmellRecheck:
     current: list[Occurrence]  # detecção completa depois da refatoração
 
 
-def occurrence_key(occurrence: Occurrence) -> tuple[str, str, str]:
+def occurrence_key(occurrence: Occurrence) -> tuple[str, str, str, str]:
     match = MAGIC_NUMBER.match(occurrence.details) or IDENTIFIER.match(
         occurrence.details
     )
     detail = match.group(1) if match else ""
-    return occurrence.smell_type, occurrence.function_name, detail
+    o = occurrence
+    return o.smell_type, o.class_name, o.function_name, detail
 
 
 def recheck_smell(
