@@ -1,7 +1,12 @@
 import shutil
+import subprocess
+import sys
+import sysconfig
+import venv
 from pathlib import Path
 
 import pytest
+from conftest import git, git_commit
 
 from py_smell_agents.project_index import find_related_tests
 from py_smell_agents.transformation.targeted_test_runner import (
@@ -60,6 +65,43 @@ def test_tests_import_the_code_of_the_working_copy(tmp_path, monkeypatch):
     )
     monkeypatch.setenv("PYTHONPATH", str(tmp_path / "original" / "src"))
     assert run_tests(copy, ["tests/test_calc.py"]).passed
+
+
+def test_tests_import_the_working_copy_of_each_package_of_a_monorepo(tmp_path):
+    repo = tmp_path / "repo"
+    package = repo / "packages" / "calc" / "src" / "calc"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("VALUE = 1\n")
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_calc.py").write_text(
+        "from calc import VALUE\n\n\ndef test_value():\n    assert VALUE == 2\n"
+    )
+    git(repo, "init", "-q")
+    git_commit(repo, "inicial")
+    copy = tmp_path / "copia"
+    git(repo, "worktree", "add", "-q", str(copy))
+    (copy / "packages" / "calc" / "src" / "calc" / "__init__.py").write_text(
+        "VALUE = 2\n"
+    )
+    # ambiente com a instalação editável apontando para o repositório original
+    venv.create(tmp_path / "venv", with_pip=False)
+    scripts = "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
+    python = tmp_path / "venv" / scripts
+    site_dir = subprocess.run(
+        [python, "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    (Path(site_dir) / "deps.pth").write_text(
+        "\n".join(
+            dict.fromkeys(sysconfig.get_paths()[k] for k in ("purelib", "platlib"))
+        )
+    )
+    (Path(site_dir) / "calc.pth").write_text(str(package.parent) + "\n")
+
+    assert run_tests(copy, ["tests/test_calc.py"], str(python)).passed
+    assert not run_tests(repo, ["tests/test_calc.py"], str(python)).passed
 
 
 def test_breaking_refactoring_is_detected(project):
@@ -148,6 +190,20 @@ def test_module_that_stops_importing_breaks_its_tests_only(project):
 
     assert after.outcomes["tests.test_other::test_other"] == "passed"
     assert "tests.test_pricing::test_total" in broken_tests(before, after)
+
+
+def test_all_tests_run_even_if_the_project_stops_at_the_first_failure(project):
+    (project / "pytest.ini").write_text("[pytest]\naddopts = --maxfail=1\n")
+    failing = write_test(
+        project,
+        "test_failing.py",
+        "def test_a():\n    assert False\n\n\ndef test_b():\n    assert True\n",
+    )
+    run = run_tests(project, [failing])
+    assert run.outcomes == {
+        "tests.test_failing::test_a": "failed",
+        "tests.test_failing::test_b": "passed",
+    }
 
 
 def test_smelly_project_service_selects_its_tests_and_passes():

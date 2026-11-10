@@ -51,6 +51,7 @@ def run_tests(
             *files,
             "-q",
             "--continue-on-collection-errors",
+            "--maxfail=0",
             "-p",
             "no:cacheprovider",
             f"--junitxml={report}",
@@ -66,7 +67,7 @@ def run_tests(
                 encoding="utf-8",
                 errors="replace",
                 timeout=timeout,
-                env=project_env(root),
+                env=project_env(root, python),
             )
         except subprocess.TimeoutExpired:
             return TestRun(
@@ -115,7 +116,9 @@ class TestBaseline:
         if not missing:
             return
         with self.workspace.pristine():
-            run = run_tests(self.workspace.path, missing, self.python)
+            root = self.workspace.path
+            existing = [f for f in missing if resolve_path(root, f).is_file()]
+            run = run_tests(root, existing, self.python)
         self.outcomes.update(run.outcomes)
         self.files.update(missing)
 
@@ -172,17 +175,65 @@ def _first_error(output: str) -> str | None:
     return lines[-1] if lines else None
 
 
-def project_env(root: Path | None = None) -> dict[str, str]:
-    """Ambiente sem as chaves de API. Com root, o código dele vem antes no caminho
-    de importação: uma instalação editável apontando para a pasta original do
-    projeto não esconde o código refatorado na cópia de trabalho."""
+def project_env(root: Path | None = None, python: str | None = None) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith(SECRET_PREFIXES)}
-    paths = [str(p) for p in (root / "src", root) if p.is_dir()] if root else []
+    paths = []
+    if root:
+        editable = _editable_dirs(root, python) if python else []
+        candidates = dict.fromkeys([root / "src", root, *editable])
+        paths = [str(p) for p in candidates if p.is_dir()]
     if env.get("PYTHONPATH"):
         paths.append(env["PYTHONPATH"])
     if paths:
         env["PYTHONPATH"] = os.pathsep.join(paths)
     return env | {"PYTHONDONTWRITEBYTECODE": "1"}
+
+
+def _editable_dirs(root: Path, python: str) -> list[Path]:
+    """As pastas que os .pth do ambiente põem no caminho de importação e que
+    ficam no repositório original, trocadas pelas mesmas pastas em root."""
+    original = _original_repo(root)
+    if original is None:
+        return []
+    dirs = []
+    for path in _pth_dirs(python):
+        try:
+            dirs.append(root / path.resolve().relative_to(original))
+        except ValueError:
+            continue
+    return dirs
+
+
+def _original_repo(root: Path) -> Path | None:
+    """O repositório de onde saiu a cópia de trabalho (git worktree), ou o
+    próprio root se ele for o repositório."""
+    proc = subprocess.run(
+        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return None
+    return Path(proc.stdout.strip()).resolve().parent
+
+
+def _pth_dirs(python: str) -> list[Path]:
+    proc = subprocess.run(
+        [python, "-I", "-c", "import site; print('\\n'.join(site.getsitepackages()))"],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return []
+    dirs = []
+    for site_dir in proc.stdout.splitlines():
+        for pth in sorted(Path(site_dir).glob("*.pth")):
+            for line in pth.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = line.strip()
+                if line and not line.startswith(("#", "import ", "import\t")):
+                    dirs.append(Path(site_dir, line))
+    return dirs
 
 
 def _parse_junit(report: Path) -> dict[str, str]:

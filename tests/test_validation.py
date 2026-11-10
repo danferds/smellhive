@@ -123,6 +123,17 @@ def test_tests_of_other_changed_files_get_a_baseline(repo_with_model_tests):
     assert result.tests == TestSummary(selected=20, passed=19, failed=1, broken=0)
 
 
+def test_new_test_file_does_not_hide_the_baseline_of_the_others(
+    repo_with_model_tests,
+):
+    with WorkspaceManager.create(repo_with_model_tests, SERVICE) as workspace:
+        tests = workspace.path / "tests"
+        (tests / "test_new.py").write_text("def test_new():\n    assert True\n")
+        baseline = TestBaseline(workspace)
+        baseline.ensure([tests / "test_models.py", tests / "test_new.py"])
+    assert baseline.outcomes["tests.test_models::test_order_total"] == "passed"
+
+
 def test_breaking_tests_of_other_changed_files_is_detected(repo_with_model_tests):
     breaking = (MODELS, "item.price * item.quantity", "item.price")
     with WorkspaceManager.create(repo_with_model_tests, SERVICE) as workspace:
