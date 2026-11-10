@@ -16,17 +16,28 @@ def find_related_tests(
     Um arquivo é afetado se foi modificado ou se importa, direta ou
     indiretamente, um arquivo modificado.
     """
-    root = Path(project_root).resolve()
-    sources = python_files(root)
-    affected = dependents(
-        root, sources, {resolve_path(root, f) for f in modified_files}
-    )
-    stems = {f.stem for f in affected}
-    return [
-        f
-        for f in sources
-        if is_test_file(f) and (f in affected or tested_stem(f) in stems)
-    ]
+    return TestIndex(project_root).related(modified_files)
+
+
+class TestIndex:
+    """O grafo de imports do projeto para achar os testes relacionados de muitos arquivos."""
+
+    __test__ = False
+
+    def __init__(self, project_root: str | Path):
+        self.root = Path(project_root).resolve()
+        self.sources = python_files(self.root)
+        self.reverse = importers(self.root, self.sources)
+
+    def related(self, modified_files: list[str | Path]) -> list[Path]:
+        modified = {resolve_path(self.root, f) for f in modified_files}
+        affected = _closure(self.reverse, modified)
+        stems = {f.stem for f in affected}
+        return [
+            f
+            for f in self.sources
+            if is_test_file(f) and (f in affected or tested_stem(f) in stems)
+        ]
 
 
 def resolve_path(root: Path, path: str | Path) -> Path:
@@ -70,7 +81,10 @@ def importers(root: Path, sources: list[Path]) -> dict[Path, set[Path]]:
 def dependents(root: Path, sources: list[Path], modified: set[Path]) -> set[Path]:
     """Arquivos modificados mais todos os que os importam, direta ou
     indiretamente."""
-    reverse = importers(root, sources)
+    return _closure(importers(root, sources), modified)
+
+
+def _closure(reverse: dict[Path, set[Path]], modified: set[Path]) -> set[Path]:
     affected, pending = set(modified), list(modified)
     while pending:
         for file in reverse[pending.pop()] - affected:
