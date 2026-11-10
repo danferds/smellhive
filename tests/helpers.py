@@ -71,3 +71,60 @@ class ScriptedAgent:
             tokens=self.tokens,
             tool_calls=["read_function(file='orders/service.py', name='x')"],
         )
+
+
+# Substitui o OpenCode: o modo (FAKE_OPENCODE_MODE) diz o que ele faz no projeto
+FAKE_OPENCODE = r"""
+import json, os, sys, time
+from pathlib import Path
+
+args = sys.argv[1:]
+if args == ["--version"]:
+    print("1.19.5-fake")
+    sys.exit(0)
+if args[:2] == ["session", "list"]:
+    print(json.dumps([{"id": "ses_fake"}]))
+    sys.exit(0)
+if args[:1] == ["export"]:
+    tokens = {"input": 100, "output": 20, "reasoning": 5, "cache": {"read": 50}}
+    messages = [
+        {"info": {"role": "user"}},
+        {"info": {"role": "assistant", "tokens": tokens}},
+    ]
+    print(json.dumps({"info": {"id": args[1]}, "messages": messages}))
+    sys.exit(0)
+
+config = json.loads(Path(os.environ["OPENCODE_CONFIG"]).read_text("utf-8"))
+Path(os.environ["FAKE_OPENCODE_LOG"]).write_text(json.dumps({
+    "args": args,
+    "config": config,
+    "openrouter": os.environ.get("OPENROUTER_API_KEY"),
+    "llm": os.environ.get("LLM_API_KEY"),
+}), "utf-8")
+
+service = Path("orders/service.py")
+text = service.read_text("utf-8")
+fix = lambda t: t.replace("CENTS = 2\n", "CENTS = 2\nBASE_SHIPPING = 10\n").replace(
+    "weight * 2.5 + 10", "weight * 2.5 + BASE_SHIPPING"
+)
+mode = os.environ["FAKE_OPENCODE_MODE"]
+if mode == "fix":
+    text = fix(text)
+elif mode == "break":
+    text += "\ndef broken(:\n"
+elif mode == "tests":
+    text = text.replace("weight * 2.5 + 10", "weight * 3 + 10")
+elif mode == "weaken":
+    text = fix(text)
+    test = Path("tests/test_service.py")
+    content = test.read_text("utf-8")
+    weaker = content.replace("    assert items_subtotal([]) == 0.0\n", "")
+    test.write_text(weaker, "utf-8")
+elif mode == "sleep":
+    time.sleep(60)
+elif mode == "fail":
+    print("Error: invalid API key")
+    sys.exit(1)
+service.write_text(text, "utf-8")
+print("done")
+"""
