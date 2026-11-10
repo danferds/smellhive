@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from py_smell_agents.api.jobs import JobQueue, Runner, run_request
 from py_smell_agents.api.routes import create_router
+from py_smell_agents.run_output import RUNS_DIR
 
 UI = Path(__file__).parent / "ui"
 
@@ -23,7 +24,7 @@ class Interface(StaticFiles):
         return response
 
 
-def create_app(runner: Runner = run_request) -> FastAPI:
+def create_app(runner: Runner = run_request, runs_dir: Path = RUNS_DIR) -> FastAPI:
     queue = JobQueue(runner)
 
     @asynccontextmanager
@@ -32,7 +33,7 @@ def create_app(runner: Runner = run_request) -> FastAPI:
         queue.shutdown()
 
     app = FastAPI(title="py-smell-agents", lifespan=lifespan)
-    app.include_router(create_router(queue))
+    app.include_router(create_router(queue, runs_dir))
     app.mount("/", Interface(directory=UI, html=True), name="ui")
     return app
 

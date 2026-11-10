@@ -18,15 +18,34 @@ from py_smell_agents.api.models import (
     PythonEnv,
     RefactorRequest,
     Results,
+    RunDetail,
+    RunInfo,
 )
 from py_smell_agents.api.results import results
+from py_smell_agents.api.runs import list_runs, run_detail
 from py_smell_agents.contracts import AttemptRecord
 from py_smell_agents.project_index import python_files
 from py_smell_agents.refactor_supervisor import AGENTS
+from py_smell_agents.run_output import RUNS_DIR
 
 
-def create_router(queue: JobQueue) -> APIRouter:
+def create_router(queue: JobQueue, runs_dir: Path = RUNS_DIR) -> APIRouter:
     router = APIRouter()
+
+    @router.get("/runs")
+    def runs() -> list[RunInfo]:
+        """Execuções gravadas em runs/, inclusive as dos scripts do experimento."""
+        return list_runs(runs_dir)
+
+    @router.get("/runs/detail")
+    def run(id: str) -> RunDetail:
+        """Ocorrências, outcomes e tentativas de uma execução."""
+        try:
+            return run_detail(runs_dir, id)
+        except ValueError:
+            raise HTTPException(400, f"{id} não é uma execução de runs/.") from None
+        except FileNotFoundError:
+            raise HTTPException(404, f"Execução {id} não encontrada.") from None
 
     @router.get("/agents")
     def agents() -> list[AgentInfo]:

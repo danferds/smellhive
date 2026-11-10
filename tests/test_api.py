@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 import threading
@@ -302,3 +303,77 @@ def test_request_becomes_a_run_of_the_file(monkeypatch):
     assert (repo, target, smell_types) == ("repo", SERVICE, None)
     assert (config.temperature, config.python) == (0.3, "py.exe")
     assert options == {"occurrence_ids": [TEN], "on_update": on_update}
+
+
+def write_run(directory, summary, **files):
+    """Grava os arquivos de uma execução: summary e, por nome, os outros."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "summary_run-1.json").write_text(json.dumps(summary), "utf-8")
+    for name, content in files.items():
+        if isinstance(content, list):
+            content = "".join(json.dumps(item) + "\n" for item in content)
+        elif not isinstance(content, str):
+            content = json.dumps(content)
+        (directory / name).write_text(content, "utf-8")
+
+
+def test_runs_of_the_experiment_are_listed_and_detailed(tmp_path):
+    runs = tmp_path / "runs"
+    module = Path("problemtools") / "problemtools.config"
+    base = {"target_file": "problemtools/config.py", "occurrence_ids": [TEN, "B"]}
+    write_run(
+        runs / "piloto" / "qwen" / "multiagente" / module,
+        {
+            **base,
+            "status": "complete",
+            "finished_at": "x",
+            "started_at": "2026-11-06T17:00:00Z",
+            "outcomes": {"resolved": 1},
+            "model": "qwen",
+            "duration_s": 12.5,
+        },
+        **{
+            "occurrence_outcomes_run-1.jsonl": [
+                {"occurrence_id": TEN, "status": "resolved"}
+            ],
+            "attempts_run-1.jsonl": [{"occurrence_id": TEN, "attempt": 1}],
+            "smells_detected_run-1.json": {
+                "occurrences": [{"occurrence_id": i} for i in (TEN, "B", "C")]
+            },
+        },
+    )
+    write_run(
+        runs / "piloto" / "qwen" / "opencode" / module,
+        {**base, "status": "incomplete", "started_at": "2026-11-06T18:00:00Z"},
+        **{"prompt_run-1.md": "Refactor the file", "opencode_run-1.log": "fim do log"},
+    )
+    write_run(
+        runs / "hotel-demo" / "hotel.pricing",
+        {"status": "complete", "finished_at": "x", "started_at": "2026-11-05T10:00Z"},
+    )
+
+    with TestClient(create_app(FakeRunner(), runs_dir=runs)) as client:
+        listing = client.get("/runs").json()
+        assert [(r["group"], r["status"]) for r in listing] == [
+            ("piloto/qwen", "complete"),
+            ("", "complete"),
+        ]
+        ours = listing[0]
+        assert ours["id"] == f"piloto/qwen/multiagente/{module.as_posix()}/run-1"
+        assert (ours["done"], ours["total"]) == (1, 2)
+        assert ours["module"] == "problemtools.config"
+
+        detail = client.get("/runs/detail", params={"id": ours["id"]}).json()
+        assert [o["occurrence_id"] for o in detail["occurrences"]] == [TEN, "B"]
+        assert detail["attempts"] == [{"occurrence_id": TEN, "attempt": 1}]
+
+        theirs = f"piloto/qwen/opencode/{module.as_posix()}/run-1"
+        assert client.get("/runs/detail", params={"id": theirs}).status_code == 404
+
+
+def test_run_detail_stays_inside_runs(tmp_path):
+    with TestClient(create_app(FakeRunner(), runs_dir=tmp_path)) as client:
+        for bad in ("../../etc/run-1", "x/run-abc"):
+            assert client.get("/runs/detail", params={"id": bad}).status_code == 400
+        missing = client.get("/runs/detail", params={"id": "nada/run-1"})
+        assert missing.status_code == 404

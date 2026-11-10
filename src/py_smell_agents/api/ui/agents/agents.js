@@ -18,8 +18,9 @@ export function showSidebar(name) {
   for (const button of document.querySelectorAll(".activitybar [data-view]")) {
     button.classList.toggle("active", button.dataset.view === name);
   }
-  $("explorer-view").hidden = name !== "explorer";
-  $("agents-view").hidden = name !== "agents";
+  for (const sidebarView of document.querySelectorAll(".sidebar > .view")) {
+    sidebarView.hidden = sidebarView.id !== `${name}-view`;
+  }
   if (name === "agents") renderAgents();
 }
 

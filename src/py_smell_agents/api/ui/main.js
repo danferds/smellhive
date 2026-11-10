@@ -8,9 +8,13 @@ import { showPanel } from "./panel/panel.js";
 import { renderProblems } from "./panel/problems.js";
 import { renderTests } from "./panel/tests.js";
 import { refactor, schedule } from "./run/refactor.js";
+import { refreshRuns, startRunsPolling } from "./runs/runs.js";
 
 for (const button of document.querySelectorAll(".activitybar [data-view]")) {
-  button.addEventListener("click", () => showSidebar(button.dataset.view));
+  button.addEventListener("click", () => {
+    showSidebar(button.dataset.view);
+    if (button.dataset.view === "runs") refreshRuns();
+  });
 }
 
 $("open-form").addEventListener("keydown", (event) => {
@@ -53,4 +57,5 @@ renderProblems();
 renderTests();
 $("results").replaceChildren(el("p", { class: "empty" }, "Nenhuma refatoração ainda."));
 loadAgents();
+startRunsPolling();
 if ($("repo").value) openRepository(recall("file"));

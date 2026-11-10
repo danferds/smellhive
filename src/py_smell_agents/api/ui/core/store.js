@@ -15,6 +15,8 @@ export const view = {
   fileOpen: false,
   diffTitle: null,
   timelineId: null,
+  runId: null,
+  runTitle: null,
   following: false,
   followed: null,
 };

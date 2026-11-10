@@ -108,3 +108,30 @@ class Results(BaseModel):
     job_id: str
     summary: RunSummary | None
     occurrences: list[OccurrenceResult]
+
+
+class RunInfo(BaseModel):
+    """Uma execução do sistema multiagente gravada em runs/."""
+
+    id: str  # pasta da execução, relativa a runs/, mais run-<n>
+    group: str  # pasta do experimento antes da condição; vazio fora dele
+    project: str
+    module: str
+    run: int
+    target_file: str
+    status: Literal["running", "complete", "incomplete"]
+    outcomes: dict[str, int]
+    done: int  # ocorrências já terminadas
+    total: int | None  # ocorrências escolhidas; None: todas as dos tipos
+    model: str
+    started_at: str | None
+    duration_s: float | None
+    error: str | None
+
+
+class RunDetail(BaseModel):
+    info: RunInfo
+    summary: dict
+    occurrences: list[dict]
+    outcomes: list[dict]
+    attempts: list[dict]

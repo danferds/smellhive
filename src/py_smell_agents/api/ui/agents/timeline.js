@@ -102,7 +102,7 @@ function stepper(id) {
   );
 }
 
-function attemptCard(a) {
+export function attemptCard(a) {
   const ok = !a.reason;
   const out = a.output;
   const block = (title, ...content) =>
