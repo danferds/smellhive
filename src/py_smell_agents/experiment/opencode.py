@@ -409,6 +409,7 @@ class OpenCodeRun:
 
     def _export(self, env: dict[str, str]) -> None:
         """Guarda a sessão em session_run-<n>.json."""
+        path = self._path("session_run-{n}.json")
         try:
             listing = subprocess.run(
                 [*self.command, "session", "list", "--format", "json", "-n", "1"],
@@ -420,21 +421,23 @@ class OpenCodeRun:
                 timeout=120,
             )
             session = json.loads(listing.stdout)[0]["id"]
-            exported = subprocess.run(
-                [*self.command, "export", session],
-                cwd=self.workspace.path,
-                env=env,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                timeout=120,
+            with path.open("wb") as f:
+                exported = subprocess.run(
+                    [*self.command, "export", session],
+                    cwd=self.workspace.path,
+                    env=env,
+                    stdout=f,
+                    stderr=subprocess.PIPE,
+                    timeout=120,
+                )
+            if exported.returncode:
+                detail = exported.stderr.decode("utf-8", errors="replace").strip()
+                raise RuntimeError(f"código {exported.returncode}: {detail[-500:]}")
+            self.summary.tokens = session_tokens(
+                json.loads(path.read_text(encoding="utf-8"))
             )
-            self._path("session_run-{n}.json").write_text(
-                exported.stdout, encoding="utf-8"
-            )
-            self.summary.tokens = session_tokens(json.loads(exported.stdout))
         except Exception as e:
-            self._path("session_run-{n}.json").write_text(
+            path.write_text(
                 json.dumps({"erro": f"{type(e).__name__}: {e}"}), encoding="utf-8"
             )
 
