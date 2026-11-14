@@ -2,8 +2,7 @@
 
 O candidatos sorteia a ordem em que os projetos são tentados; o dataset grava as
 ocorrências cobertas de cada projeto em dataset/dataset.csv; o sortear marca as
-que entram no experimento, que as duas condições e a medição leem. As execuções
-rodam um projeto por vez; o analisar junta todos.
+que entram no experimento, que as duas condições e a medição leem.
 """
 
 import argparse
@@ -86,6 +85,14 @@ def main(argv: list[str] | None = None) -> None:
     _seed(sortear)
     _output(sortear)
     sortear.set_defaults(func=_sortear)
+
+    modelo = commands.add_parser(
+        "modelo",
+        help="grava em <saída>/modelo.json a foto dos metadados do modelo (LLM_MODEL) "
+        "e dos provedores no OpenRouter, e confere o LLM_PROVIDER",
+    )
+    _output(modelo)
+    modelo.set_defaults(func=_modelo)
 
     multiagente = commands.add_parser(
         "multiagente", help="roda o sistema nas ocorrências do projeto no dataset"
@@ -283,6 +290,34 @@ def _dataset(args) -> int:
     rows = build_dataset(project, args.instalacao, log=log)
     log(f"Gravado: {write_dataset(DATASET, args.projeto, rows)}")
     return 0
+
+
+def _modelo(args) -> int:
+    import json
+    import os
+
+    from dotenv import load_dotenv
+
+    from py_smell_agents.experiment.model_info import check_providers, model_snapshot
+
+    load_dotenv()
+    model = os.getenv("LLM_MODEL")
+    if not model:
+        raise SystemExit("Defina LLM_MODEL no .env.")
+    try:
+        snapshot = model_snapshot(model, os.getenv("LLM_PROVIDER") or None)
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
+    path = Path(args.saida) / "modelo.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(snapshot, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    log = _logger(args, "modelo")
+    ok, message = check_providers(snapshot)
+    log(f"{model}: {message}")
+    log(f"Gravado: {path}")
+    return 0 if ok else 1
 
 
 def _multiagente(args) -> int:
