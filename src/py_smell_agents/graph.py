@@ -107,6 +107,7 @@ def preparando(state: RunState, runtime: Ctx) -> dict:
             smell_types=smell_types,
             occurrence_ids=state.get("occurrence_ids"),
             model=os.getenv("LLM_MODEL") or "unknown",
+            provider=os.getenv("LLM_PROVIDER") or None,
             temperature=config.temperature,
         )
         output.write_summary(summary)

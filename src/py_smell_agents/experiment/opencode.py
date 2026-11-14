@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from py_smell_agents.agents.prompts import qualified_name
 from py_smell_agents.analysis.smell_detector import MODULE_SCOPE, detect_occurrences
+from py_smell_agents.config import provider_preference
 from py_smell_agents.contracts import (
     Occurrence,
     Reason,
@@ -91,6 +92,7 @@ class OpenCodeSummary(BaseModel):
     error: str | None = None
     occurrence_ids: list[str]
     model: str
+    provider: str | None = None
     temperature: float
     opencode_version: str
     timeout_s: int
@@ -136,10 +138,12 @@ def session_tokens(session: dict) -> TokenUsage | None:
     return total if found else None
 
 
-def opencode_config(model: str, temperature: float) -> dict:
+def opencode_config(
+    model: str, temperature: float, provider: str | None = None
+) -> dict:
     """Configuração da execução. Os subagentes ficam desligados (agente único);
-    a web também."""
-    return {
+    a web também. Com provider, só esse provedor do OpenRouter atende o modelo."""
+    config = {
         "$schema": "https://opencode.ai/config.json",
         "model": model,
         "small_model": model,
@@ -156,12 +160,24 @@ def opencode_config(model: str, temperature: float) -> dict:
         },
         "agent": {"build": {"temperature": temperature}},
     }
+    if preference := provider_preference(provider):
+        source, _, name = model.partition("/")
+        options = {"options": {"provider": preference}}
+        config["provider"] = {source: {"models": {name: options}}}
+    return config
 
 
 def default_model() -> str | None:
     """O modelo do sistema (LLM_MODEL do .env), pelo provedor OpenRouter."""
     model = os.getenv("LLM_MODEL")
     return f"openrouter/{model}" if model else None
+
+
+def pinned_provider(model: str) -> str | None:
+    """O LLM_PROVIDER do .env, que só vale para os modelos do OpenRouter."""
+    if not model.startswith("openrouter/"):
+        return None
+    return os.getenv("LLM_PROVIDER") or None
 
 
 def run_opencode(
@@ -236,6 +252,7 @@ class OpenCodeRun:
         self.command = list(command)
         self.version = version
         self.export_session = export_session
+        self.provider = pinned_provider(model)
 
     def run(self) -> OpenCodeSummary:
         started = time.monotonic()
@@ -251,6 +268,7 @@ class OpenCodeRun:
             base_commit=workspace.head(),
             occurrence_ids=list(self.target.occurrence_ids),
             model=self.model,
+            provider=self.provider,
             temperature=self.temperature,
             opencode_version=self.version,
             timeout_s=self.timeout,
@@ -393,7 +411,9 @@ class OpenCodeRun:
         de sessões por execução. Só a chave do OpenRouter passa adiante."""
         config = tmp / "opencode.json"
         config.write_text(
-            json.dumps(opencode_config(self.model, self.temperature), indent=2),
+            json.dumps(
+                opencode_config(self.model, self.temperature, self.provider), indent=2
+            ),
             encoding="utf-8",
         )
         key = os.getenv("OPENROUTER_API_KEY") or os.getenv("LLM_API_KEY") or ""

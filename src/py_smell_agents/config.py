@@ -11,6 +11,11 @@ MAX_RETRIES = 6
 MAX_TOKENS = 16_384
 
 
+def provider_preference(provider: str | None) -> dict | None:
+    """Preferência de provedor do OpenRouter (LLM_PROVIDER)"""
+    return {"only": [provider], "allow_fallbacks": False} if provider else None
+
+
 def get_llm(temperature: float = 0.0) -> ChatOpenAI:
     model = os.getenv("LLM_MODEL")
     api_key = os.getenv("LLM_API_KEY")
@@ -18,6 +23,7 @@ def get_llm(temperature: float = 0.0) -> ChatOpenAI:
         raise RuntimeError(
             "Defina LLM_MODEL e LLM_API_KEY no arquivo .env (veja .env.example)."
         )
+    preference = provider_preference(os.getenv("LLM_PROVIDER"))
     return ChatOpenAI(
         model=model,
         api_key=api_key,
@@ -26,4 +32,5 @@ def get_llm(temperature: float = 0.0) -> ChatOpenAI:
         reasoning_effort=os.getenv("LLM_REASONING_EFFORT") or None,
         max_tokens=int(os.getenv("LLM_MAX_TOKENS") or MAX_TOKENS),
         max_retries=MAX_RETRIES,
+        extra_body={"provider": preference} if preference else None,
     )

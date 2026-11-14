@@ -9,6 +9,7 @@ from py_smell_agents.analysis.smell_detector import MODULE_SCOPE, dpy_path
 from py_smell_agents.contracts import TokenUsage
 from py_smell_agents.experiment.opencode import (
     opencode_config,
+    pinned_provider,
     render_prompt,
     run_opencode,
     session_tokens,
@@ -29,6 +30,7 @@ def opencode(smelly_repo, tmp_path, monkeypatch):
     log = tmp_path / "fake.json"
     monkeypatch.setenv("FAKE_OPENCODE_LOG", str(log))
     monkeypatch.setenv("LLM_API_KEY", "chave-teste")
+    monkeypatch.setenv("LLM_PROVIDER", "mistral")
     output = tmp_path / "saida"
 
     def run(mode, ids=(TEN,), timeout=600, repetitions=1):
@@ -86,6 +88,20 @@ def test_config_keeps_a_single_agent_without_the_web_at_the_system_temperature()
     assert config["permission"]["webfetch"] == "deny"
     assert config["permission"]["websearch"] == "deny"
     assert config["agent"]["build"]["temperature"] == 0.0
+    assert "provider" not in config
+
+
+def test_openrouter_provider_is_pinned_in_the_model_options(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "mistral")
+    assert pinned_provider(MODEL) == "mistral"
+    assert pinned_provider("anthropic/claude-sonnet") is None
+    config = opencode_config(MODEL, 0.0, "mistral")
+    models = config["provider"]["openrouter"]["models"]
+    assert models == {
+        "qwen/qwen3-coder-next": {
+            "options": {"provider": {"only": ["mistral"], "allow_fallbacks": False}}
+        }
+    }
 
 
 def test_result_is_committed_and_judged_like_the_system(opencode, smelly_repo):
@@ -106,7 +122,9 @@ def test_result_is_committed_and_judged_like_the_system(opencode, smelly_repo):
     prompt = (directory / "prompt_run-1.md").read_text("utf-8")
     assert called["args"] == ["run", "--model", MODEL, "--auto", prompt]
     assert called["config"]["permission"]["task"] == "deny"
+    assert called["config"]["provider"]["openrouter"]["models"]
     assert (called["openrouter"], called["llm"]) == ("chave-teste", None)
+    assert summary["provider"] == "mistral"
     session = json.loads((directory / "session_run-1.json").read_text("utf-8"))
     assert session["info"]["id"] == "ses_fake"
     assert summary["tokens"] == {"input": 150, "output": 25}

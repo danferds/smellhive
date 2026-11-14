@@ -46,6 +46,7 @@ class AgentById:
 @pytest.fixture
 def run(smelly_repo, tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_MODEL", "scripted")
+    monkeypatch.setenv("LLM_PROVIDER", "mistral")
 
     def run(answers, smell_types=("Magic number",), **options):
         agent = AgentById(answers)
@@ -79,6 +80,7 @@ def test_resolves_the_occurrences_following_shifted_lines(run, smelly_repo, tmp_
     assert summary.outcomes == {"resolved": 2}
     assert summary.tokens == TokenUsage(input=200, output=40)
     assert summary.smell_types == ["Magic number"]
+    assert (summary.model, summary.provider) == ("scripted", "mistral")
     # o 2.5 foi achado na linha nova, mas o id e a linha do registro são os iniciais
     second = agent.requests[1].occurrence
     assert (second.occurrence_id, second.line_start) == (RATE, 33)
