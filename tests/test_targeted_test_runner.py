@@ -1,3 +1,4 @@
+import json
 import shutil
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import pytest
 from conftest import git, git_commit
 
 from py_smell_agents.project_index import find_related_tests
+from py_smell_agents.transformation import targeted_test_runner
 from py_smell_agents.transformation.targeted_test_runner import (
     baseline_problem,
     broken_tests,
@@ -143,6 +145,30 @@ def test_no_related_tests(project):
 def write_test(project, name, body):
     (project / "tests" / name).write_text(body)
     return Path("tests") / name
+
+
+def test_unstable_tests_of_the_project_are_left_out(tmp_path, monkeypatch):
+    repo = Path(shutil.copytree(FIXTURE, tmp_path / "loja"))
+    body = "def test_flaky():\n    assert False\n\n\ndef test_stable():\n    pass\n"
+    flaky = write_test(repo, "test_flaky.py", body)
+    git(repo, "init", "-q")
+    git_commit(repo, "inicial")
+    worktree = tmp_path / "copia"
+    git(repo, "worktree", "add", "-q", "--detach", str(worktree))
+    listed = tmp_path / "instaveis.json"
+    listed.write_text(
+        json.dumps(
+            {
+                "loja": {"tests/test_flaky.py::test_flaky": "motivo"},
+                "outro": {"tests/test_flaky.py::test_stable": "motivo"},
+            }
+        )
+    )
+    monkeypatch.setattr(targeted_test_runner, "UNSTABLE_TESTS", listed)
+
+    for root in (repo, worktree):
+        run = run_tests(root, [flaky])
+        assert run.outcomes == {"tests.test_flaky::test_stable": "passed"}
 
 
 def test_baseline_problem_when_no_related_test_passes(project):

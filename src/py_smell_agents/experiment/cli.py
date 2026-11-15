@@ -2,7 +2,7 @@
 
 O candidatos sorteia a ordem em que os projetos são tentados; o dataset grava as
 ocorrências cobertas de cada projeto em dataset/dataset.csv; o sortear marca as
-que entram no experimento, que as duas condições e a medição leem.
+que entram no experimento,o executar roda as duas condições em todos os projetos, um de cada vez.
 """
 
 import argparse
@@ -120,6 +120,35 @@ def main(argv: list[str] | None = None) -> None:
     opencode.add_argument("--comando", default="opencode", help="executável")
     opencode.set_defaults(func=_opencode)
 
+    executar = commands.add_parser(
+        "executar",
+        help="roda o multiagente e depois o OpenCode em cada projeto da amostra, "
+        "um projeto de cada vez, até cada arquivo ter as execuções completas; "
+        "rodar de novo continua de onde parou",
+    )
+    _projects(executar, required=False)
+    executar.add_argument(
+        "--projeto",
+        nargs="+",
+        metavar="NOME",
+        help="só esses projetos (padrão: todos os do dataset, na ordem dos "
+        "candidatos)",
+    )
+    executar.add_argument(
+        "--repeticoes",
+        type=int,
+        default=REPETITIONS,
+        help=f"execuções completas por arquivo (padrão: {REPETITIONS})",
+    )
+    executar.add_argument(
+        "--situacao",
+        action="store_true",
+        help="só mostra quantos arquivos de cada projeto já têm as execuções "
+        "completas, sem rodar nada",
+    )
+    _output(executar)
+    executar.set_defaults(func=_executar)
+
     medir = commands.add_parser(
         "medir", help="gera os CSVs brutos em <saída>/brutos/<projeto>/"
     )
@@ -151,10 +180,10 @@ def main(argv: list[str] | None = None) -> None:
     sys.exit(args.func(args))
 
 
-def _projects(parser) -> None:
+def _projects(parser, required: bool = True) -> None:
     parser.add_argument(
         "--projetos",
-        required=True,
+        required=required,
         type=Path,
         help="pasta com um subdiretório por projeto (<pasta>/<projeto>/.venv)",
     )
@@ -360,6 +389,65 @@ def _opencode(args) -> int:
     return 1 if failures else 0
 
 
+def _executar(args) -> int:
+    import os
+
+    from dotenv import load_dotenv
+
+    from py_smell_agents.experiment import execute
+
+    _require_dataset()
+    try:
+        projects = dataset_projects(DATASET)
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
+    if unknown := set(args.projeto or ()) - set(projects):
+        raise SystemExit(f"Fora da amostra do dataset: {', '.join(sorted(unknown))}.")
+    candidates = (
+        read_csv(CANDIDATES, ("ordem", "projeto")) if CANDIDATES.is_file() else []
+    )
+    order = execute.project_order(args.projeto or projects, candidates)
+    targets = {p: _targets(p) for p in order}
+    if args.situacao:
+        print("\n".join(execute.progress_table(targets, args.saida, args.repeticoes)))
+        return 0
+    if args.projetos is None:
+        raise SystemExit("Informe a pasta dos projetos em --projetos.")
+
+    load_dotenv()
+    if not os.getenv("LLM_PROVIDER"):
+        raise SystemExit(
+            "Defina LLM_PROVIDER no .env (ex.: mistral): sem ele, o OpenRouter pode "
+            "mandar as chamadas a qualquer provedor do modelo."
+        )
+    key = os.getenv("LLM_API_KEY") or ""
+    try:
+        status = execute.key_status(key)
+    except Exception as e:
+        raise SystemExit(
+            f"O OpenRouter não aceitou a LLM_API_KEY do .env ({type(e).__name__}: "
+            f"{e})."
+        ) from None
+    if not (Path(args.saida) / "modelo.json").is_file() and execute.subcommand(
+        ["modelo", "--saida", str(args.saida)]
+    ):
+        raise SystemExit("O subcomando modelo falhou; veja a mensagem acima.")
+
+    log = _logger(args, "executar")
+    log(f"Início: {len(order)} projetos ({', '.join(order)})")
+    log(execute.describe_credit(status))
+    finished = execute.run_all(
+        targets,
+        args.projetos,
+        args.saida,
+        args.repeticoes,
+        credit=lambda: execute.key_status(key),
+        command=execute.subcommand,
+        log=log,
+    )
+    return 0 if finished else 1
+
+
 def _medir(args) -> int:
     from py_smell_agents.experiment.measure import measure_experiment
 
@@ -382,3 +470,7 @@ def _analisar(args) -> int:
     for path in analyze(args.saida, args.k):
         log(f"Gravado: {path}")
     return 0
+
+
+if __name__ == "__main__":
+    main()

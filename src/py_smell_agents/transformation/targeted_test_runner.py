@@ -2,6 +2,7 @@
 quebrou os testes dos arquivos modificados.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -11,11 +12,13 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from py_smell_agents.analysis.smell_detector import PROJECT_ROOT
 from py_smell_agents.project_index import find_related_tests, resolve_path
 from py_smell_agents.workspace_manager import WorkspaceManager
 
 OUTPUT_TAIL_CHARS = 4000
 SECRET_PREFIXES = ("LLM_", "OPENAI_", "LANGSMITH_", "LANGCHAIN_")
+UNSTABLE_TESTS = PROJECT_ROOT / "config" / "testes_instaveis.json"
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,7 @@ def run_tests(
             f"--junitxml={report}",
             "-o",
             "junit_family=xunit2",
+            *(f"--deselect={test}" for test in unstable_tests(root)),
         ]
         try:
             proc = subprocess.run(
@@ -173,6 +177,16 @@ def _first_error(output: str) -> str | None:
         if found := re.match(r"E\s+(\w+(?:Error|Exception)\b.*)", line):
             return found.group(1)
     return lines[-1] if lines else None
+
+
+def unstable_tests(root: Path) -> list[str]:
+    """Testes do projeto que passam ou falham por acaso e ficam de fora de todas
+    as rodadas (config/testes_instaveis.json, pelo nome do repositório)."""
+    original = _original_repo(root)
+    if original is None or not UNSTABLE_TESTS.is_file():
+        return []
+    listed = json.loads(UNSTABLE_TESTS.read_text(encoding="utf-8"))
+    return sorted(listed.get(original.name, {}))
 
 
 def project_env(root: Path | None = None, python: str | None = None) -> dict[str, str]:
