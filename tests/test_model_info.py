@@ -57,12 +57,22 @@ def test_snapshot_keeps_the_pilot_fields_and_the_pinned_provider():
         model_snapshot("nao/existe", None, catalog())
 
 
+DEEPINFRA = [
+    ("DeepInfra", "deepinfra/fp8"),
+    ("DeepInfra", "deepinfra/fp8/flex"),
+    ("DeepInfra", "deepinfra/fp8/priority"),
+]
+
+
 @pytest.mark.parametrize(
     ("pinned", "endpoints", "ok", "text"),
     [
         ("mistral", [("Mistral", "mistral/eu")], True, "só para mistral"),
         ("mistral", [("Mistral", "mistral/eu"), ("Other", "other/fp8")], True, "só"),
         ("mistral", [("Other", "other/fp8")], False, "não serve o modelo"),
+        ("deepinfra/fp8", DEEPINFRA, True, "só para deepinfra/fp8."),
+        ("deepinfra", DEEPINFRA, False, "3 variantes para o modelo: deepinfra/fp8,"),
+        ("deepinfra/fp4", DEEPINFRA, False, "não serve o modelo"),
         (
             None,
             [("Mistral", "mistral/eu"), ("Other", "other")],

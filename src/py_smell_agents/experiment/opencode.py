@@ -1,5 +1,4 @@
-"""Subcomando opencode: a condição de comparação da QP3.
-"""
+"""Subcomando opencode: a condição de comparação da QP3."""
 
 import json
 import os
@@ -93,6 +92,7 @@ class OpenCodeSummary(BaseModel):
     occurrence_ids: list[str]
     model: str
     provider: str | None = None
+    reasoning_effort: str | None = None
     temperature: float
     opencode_version: str
     timeout_s: int
@@ -139,10 +139,14 @@ def session_tokens(session: dict) -> TokenUsage | None:
 
 
 def opencode_config(
-    model: str, temperature: float, provider: str | None = None
+    model: str,
+    temperature: float,
+    provider: str | None = None,
+    reasoning_effort: str | None = None,
 ) -> dict:
     """Configuração da execução. Os subagentes ficam desligados (agente único);
-    a web também. Com provider, só esse provedor do OpenRouter atende o modelo."""
+    a web também. Com provider, só esse provedor do OpenRouter atende o modelo;
+    com reasoning_effort, o modelo raciocina com esse esforço."""
     config = {
         "$schema": "https://opencode.ai/config.json",
         "model": model,
@@ -160,10 +164,14 @@ def opencode_config(
         },
         "agent": {"build": {"temperature": temperature}},
     }
+    options = {}
     if preference := provider_preference(provider):
+        options["provider"] = preference
+    if reasoning_effort:
+        options["reasoning"] = {"effort": reasoning_effort}
+    if options:
         source, _, name = model.partition("/")
-        options = {"options": {"provider": preference}}
-        config["provider"] = {source: {"models": {name: options}}}
+        config["provider"] = {source: {"models": {name: {"options": options}}}}
     return config
 
 
@@ -175,9 +183,19 @@ def default_model() -> str | None:
 
 def pinned_provider(model: str) -> str | None:
     """O LLM_PROVIDER do .env, que só vale para os modelos do OpenRouter."""
+    return _openrouter_setting(model, "LLM_PROVIDER")
+
+
+def reasoning_effort(model: str) -> str | None:
+    """O LLM_REASONING_EFFORT do .env, o mesmo esforço de raciocínio do
+    multiagente; só vale para os modelos do OpenRouter."""
+    return _openrouter_setting(model, "LLM_REASONING_EFFORT")
+
+
+def _openrouter_setting(model: str, name: str) -> str | None:
     if not model.startswith("openrouter/"):
         return None
-    return os.getenv("LLM_PROVIDER") or None
+    return os.getenv(name) or None
 
 
 def run_opencode(
@@ -253,6 +271,7 @@ class OpenCodeRun:
         self.version = version
         self.export_session = export_session
         self.provider = pinned_provider(model)
+        self.reasoning_effort = reasoning_effort(model)
 
     def run(self) -> OpenCodeSummary:
         started = time.monotonic()
@@ -269,6 +288,7 @@ class OpenCodeRun:
             occurrence_ids=list(self.target.occurrence_ids),
             model=self.model,
             provider=self.provider,
+            reasoning_effort=self.reasoning_effort,
             temperature=self.temperature,
             opencode_version=self.version,
             timeout_s=self.timeout,
@@ -410,12 +430,10 @@ class OpenCodeRun:
         """Configuração própria, sem a configuração global da máquina, e um banco
         de sessões por execução. Só a chave do OpenRouter passa adiante."""
         config = tmp / "opencode.json"
-        config.write_text(
-            json.dumps(
-                opencode_config(self.model, self.temperature, self.provider), indent=2
-            ),
-            encoding="utf-8",
+        settings = opencode_config(
+            self.model, self.temperature, self.provider, self.reasoning_effort
         )
+        config.write_text(json.dumps(settings, indent=2), encoding="utf-8")
         key = os.getenv("OPENROUTER_API_KEY") or os.getenv("LLM_API_KEY") or ""
         env = {k: v for k, v in os.environ.items() if not k.startswith(SECRET_PREFIXES)}
         env.update(

@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -97,6 +98,22 @@ def test_find_definition_in_another_module(tools):
     assert tools["find_definition"].invoke({"name": "Order.total"}) == (
         "orders/models.py:48: def total(self):"
     )
+
+
+def test_simultaneous_lookups_do_not_break_jedi():
+    """Chamadas de ferramenta em paralelo, como as que o modelo pede na mesma
+    resposta: sem a trava, o canal do Jedi mistura as mensagens."""
+    context = context_tools.CodeContext(PROJECT)
+    calls = [
+        lambda: context.find_definition("Order"),
+        lambda: context.find_definition("Order.total"),
+        lambda: context.find_references("orders/service.py", "create_invoice"),
+    ]
+    expected = [call() for call in calls]
+    with ThreadPoolExecutor(9) as pool:
+        futures = [pool.submit(call) for call in calls * 3]
+        results = [future.result(timeout=120) for future in futures]
+    assert results == expected * 3
 
 
 def test_related_tests(tools):

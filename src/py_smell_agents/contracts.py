@@ -203,6 +203,7 @@ class RunSummary(BaseModel):
     occurrence_ids: list[str] | None = None  # None: todas as desses tipos
     model: str
     provider: str | None = None
+    reasoning_effort: str | None = None
     temperature: float
     outcomes: dict[str, int] = {}  # ocorrências por status
     uncollected_tests: list[str] = []  # módulos de teste com erro de coleta no início

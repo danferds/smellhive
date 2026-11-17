@@ -10,6 +10,7 @@ from py_smell_agents.contracts import TokenUsage
 from py_smell_agents.experiment.opencode import (
     opencode_config,
     pinned_provider,
+    reasoning_effort,
     render_prompt,
     run_opencode,
     session_tokens,
@@ -31,6 +32,7 @@ def opencode(smelly_repo, tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_OPENCODE_LOG", str(log))
     monkeypatch.setenv("LLM_API_KEY", "chave-teste")
     monkeypatch.setenv("LLM_PROVIDER", "mistral")
+    monkeypatch.setenv("LLM_REASONING_EFFORT", "high")
     output = tmp_path / "saida"
 
     def run(mode, ids=(TEN,), timeout=600, repetitions=1):
@@ -104,6 +106,21 @@ def test_openrouter_provider_is_pinned_in_the_model_options(monkeypatch):
     }
 
 
+def test_reasoning_effort_of_the_system_goes_to_the_model_options(monkeypatch):
+    monkeypatch.setenv("LLM_REASONING_EFFORT", "high")
+    assert reasoning_effort(MODEL) == "high"
+    assert reasoning_effort("anthropic/claude-sonnet") is None
+    options = opencode_config(MODEL, 0.0, "mistral", "high")["provider"]["openrouter"]
+    assert options["models"]["qwen/qwen3-coder-next"]["options"] == {
+        "provider": {"only": ["mistral"], "allow_fallbacks": False},
+        "reasoning": {"effort": "high"},
+    }
+    alone = opencode_config(MODEL, 0.0, reasoning_effort="high")["provider"]
+    assert alone["openrouter"]["models"]["qwen/qwen3-coder-next"]["options"] == {
+        "reasoning": {"effort": "high"}
+    }
+
+
 def test_result_is_committed_and_judged_like_the_system(opencode, smelly_repo):
     failures, summary, outcomes, directory, called = opencode("fix", (TEN, RATE))
 
@@ -122,9 +139,10 @@ def test_result_is_committed_and_judged_like_the_system(opencode, smelly_repo):
     prompt = (directory / "prompt_run-1.md").read_text("utf-8")
     assert called["args"] == ["run", "--model", MODEL, "--auto", prompt]
     assert called["config"]["permission"]["task"] == "deny"
-    assert called["config"]["provider"]["openrouter"]["models"]
+    models = called["config"]["provider"]["openrouter"]["models"]
+    assert models["qwen/qwen3-coder-next"]["options"]["reasoning"] == {"effort": "high"}
     assert (called["openrouter"], called["llm"]) == ("chave-teste", None)
-    assert summary["provider"] == "mistral"
+    assert (summary["provider"], summary["reasoning_effort"]) == ("mistral", "high")
     session = json.loads((directory / "session_run-1.json").read_text("utf-8"))
     assert session["info"]["id"] == "ses_fake"
     assert summary["tokens"] == {"input": 150, "output": 25}

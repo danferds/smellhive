@@ -108,6 +108,7 @@ def preparando(state: RunState, runtime: Ctx) -> dict:
             occurrence_ids=state.get("occurrence_ids"),
             model=os.getenv("LLM_MODEL") or "unknown",
             provider=os.getenv("LLM_PROVIDER") or None,
+            reasoning_effort=os.getenv("LLM_REASONING_EFFORT") or None,
             temperature=config.temperature,
         )
         output.write_summary(summary)

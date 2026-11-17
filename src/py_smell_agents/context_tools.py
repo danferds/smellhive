@@ -5,6 +5,7 @@ inglês porque vão para o prompt do LLM.
 """
 
 import ast
+import threading
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from py_smell_agents.project_index import SKIP_DIRS, find_related_tests
 
 MAX_LINES = 200
 MAX_DEFINITIONS = 20
+JEDI_LOCK = threading.Lock()
 
 
 class CodeContext:
@@ -79,6 +81,25 @@ class CodeContext:
         """
         _check_name(name)
         path = self._path(file)
+        with JEDI_LOCK:
+            references = self._references(path, file, name, line)
+        found = []
+        for module_path, ref_line, is_definition in references:
+            module = self._in_repository(module_path)
+            if module is None:
+                continue
+            code = self._lines(module)[ref_line - 1].strip()
+            if ref_line in _import_lines(module):
+                mark = "  (import)"
+            else:
+                mark = "  (definition)" if is_definition else ""
+            found.append(f"{self._rel(module)}:{ref_line}: {code}{mark}")
+        return "\n".join(sorted(set(found), key=_by_file_and_line))
+
+    def _references(
+        self, path: Path, file: str, name: str, line: int | None
+    ) -> list[tuple[Path | None, int, bool]]:
+        """Onde o nome é usado: (módulo, linha, se é a definição)."""
         qualifier, _, short = name.rpartition(".")
         script = jedi.Script(path=path, project=self.project)
         definitions = [
@@ -99,19 +120,10 @@ class CodeContext:
                 "Call find_references again with the line of the one you want."
             )
         target = min(definitions, key=lambda d: abs(d.line - line) if line else 0)
-
-        found = []
-        for ref in script.get_references(target.line, target.column):
-            module = self._in_repository(ref.module_path)
-            if module is None:
-                continue
-            code = self._lines(module)[ref.line - 1].strip()
-            if ref.line in _import_lines(module):
-                mark = "  (import)"
-            else:
-                mark = "  (definition)" if ref.is_definition() else ""
-            found.append(f"{self._rel(module)}:{ref.line}: {code}{mark}")
-        return "\n".join(sorted(set(found), key=_by_file_and_line))
+        return [
+            (ref.module_path, ref.line, ref.is_definition())
+            for ref in script.get_references(target.line, target.column)
+        ]
 
     def find_definition(self, name: str) -> str:
         """Find where a class, function, method or module-level variable is
@@ -122,14 +134,15 @@ class CodeContext:
         """
         _check_name(name)
         found = []
-        for d in self.project.search(name):
-            module = self._in_repository(d.module_path)
-            if module is None or not d.line:
-                continue
-            code = self._lines(module)[d.line - 1].strip()
-            found.append(f"{self._rel(module)}:{d.line}: {code}")
-            if len(found) == MAX_DEFINITIONS:
-                break
+        with JEDI_LOCK:
+            for d in self.project.search(name):
+                module = self._in_repository(d.module_path)
+                if module is None or not d.line:
+                    continue
+                code = self._lines(module)[d.line - 1].strip()
+                found.append(f"{self._rel(module)}:{d.line}: {code}")
+                if len(found) == MAX_DEFINITIONS:
+                    break
         if not found:
             raise ToolException(f"No definition of '{name}' in the repository.")
         return "\n".join(found)
