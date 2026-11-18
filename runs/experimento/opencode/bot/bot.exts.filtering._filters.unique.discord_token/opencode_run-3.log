@@ -1,0 +1,26 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/exts/filtering/_filters/unique/discord_token.py
+The `except ValueError` block on line 174 is empty except for `return None`. I'll add a debug log message, consistent with how `is_valid_timestamp` handles similar errors at line 191.
+[0m
+[0m← [0mEdit bot/exts/filtering/_filters/unique/discord_token.py
+Index: /tmp/py-smell-5pyvh5w5/worktree/bot/exts/filtering/_filters/unique/discord_token.py
+===================================================================
+--- /tmp/py-smell-5pyvh5w5/worktree/bot/exts/filtering/_filters/unique/discord_token.py
++++ /tmp/py-smell-5pyvh5w5/worktree/bot/exts/filtering/_filters/unique/discord_token.py
+@@ -170,9 +170,10 @@
+             # This case triggers if there are fancy unicode digits in the base64 encoding,
+             # that means it's not a valid user id.
+             return None
+         return int(string)
+-    except ValueError:
++    except ValueError as e:
++        log.debug("Failed to decode token user ID '%s': %s", b64_content, e)
+         return None
+ 
+ @staticmethod
+ def is_valid_timestamp(b64_content: str) -> bool:
+
+[0m
+The empty `except` block now logs the error before returning `None`, consistent with the pattern used in `is_valid_timestamp` at line 191.

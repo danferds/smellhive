@@ -1,0 +1,129 @@
+diff --git a/panoptic/core.py b/panoptic/core.py
+index bf412e7..7ac242b 100644
+--- a/panoptic/core.py
++++ b/panoptic/core.py
+@@ -16,7 +16,7 @@ import random
+ import sys
+ import tempfile
+ import time
+-from dataclasses import fields as dataclass_fields
++from dataclasses import dataclass, fields as dataclass_fields
+ from pathlib import Path
+ from typing import TextIO
+ from urllib.parse import quote as url_quote
+@@ -253,6 +253,12 @@ def load_checkpoint(filepath: str, expected_fingerprint: str | None = None) -> s
+     return _load_checkpoint_data(filepath, expected_fingerprint)[0]
+ 
+ 
++@dataclass(frozen=True)
++class FetchContext:
++    client: NetworkClient
++    request_params: str
++
++
+ class Scanner:
+     """Async scanner using Queue + workers for concurrent file probing."""
+ 
+@@ -431,8 +437,7 @@ class Scanner:
+                                 pass  # Block while interactive prompt is active
+                             processed = await self._process_case(
+                                 case,
+-                                client,
+-                                request_params,
++                                FetchContext(client, request_params),
+                                 queue,
+                                 scan_out,
+                                 progress_ctx,
+@@ -525,8 +530,7 @@ class Scanner:
+     async def _process_case(
+         self,
+         case: Case,
+-        client: NetworkClient,
+-        request_params: str,
++        fetch_ctx: FetchContext,
+         queue: asyncio.Queue[Case],
+         text_out: TextFormatter,
+         progress: Progress | None = None,
+@@ -543,13 +547,13 @@ class Scanner:
+             await self._mark_completed(case)
+             return True
+ 
+-        payload_str = build_payload(self.config, case.location, request_params)
++        payload_str = build_payload(self.config, case.location, fetch_ctx.request_params)
+ 
+         if self.config.verbose:
+             text_out.write_verbose(f"Trying '{case.location}'")
+ 
+         fuzz_hdrs = self._fuzz_headers(case.location)
+-        response = await self._fetch(client, self._base_url, payload_str, headers=fuzz_hdrs)
++        response = await self._fetch(fetch_ctx.client, self._base_url, payload_str, headers=fuzz_hdrs)
+ 
+         if response is None:
+             # Network failure: do NOT checkpoint so the case is retried on resume
+diff --git a/tests/test_core.py b/tests/test_core.py
+index 3c8136f..66e2e32 100644
+--- a/tests/test_core.py
++++ b/tests/test_core.py
+@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, patch
+ import pytest
+ 
+ from panoptic.core import (
++    FetchContext,
+     Scanner,
+     build_payload,
+     checkpoint_fingerprint,
+@@ -353,7 +354,7 @@ class TestFirstFoundRace:
+             patch("panoptic.core.is_match", return_value=True),
+         ):
+             await asyncio.gather(
+-                *[scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out) for case in cases]
++                *[scanner._process_case(case, FetchContext(AsyncMock(), "file=test.txt"), queue, text_out) for case in cases]
+             )
+ 
+         assert scanner.restrict_os == "*NIX"
+@@ -446,7 +447,7 @@ class TestMatchString:
+             patch.object(scanner, "_fetch", return_value=mock_response),
+             patch("panoptic.core.is_match", return_value=True),
+         ):
+-            await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
++            await scanner._process_case(case, FetchContext(AsyncMock(), "file=test.txt"), queue, text_out)
+ 
+         assert len(scanner.results) == 0
+ 
+@@ -478,7 +479,7 @@ class TestMatchString:
+             patch.object(scanner, "_fetch", return_value=mock_response),
+             patch("panoptic.core.is_match", return_value=True),
+         ):
+-            await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
++            await scanner._process_case(case, FetchContext(AsyncMock(), "file=test.txt"), queue, text_out)
+ 
+         assert len(scanner.results) == 1
+         assert scanner.results[0].found is True
+@@ -508,7 +509,7 @@ class TestMatchString:
+         case = Case(location="/etc/passwd", os="*NIX")
+ 
+         with patch.object(scanner, "_fetch", return_value=mock_response):
+-            await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
++            await scanner._process_case(case, FetchContext(AsyncMock(), "file=test.txt"), queue, text_out)
+ 
+         assert len(scanner.results) == 0
+ 
+@@ -534,7 +535,7 @@ class TestMatchString:
+         case = Case(location="/etc/passwd", os="*NIX")
+         text_out = AsyncMock()
+         with patch.object(scanner, "_fetch", return_value=mock_response):
+-            processed = await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
++            processed = await scanner._process_case(case, FetchContext(AsyncMock(), "file=test.txt"), queue, text_out)
+ 
+         assert processed is True
+         assert scanner.results == []
+@@ -563,8 +564,7 @@ class TestInteractiveRestriction:
+         ):
+             await scanner._process_case(
+                 Case(location="/a/file", os="FreeBSD"),
+-                AsyncMock(),
+-                "file=x",
++                FetchContext(AsyncMock(), "file=x"),
+                 asyncio.Queue(),
+                 TextFormatter(io.StringIO()),
+             )

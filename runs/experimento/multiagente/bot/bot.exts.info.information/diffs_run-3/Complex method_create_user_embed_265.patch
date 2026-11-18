@@ -1,0 +1,106 @@
+diff --git a/bot/exts/info/information.py b/bot/exts/info/information.py
+index 6d8b4f87..d526cf1b 100644
+--- a/bot/exts/info/information.py
++++ b/bot/exts/info/information.py
+@@ -42,6 +42,56 @@ if TYPE_CHECKING:
+     from bot.exts.recruitment.talentpool._cog import TalentPool
+ 
+ 
++def _build_user_embed_name(user: MemberOrUser, on_server: bool, passed_as_message: bool) -> str:
++    """Build the display name for the user embed."""
++    name = str(user)
++    if on_server and user.nick:
++        name = f"{user.nick} ({name})"
++    name = escape_markdown(name)
++
++    if passed_as_message:
++        name += " - From Message"
++
++    if user.public_flags.verified_bot:
++        name += f" {constants.Emojis.verified_bot}"
++    elif user.bot:
++        name += f" {constants.Emojis.bot}"
++    return name
++
++
++
++def _build_user_badges(user: MemberOrUser) -> list:
++    """Build the list of badges for the user embed."""
++    badges = []
++
++    for badge, is_set in user.public_flags:
++        if is_set and (emoji := getattr(constants.Emojis, f"badge_{badge}", None)):
++            badges.append(emoji)
++    return badges
++
++
++
++def _build_user_membership_info(ctx: Context, user: MemberOrUser, on_server: bool) -> str:
++    """Build the membership information string for the user embed."""
++    if on_server:
++        if user.joined_at:
++            joined = time.format_relative(user.joined_at)
++        else:
++            joined = "Unable to get join date"
++
++        # The 0 is for excluding the default @everyone role,
++        # and the -1 is for reversing the order of the roles to highest to lowest in hierarchy.
++        roles = ", ".join(role.mention for role in user.roles[:0:-1])
++        membership = {"Joined": joined, "Verified": not user.pending, "Roles": roles or None}
++        if not is_mod_channel(ctx.channel):
++            membership.pop("Verified")
++
++        membership = textwrap.dedent("\n".join([f"{key}: {value}" for key, value in membership.items()]))
++    else:
++        membership = "The user is not a member of the server"
++    return membership
++
++
+ class Information(Cog):
+     """A cog with commands for generating embeds with server info, such as server stats and user info."""
+ 
+@@ -268,41 +318,11 @@ class Information(Cog):
+ 
+         created = time.format_relative(user.created_at)
+ 
+-        name = str(user)
+-        if on_server and user.nick:
+-            name = f"{user.nick} ({name})"
+-        name = escape_markdown(name)
+-
+-        if passed_as_message:
+-            name += " - From Message"
+-
+-        if user.public_flags.verified_bot:
+-            name += f" {constants.Emojis.verified_bot}"
+-        elif user.bot:
+-            name += f" {constants.Emojis.bot}"
++        name = _build_user_embed_name(user, on_server, passed_as_message)
+ 
+-        badges = []
++        badges = _build_user_badges(user)
+ 
+-        for badge, is_set in user.public_flags:
+-            if is_set and (emoji := getattr(constants.Emojis, f"badge_{badge}", None)):
+-                badges.append(emoji)
+-
+-        if on_server:
+-            if user.joined_at:
+-                joined = time.format_relative(user.joined_at)
+-            else:
+-                joined = "Unable to get join date"
+-
+-            # The 0 is for excluding the default @everyone role,
+-            # and the -1 is for reversing the order of the roles to highest to lowest in hierarchy.
+-            roles = ", ".join(role.mention for role in user.roles[:0:-1])
+-            membership = {"Joined": joined, "Verified": not user.pending, "Roles": roles or None}
+-            if not is_mod_channel(ctx.channel):
+-                membership.pop("Verified")
+-
+-            membership = textwrap.dedent("\n".join([f"{key}: {value}" for key, value in membership.items()]))
+-        else:
+-            membership = "The user is not a member of the server"
++        membership = _build_user_membership_info(ctx, user, on_server)
+ 
+         fields = [
+             (

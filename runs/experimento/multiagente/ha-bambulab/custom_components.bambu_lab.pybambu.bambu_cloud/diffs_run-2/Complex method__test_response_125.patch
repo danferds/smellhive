@@ -1,0 +1,25 @@
+diff --git a/custom_components/bambu_lab/pybambu/bambu_cloud.py b/custom_components/bambu_lab/pybambu/bambu_cloud.py
+index 10e368e..34d5dc9 100644
+--- a/custom_components/bambu_lab/pybambu/bambu_cloud.py
++++ b/custom_components/bambu_lab/pybambu/bambu_cloud.py
+@@ -122,7 +122,7 @@ class BambuCloud:
+         headers['Authorization'] = f"Bearer {self._auth_token}"
+         return headers
+ 
+-    def _test_response(self, response, return400=False):
++    def _check_403_response(self, response):
+         # Check specifically for cloudflare block
+         if response.status_code == 403 and 'cloudflare' in response.text:
+             LOGGER.error("BLOCKED BY CLOUDFLARE")
+@@ -132,7 +132,10 @@ class BambuCloud:
+             # never issues. Callers can recover by falling back to code login.
+             LOGGER.error("BLOCKED BY CSRF COOKIE REQUIREMENT")
+             raise CsrfError()
+-        elif response.status_code == 429 and 'cloudflare' in response.text:
++
++    def _test_response(self, response, return400=False):
++        self._check_403_response(response)
++        if response.status_code == 429 and 'cloudflare' in response.text:
+             LOGGER.error("TEMPORARY 429 BLOCK BY CLOUDFLARE")
+             raise CloudflareError(response.status_code, response.text)
+         elif response.status_code == 400 and not return400:

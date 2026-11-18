@@ -1,0 +1,28 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead panoptic/update.py
+The long message chain on line 81 is `remote_check.stdout.decode("utf-8", errors="replace").strip()` (4 chain links). I'll break it by introducing an intermediate variable.
+[0m
+[0m← [0mEdit panoptic/update.py
+Index: /tmp/py-smell-cjd5io1a/worktree/panoptic/update.py
+===================================================================
+--- /tmp/py-smell-cjd5io1a/worktree/panoptic/update.py
++++ /tmp/py-smell-cjd5io1a/worktree/panoptic/update.py
+@@ -77,9 +77,10 @@
+ if remote_check.returncode != 0:
+     print("[!] Cannot determine remote URL. Please verify your git configuration.")
+     return 2
+ 
+-remote_url = remote_check.stdout.decode("utf-8", errors="replace").strip()
++raw_remote = remote_check.stdout.decode("utf-8", errors="replace")
++remote_url = raw_remote.strip()
+ 
+ if not _uses_secure_git_transport(remote_url) or _normalise_git_url(remote_url) != _normalise_git_url(
+     GIT_REPOSITORY_URL
+ ):
+
+[0m
+Let me verify the result:
+[0m→ [0mRead panoptic/update.py[90m [offset=78, limit=8][0m
+Done. The chain `remote_check.stdout.decode("utf-8", errors="replace").strip()` on line 81 was broken into two lines — `raw_remote` holds the decoded output, and `remote_url` is obtained by stripping it. Each chain now has at most 2 links, well under the threshold.

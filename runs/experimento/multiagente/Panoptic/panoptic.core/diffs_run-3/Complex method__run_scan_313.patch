@@ -1,0 +1,348 @@
+diff --git a/panoptic/core.py b/panoptic/core.py
+index f250d64..90d7e55 100644
+--- a/panoptic/core.py
++++ b/panoptic/core.py
+@@ -319,31 +319,12 @@ class Scanner:
+             if log_fp:
+                 log_fp.close()
+ 
+-    async def _run_scan(self, stderr_stream: TextIO, version: str) -> int:
+-        """Execute the scan with the given output stream."""
+-        text_out = TextFormatter(stderr_stream, quiet=self.config.quiet)
+-
+-        # Show git revision in banner if available
+-        rev = get_revision()
+-        banner_version = f"{version}-{rev}" if rev else version
+-        text_out.write_banner(banner_version, redact_url(self.config.url), self.config)
+-
+-        if self.config.invalid_ssl:
+-            text_out.write_warning("SSL certificate verification is disabled. Traffic is vulnerable to MITM.")
+-
+-        cases = load_custom_list(self.config.list_file) if self.config.list_file else parse_cases(self.config)
+-
+-        if not cases:
+-            text_out.write_warning("No available test cases with the specified attributes.")
+-            self._write_output([], text_out)
+-            return 2
+-
++    def _setup_random_agent(self, text_out: TextFormatter) -> None:
+         if self.config.random_agent and not self.config.user_agent:
+             self.config = self.config.replace(user_agent=get_random_agent())
+             text_out.write_info(f"Using random User-Agent: {self.config.user_agent}")
+ 
+-        self._checkpoint_fingerprint = checkpoint_fingerprint(self.config, cases)
+-
++    async def _load_resume_checkpoint(self, cases: list[Case], text_out: TextFormatter) -> None:
+         if self.config.resume_file:
+             try:
+                 self.completed_ids, legacy_checkpoint = _load_checkpoint_data(
+@@ -364,121 +345,145 @@ class Scanner:
+             if self.completed_ids:
+                 text_out.write_info(f"Resuming: {len(self.completed_ids)} cases already completed")
+ 
+-        request_params = self.config.data or self._parsed_url.query
++    async def _check_initial_responses(
++        self,
++        client: NetworkClient,
++        text_out: TextFormatter,
++        request_params: str,
++    ) -> bool:
++        """Fetch original and invalid baseline responses. Returns False on failure."""
++        orig_resp = await self._fetch(client, self._base_url, self.config.data or self.config.url)
++        if orig_resp is None:
++            text_out.write_warning("Cannot connect to target. Check connection settings.")
++            self._write_output([], text_out)
++            return False
++        self.original_response = orig_resp.text
+ 
+-        text_out.write_info(f"Starting scan at: {time.strftime('%X')}")
+-        text_out.write_info("Checking original response...")
++        self.invalid_filename = generate_invalid_filename()
++        invalid_payload = build_payload(self.config, self.invalid_filename, request_params)
++        inv_fuzz_hdrs = self._fuzz_headers(self.invalid_filename)
++        inv_resp = await self._fetch(client, self._base_url, invalid_payload, headers=inv_fuzz_hdrs)
+ 
+-        async with NetworkClient(self.config) as client:
+-            orig_resp = await self._fetch(client, self._base_url, self.config.data or self.config.url)
+-            if orig_resp is None:
+-                text_out.write_warning("Cannot connect to target. Check connection settings.")
+-                self._write_output([], text_out)
+-                return 2
+-            self.original_response = orig_resp.text
++        if inv_resp is None:
++            text_out.write_warning("Cannot retrieve invalid response baseline.")
++            self._write_output([], text_out)
++            return False
++        self.invalid_response = inv_resp.text
++        self.invalid_status_code = inv_resp.status_code
++        return True
+ 
+-            self.invalid_filename = generate_invalid_filename()
+-            invalid_payload = build_payload(self.config, self.invalid_filename, request_params)
+-            inv_fuzz_hdrs = self._fuzz_headers(self.invalid_filename)
+-            inv_resp = await self._fetch(client, self._base_url, invalid_payload, headers=inv_fuzz_hdrs)
++    async def _enqueue_cases(self, cases: list[Case], queue: asyncio.Queue[Case]) -> None:
++        for case in cases:
++            if case.case_id not in self.completed_ids:
++                await queue.put(case)
++                self.enqueued_ids.add(case.case_id)
++                self.total_queued += 1
+ 
+-            if inv_resp is None:
+-                text_out.write_warning("Cannot retrieve invalid response baseline.")
+-                self._write_output([], text_out)
+-                return 2
+-            self.invalid_response = inv_resp.text
+-            self.invalid_status_code = inv_resp.status_code
++    def _setup_progress(self, stderr_stream: TextIO) -> float:
++        """Set up progress bar and scan text output. Stores state on self."""
++        scan_start = time.monotonic()
++        self._scan_progress_ctx: Progress | None = None
++        self._scan_progress_task_id = None
++        if not self.config.quiet:
++            from rich.console import Console as RichConsole
++
++            self._scan_progress_ctx = Progress(
++                SpinnerColumn(),
++                TextColumn("[progress.description]{task.description}"),
++                BarColumn(),
++                MofNCompleteColumn(),
++                TimeElapsedColumn(),
++                TimeRemainingColumn(),
++                console=RichConsole(file=stderr_stream, highlight=False),
++                transient=True,
++            )
++            self._scan_progress_ctx.start()
++            self._scan_progress_task_id = self._scan_progress_ctx.add_task("Scanning", total=self.total_queued)
++            self._scan_scan_out = TextFormatter(console=self._scan_progress_ctx.console, quiet=False)
++        else:
++            self._scan_scan_out = TextFormatter(stderr_stream, quiet=True)
++        return scan_start
++
++    def _update_worker_progress(self) -> None:
++        if self._scan_progress_ctx is not None and self._scan_progress_task_id is not None:
++            self._scan_progress_ctx.update(
++                self._scan_progress_task_id,
++                total=self.total_queued,
++                completed=self.total_processed + self.total_failed,
++            )
+ 
+-            text_out.write_info(f"Scanning {len(cases)} file paths with {self.config.concurrency} workers...\n")
++    async def _run_worker(
++        self,
++        client: NetworkClient,
++        request_params: str,
++        queue: asyncio.Queue[Case],
++        stop_event: asyncio.Event,
++    ) -> None:
++        while not stop_event.is_set():
++            try:
++                case = await asyncio.wait_for(queue.get(), timeout=QUEUE_GET_TIMEOUT)
++            except (asyncio.TimeoutError, TimeoutError):
++                continue
+ 
+-            queue: asyncio.Queue[Case] = asyncio.Queue()
+-            for case in cases:
+-                if case.case_id not in self.completed_ids:
+-                    await queue.put(case)
+-                    self.enqueued_ids.add(case.case_id)
+-                    self.total_queued += 1
+-
+-            # Use a stop event + queue.join() to safely handle dynamic case injection.
+-            # Workers block on queue.get() and only exit when signaled after all work is done.
+-            stop_event = asyncio.Event()
+-
+-            scan_start = time.monotonic()
+-            progress_ctx: Progress | None = None
+-            progress_task_id = None
+-            if not self.config.quiet:
+-                from rich.console import Console as RichConsole
+-
+-                progress_ctx = Progress(
+-                    SpinnerColumn(),
+-                    TextColumn("[progress.description]{task.description}"),
+-                    BarColumn(),
+-                    MofNCompleteColumn(),
+-                    TimeElapsedColumn(),
+-                    TimeRemainingColumn(),
+-                    console=RichConsole(file=stderr_stream, highlight=False),
+-                    transient=True,
++            try:
++                async with self._pause_lock:
++                    pass  # Block while interactive prompt is active
++                processed = await self._process_case(
++                    case,
++                    client,
++                    request_params,
++                    queue,
++                    _ProcessOutput(self._scan_scan_out, self._scan_progress_ctx),
+                 )
+-                progress_ctx.start()
+-                progress_task_id = progress_ctx.add_task("Scanning", total=self.total_queued)
+-                scan_out = TextFormatter(console=progress_ctx.console, quiet=False)
+-            else:
+-                scan_out = TextFormatter(stderr_stream, quiet=True)
++                if processed:
++                    self.total_processed += 1
++                else:
++                    self.total_failed += 1
++            except Exception as exc:
++                self.total_failed += 1
++                message = f"Case '{case.location}' failed: {exc}"
++                self.operational_errors.append(message)
++                self._scan_scan_out.write_warning(message)
++            finally:
++                queue.task_done()
++                # Update progress even for failed cases so the queue's
++                # completion state remains visible and accurate.
++                self._update_worker_progress()
+ 
+-            try:
++    async def _run_workers(
++        self,
++        client: NetworkClient,
++        request_params: str,
++        queue: asyncio.Queue[Case],
++    ) -> None:
++        # Use a stop event + queue.join() to safely handle dynamic case injection.
++        # Workers block on queue.get() and only exit when signaled after all work is done.
++        stop_event = asyncio.Event()
+ 
+-                async def worker() -> None:
+-                    while not stop_event.is_set():
+-                        try:
+-                            case = await asyncio.wait_for(queue.get(), timeout=QUEUE_GET_TIMEOUT)
+-                        except (asyncio.TimeoutError, TimeoutError):
+-                            continue
++        worker_tasks = [
++            asyncio.create_task(self._run_worker(client, request_params, queue, stop_event))
++            for _ in range(self.config.concurrency)
++        ]
+ 
+-                        try:
+-                            async with self._pause_lock:
+-                                pass  # Block while interactive prompt is active
+-                            processed = await self._process_case(
+-                                case,
+-                                client,
+-                                request_params,
+-                                queue,
+-                                _ProcessOutput(scan_out, progress_ctx),
+-                            )
+-                            if processed:
+-                                self.total_processed += 1
+-                            else:
+-                                self.total_failed += 1
+-                        except Exception as exc:
+-                            self.total_failed += 1
+-                            message = f"Case '{case.location}' failed: {exc}"
+-                            self.operational_errors.append(message)
+-                            scan_out.write_warning(message)
+-                        finally:
+-                            queue.task_done()
+-                            # Update progress even for failed cases so the queue's
+-                            # completion state remains visible and accurate.
+-                            if progress_ctx is not None and progress_task_id is not None:
+-                                progress_ctx.update(
+-                                    progress_task_id,
+-                                    total=self.total_queued,
+-                                    completed=self.total_processed + self.total_failed,
+-                                )
+-
+-                worker_tasks = [asyncio.create_task(worker()) for _ in range(self.config.concurrency)]
+-
+-                # Wait until all enqueued work (including dynamically injected) is done
+-                try:
+-                    await queue.join()
+-                finally:
+-                    await self._flush_checkpoint()
+-                    stop_event.set()
+-                    worker_results = await asyncio.gather(*worker_tasks, return_exceptions=True)
+-                    for result in worker_results:
+-                        if isinstance(result, BaseException):
+-                            self.operational_errors.append(f"Worker terminated unexpectedly: {result}")
++        try:
++            # Wait until all enqueued work (including dynamically injected) is done
++            try:
++                await queue.join()
+             finally:
+-                if progress_ctx is not None:
+-                    progress_ctx.stop()
++                await self._flush_checkpoint()
++                stop_event.set()
++                worker_results = await asyncio.gather(*worker_tasks, return_exceptions=True)
++                for result in worker_results:
++                    if isinstance(result, BaseException):
++                        self.operational_errors.append(f"Worker terminated unexpectedly: {result}")
++        finally:
++            if self._scan_progress_ctx is not None:
++                self._scan_progress_ctx.stop()
+ 
++    def _report_results(
++        self, text_out: TextFormatter, scan_start: float
++    ) -> list[ScanResult]:
++        """Write final output messages and return the list of found results."""
+         found_results = [r for r in self.results if r.found]
+ 
+         if not found_results:
+@@ -497,10 +502,59 @@ class Scanner:
+             if not error.startswith("Case '"):
+                 text_out.write_warning(error)
+ 
+-        output_ok = self._write_output(found_results, text_out)
++        return found_results
++
++    def _scan_exit_code(self, output_ok: bool) -> int:
+         all_requests_failed = self.total_failed > 0 and self.total_processed == 0
+         return 0 if output_ok and not all_requests_failed and not self.operational_errors else 2
+ 
++    async def _run_scan(self, stderr_stream: TextIO, version: str) -> int:
++        """Execute the scan with the given output stream."""
++        text_out = TextFormatter(stderr_stream, quiet=self.config.quiet)
++
++        # Show git revision in banner if available
++        rev = get_revision()
++        banner_version = f"{version}-{rev}" if rev else version
++        text_out.write_banner(banner_version, redact_url(self.config.url), self.config)
++
++        if self.config.invalid_ssl:
++            text_out.write_warning("SSL certificate verification is disabled. Traffic is vulnerable to MITM.")
++
++        cases = load_custom_list(self.config.list_file) if self.config.list_file else parse_cases(self.config)
++
++        if not cases:
++            text_out.write_warning("No available test cases with the specified attributes.")
++            self._write_output([], text_out)
++            return 2
++
++        self._setup_random_agent(text_out)
++
++        self._checkpoint_fingerprint = checkpoint_fingerprint(self.config, cases)
++
++        await self._load_resume_checkpoint(cases, text_out)
++
++        request_params = self.config.data or self._parsed_url.query
++
++        text_out.write_info(f"Starting scan at: {time.strftime('%X')}")
++        text_out.write_info("Checking original response...")
++
++        async with NetworkClient(self.config) as client:
++            if not await self._check_initial_responses(client, text_out, request_params):
++                return 2
++
++            text_out.write_info(f"Scanning {len(cases)} file paths with {self.config.concurrency} workers...\n")
++
++            queue: asyncio.Queue[Case] = asyncio.Queue()
++            await self._enqueue_cases(cases, queue)
++
++            scan_start = self._setup_progress(stderr_stream)
++
++            await self._run_workers(client, request_params, queue)
++
++        found_results = self._report_results(text_out, scan_start)
++        output_ok = self._write_output(found_results, text_out)
++        return self._scan_exit_code(output_ok)
++
+     def _write_output(self, found_results: list[ScanResult], text_out: TextFormatter) -> bool:
+         """Write configured machine/file output, including valid empty results on failure."""
+         if self.config.output_format == OutputFormat.TEXT and not self.config.output_file:

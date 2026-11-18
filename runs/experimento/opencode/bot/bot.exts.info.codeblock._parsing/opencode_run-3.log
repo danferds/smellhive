@@ -1,0 +1,80 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/exts/info/codeblock/_parsing.py
+[0m
+[0m← [0mEdit bot/exts/info/codeblock/_parsing.py
+Index: /tmp/py-smell-rxt71abh/worktree/bot/exts/info/codeblock/_parsing.py
+===================================================================
+--- /tmp/py-smell-rxt71abh/worktree/bot/exts/info/codeblock/_parsing.py
++++ /tmp/py-smell-rxt71abh/worktree/bot/exts/info/codeblock/_parsing.py
+@@ -95,9 +95,11 @@
+ # Used to ensure non-matched groups have an empty string as the default value.
+ groups = match.groupdict("")
+ language = groups["lang"].strip()  # Strip the whitespace cause it's included in the group.
+ 
+-if groups["tick"] == BACKTICK and len(groups["ticks"]) == 3 and language and ("\n" in groups["lang"]):
++is_valid_backtick_block = groups["tick"] == BACKTICK and len(groups["ticks"]) == 3
++has_language_with_newline = bool(language) and "\n" in groups["lang"]
++if is_valid_backtick_block and has_language_with_newline:
+     log.trace("Message has a valid code block with a language; returning None.")
+     return None
+ 
+ if not has_lines(groups["code"], constants.CodeBlock.minimum_lines):
+
+[0m
+[0m← [0mEdit bot/exts/info/codeblock/_parsing.py
+Index: /tmp/py-smell-rxt71abh/worktree/bot/exts/info/codeblock/_parsing.py
+===================================================================
+--- /tmp/py-smell-rxt71abh/worktree/bot/exts/info/codeblock/_parsing.py
++++ /tmp/py-smell-rxt71abh/worktree/bot/exts/info/codeblock/_parsing.py
+@@ -106,11 +106,12 @@
+     log.trace("Skipped a code block shorter than 4 lines.")
+     continue
+ 
+ is_python = is_python_code(groups["code"])
+-if (groups["tick"] == BACKTICK
+-        or (language in PY_LANG_CODES and is_python)
+-        or len(groups["ticks"]) >= 2):
++is_backtick_block = groups["tick"] == BACKTICK
++is_python_code_block = language in PY_LANG_CODES and is_python
++has_sufficient_ticks = len(groups["ticks"]) >= 2
++if is_backtick_block or is_python_code_block or has_sufficient_ticks:
+     log.trace("Message has an invalid code block.")
+     code_block = CodeBlock(groups["code"], language, groups["ticks"], groups["tick"], is_python)
+     code_blocks.append(code_block)
+ else:
+
+[0m
+[0m→ [0mRead bot/exts/info/codeblock/_parsing.py[90m [offset=94, limit=30][0m
+[0m✱ [0mGlob "**/test*codeblock*/**"[90m 0 matches[0m
+[0m✱ [0mGlob "**/test*parsing*"[90m 2 matches[0m
+[0m
+[0m$ [0mpython -m pytest tests/bot/exts/info/codeblock/test_parsing.py -v 2>&1 | tail -40
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-rxt71abh/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+________ ERROR collecting tests/bot/exts/info/codeblock/test_parsing.py ________
+ImportError while importing test module '/tmp/py-smell-rxt71abh/worktree/tests/bot/exts/info/codeblock/test_parsing.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/__init__.py:3: in <module>
+    from bot.log import get_logger
+bot/__init__.py:5: in <module>
+    from pydis_core.utils import apply_monkey_patches
+E   ModuleNotFoundError: No module named 'pydis_core'
+=========================== short test summary info ============================
+ERROR tests/bot/exts/info/codeblock/test_parsing.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.12s ===============================
+[0m
+Tests can't run due to missing dependency (`pydis_core`), but the refactoring is purely mechanical — extracted complex conditionals into well-named boolean variables without changing any logic. Each `if` now contains at most 2 sub-conditions.

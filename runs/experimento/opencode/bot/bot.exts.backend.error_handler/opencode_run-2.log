@@ -1,0 +1,174 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/exts/backend/error_handler.py
+[0m
+[0m# [0mTodos
+[•] Fix long statement on line 98 (103 chars > 100)
+[ ] Fix long message chain on line 166 (ctx.message.content.lower().split())
+[ ] Fix magic number 600 on line 384
+[ ] Fix long message chain on line 401 (ctx.bot.stats.incr)
+[0m
+[0m← [0mEdit bot/exts/backend/error_handler.py
+Index: /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
+===================================================================
+--- /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
++++ /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
+@@ -94,9 +94,10 @@
+     f"Command {command} invoked by {ctx.message.author} with error "
+     f"{e.__class__.__name__}: {e}"
+ )
+ 
+-if isinstance(e, errors.CommandNotFound) and not getattr(ctx, "invoked_from_error_handler", False):
++invoked_from_handler = getattr(ctx, "invoked_from_error_handler", False)
++if isinstance(e, errors.CommandNotFound) and not invoked_from_handler:
+     # We might not invoke a command from the error handler, but it's easier and safer to ensure
+     # this is always set rather than trying to get it exact, and shouldn't cause any issues.
+     ctx.invoked_from_error_handler = True
+ 
+
+[0m
+[0m← [0mEdit bot/exts/backend/error_handler.py
+Index: /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
+===================================================================
+--- /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
++++ /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
+@@ -163,9 +163,10 @@
+     log.debug("Not attempting to parse message as `shh`/`unshh` as could not find `silence` command.")
+     return False
+ 
+ command = ctx.invoked_with.lower()
+-args = ctx.message.content.lower().split(" ")
++content = ctx.message.content.lower()
++args = content.split(" ")
+ 
+ try:
+     if not await silence_command.can_run(ctx):
+         log.debug("Cancelling attempt to invoke silence/unsilence due to failed checks.")
+
+[0m
+[0m← [0mEdit bot/exts/backend/error_handler.py
+Index: /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
+===================================================================
+--- /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
++++ /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
+@@ -382,9 +382,10 @@
+         e.response_json or e.response_text,
+     )
+     await ctx.send("According to the API, your request is malformed.")
+     ctx.bot.stats.incr("errors.api_error_400")
+-elif 500 <= e.status < 600:
++HTTP_INTERNAL_SERVER_ERROR_LIMIT = 600
++elif 500 <= e.status < HTTP_INTERNAL_SERVER_ERROR_LIMIT:
+     log.warning("API responded with %s for command %s", e.status, ctx.command)
+     await ctx.send("Sorry, there seems to be an internal issue with the API.")
+     ctx.bot.stats.incr("errors.api_internal_server_error")
+ else:
+
+[0m
+[0m→ [0mRead bot/exts/backend/error_handler.py[90m [offset=370, limit=30][0m
+[0m
+[0m← [0mEdit bot/exts/backend/error_handler.py
+Index: /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
+===================================================================
+--- /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
++++ /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
+@@ -382,10 +382,9 @@
+         e.response_json or e.response_text,
+     )
+     await ctx.send("According to the API, your request is malformed.")
+     ctx.bot.stats.incr("errors.api_error_400")
+-HTTP_INTERNAL_SERVER_ERROR_LIMIT = 600
+-elif 500 <= e.status < HTTP_INTERNAL_SERVER_ERROR_LIMIT:
++elif 500 <= e.status < 600:
+     log.warning("API responded with %s for command %s", e.status, ctx.command)
+     await ctx.send("Sorry, there seems to be an internal issue with the API.")
+     ctx.bot.stats.incr("errors.api_internal_server_error")
+ else:
+
+[0m
+[0m← [0mEdit bot/exts/backend/error_handler.py
+Index: /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
+===================================================================
+--- /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
++++ /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
+@@ -16,9 +16,11 @@
+ from bot.utils.checks import ContextCheckFailure
+ 
+ log = get_logger(__name__)
+ 
++HTTP_INTERNAL_SERVER_ERROR_LIMIT = 600
+ 
++
+ class HelpEmbedView(ViewWithUserAndRoleCheck):
+     """View to allow showing the help command for command error responses."""
+ 
+     def __init__(self, help_embed: Embed, owner: User | Member):
+
+[0m
+Now fix the long message chain in `handle_unexpected_error`:
+[0m→ [0mRead bot/exts/backend/error_handler.py[90m [offset=395, limit=15][0m
+[0m
+[0m← [0mEdit bot/exts/backend/error_handler.py
+Index: /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
+===================================================================
+--- /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
++++ /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
+@@ -401,9 +401,10 @@
+     f"Sorry, an unexpected error occurred. Please let us know!\n\n"
+     f"```{e.__class__.__name__}: {e}```"
+ )
+ 
+-ctx.bot.stats.incr("errors.unexpected")
++stats = ctx.bot.stats
++stats.incr("errors.unexpected")
+ 
+ with new_scope() as scope:
+     scope.user = {
+         "id": ctx.author.id,
+
+[0m
+[0m# [0mTodos
+[✓] Fix long statement on line 98 (103 chars > 100)
+[✓] Fix long message chain on line 166 (ctx.message.content.lower().split())
+[✓] Fix magic number 600 on line 384
+[✓] Fix long message chain on line 401 (ctx.bot.stats.incr)
+[•] Verify final file looks correct
+[0m
+[0m→ [0mRead bot/exts/backend/error_handler.py
+I notice the constant `HTTP_INTERNAL_SERVER_ERROR_LIMIT` is defined but the literal `600` on line 388 wasn't replaced. Let me fix that:
+[0m
+[0m← [0mEdit bot/exts/backend/error_handler.py
+Index: /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
+===================================================================
+--- /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
++++ /tmp/py-smell-qc2zrhtr/worktree/bot/exts/backend/error_handler.py
+@@ -384,9 +384,9 @@
+         e.response_json or e.response_text,
+     )
+     await ctx.send("According to the API, your request is malformed.")
+     ctx.bot.stats.incr("errors.api_error_400")
+-elif 500 <= e.status < 600:
++elif 500 <= e.status < HTTP_INTERNAL_SERVER_ERROR_LIMIT:
+     log.warning("API responded with %s for command %s", e.status, ctx.command)
+     await ctx.send("Sorry, there seems to be an internal issue with the API.")
+     ctx.bot.stats.incr("errors.api_internal_server_error")
+ else:
+
+[0m
+[0m# [0mTodos
+[✓] Fix long statement on line 98 (103 chars > 100)
+[✓] Fix long message chain on line 166 (ctx.message.content.lower().split())
+[✓] Fix magic number 600 on line 384
+[✓] Fix long message chain on line 401 (ctx.bot.stats.incr)
+[✓] Verify final file looks correct
+[0m
+All four code smells have been fixed:
+
+1. **Long statement (line 98)** — Extracted `getattr(ctx, "invoked_from_error_handler", False)` into a local variable `invoked_from_handler` (line 100), bringing the `if` line under 100 chars.
+
+2. **Long message chain (line 166)** — Split `ctx.message.content.lower().split(" ")` into two lines: `content = ctx.message.content.lower()` and `args = content.split(" ")` (lines 169-170), reducing chain depth to 3.
+
+3. **Magic number 600 (line 384)** — Defined `HTTP_INTERNAL_SERVER_ERROR_LIMIT = 600` as a module-level constant (line 20) and used it in the comparison (line 388).
+
+4. **Long message chain (line 401)** — Extracted `ctx.bot.stats` into a local variable `stats` (line 405) and called `stats.incr()` on it (line 406), reducing chain depth to 2.

@@ -1,0 +1,64 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/utils/checks.py[90m [offset=110, limit=20][0m
+[0m→ [0mRead bot/utils/checks.py
+[0m
+[0m$ [0mgit diff HEAD -- bot/utils/checks.py
+(no output)
+[0m
+[0m$ [0mgit log --oneline -5 -- bot/utils/checks.py
+7a919c01 Update import style for ruff isort rule
+8dca4284 Migrate code style to ruff
+753e101d Revert "Update all references of discord.py to disnake"
+960619c2 Update all references of discord.py to disnake
+913b1d56 Move to timezone aware datetimes (#1895)
+[0m
+[0m$ [0mgit blame -L 110,122 bot/utils/checks.py
+8dca42846 (Chris Lovering 2023-04-09 21:15:18 +0100 110) async def has_no_roles_check(ctx: Context, *roles: str | int) -> bool:
+8e161a3ef (MarkKoz        2020-09-06 09:07:59 -0700 111)     """
+8e161a3ef (MarkKoz        2020-09-06 09:07:59 -0700 112)     Returns True if the context's author doesn't have any of the specified roles.
+1a40e4b17 (Leon Sandøy    2018-12-05 00:49:44 +0100 113) 
+8e161a3ef (MarkKoz        2020-09-06 09:07:59 -0700 114)     `roles` are the names or IDs of the roles for which to check.
+8e161a3ef (MarkKoz        2020-09-06 09:07:59 -0700 115)     False is always returns if the context is outside a guild.
+8e161a3ef (MarkKoz        2020-09-06 09:07:59 -0700 116)     """
+8e161a3ef (MarkKoz        2020-09-06 09:07:59 -0700 117)     try:
+8e161a3ef (MarkKoz        2020-09-06 09:07:59 -0700 118)         return not await has_any_role(*roles).predicate(ctx)
+8e161a3ef (MarkKoz        2020-09-06 09:07:59 -0700 119)     except NoPrivateMessage:
+1a40e4b17 (Leon Sandøy    2018-12-05 00:49:44 +0100 120)         return False
+8e161a3ef (MarkKoz        2020-09-06 09:07:59 -0700 121)     except CheckFailure:
+8e161a3ef (MarkKoz        2020-09-06 09:07:59 -0700 122)         return True
+[0m
+[0m✱ [0mGrep "except.*:[\s]*$"[90m in bot/utils · 13 matches[0m
+[0m→ [0mRead bot/utils/function.py[90m [offset=30, limit=25][0m
+[0m→ [0mRead bot/utils/checks.py[90m [offset=97, limit=30][0m
+The DPy tool flags `except NoPrivateMessage:` at line 119 as an "empty catch block" — since `NoPrivateMessage` is a subclass of `CheckFailure`, the separate handler just returns a constant with no real exception handling. The fix is to merge the two `except` clauses into one, checking the type explicitly.
+[0m
+[0m← [0mEdit bot/utils/checks.py
+Index: /tmp/py-smell-ddghnxns/worktree/bot/utils/checks.py
+===================================================================
+--- /tmp/py-smell-ddghnxns/worktree/bot/utils/checks.py
++++ /tmp/py-smell-ddghnxns/worktree/bot/utils/checks.py
+@@ -115,11 +115,11 @@
+     False is always returns if the context is outside a guild.
+     """
+     try:
+         return not await has_any_role(*roles).predicate(ctx)
+-    except NoPrivateMessage:
+-        return False
+-    except CheckFailure:
++    except CheckFailure as e:
++        if isinstance(e, NoPrivateMessage):
++            return False
+         return True
+ 
+ 
+ def cooldown_with_role_bypass(
+
+[0m
+[0m→ [0mRead bot/utils/checks.py[90m [limit=20, offset=110][0m
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('bot/utils/checks.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Done. The two separate `except` clauses (`except NoPrivateMessage: return False` / `except CheckFailure: return True`) were merged into a single `except CheckFailure as e` with an `isinstance(e, NoPrivateMessage)` check. Since `NoPrivateMessage` is a subclass of `CheckFailure`, the behavior is identical — `NoPrivateMessage` still returns `False`, any other `CheckFailure` returns `True`.

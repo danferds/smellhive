@@ -1,0 +1,197 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead panoptic/cli.py
+[0m
+[0m$ [0mawk 'NR==92 {print length}' panoptic/cli.py
+111
+[0m
+[0m$ [0mawk 'NR==111 {print length}' panoptic/cli.py
+110
+[0m
+[0m$ [0mawk 'NR==111 {print}' panoptic/cli.py | cat -A
+scan.add_argument("--bad-string", dest="bad_string", help="Skip paths if this string appears in response")$
+[0m
+[0m$ [0mawk 'NR==92 {print}' panoptic/cli.py | cat -A
+filt.add_argument("-s", "--software", dest="software_filter", help="Only test files for specific software")$
+[0m
+[0m$ [0mawk 'length > 100 {print NR": "length" chars: "$0}' panoptic/cli.py
+50: 102 chars:     conn.add_argument("--proxy", help="Route requests through proxy (e.g. 'socks5://127.0.0.1:9050')")
+72: 114 chars:     conn.add_argument("--timeout", type=float, default=None, help="HTTP request timeout in seconds (default: 10)")
+73: 109 chars:     conn.add_argument("--retries", type=int, default=None, help="Number of retries per request (default: 3)")
+92: 111 chars:     filt.add_argument("-s", "--software", dest="software_filter", help="Only test files for specific software")
+93: 111 chars:     filt.add_argument("-c", "--category", dest="category_filter", help="Only test files for specific category")
+107: 105 chars:     scan.add_argument("-t", "--type", dest="type_filter", help="Filter by type ('conf', 'log', 'other')")
+110: 104 chars:     scan.add_argument("--multiplier", type=int, default=None, help="Repeat prefix N times (default: 1)")
+111: 110 chars:     scan.add_argument("--bad-string", dest="bad_string", help="Skip paths if this string appears in response")
+113: 109 chars:         "--match-string", dest="match_string", help="Only report findings containing this string in response"
+125: 107 chars:     scan.add_argument("--replace-slash", dest="replace_slash", help="Use alternative character(s) for '/'")
+133: 106 chars:     scan.add_argument("--ext-param", dest="ext_param", help="Name of parameter containing file extension")
+144: 113 chars:     perf.add_argument("--concurrency", type=int, default=None, help="Number of concurrent requests (default: 4)")
+241: 103 chars:             print("[!] Invalid --random-delay format. Use 'MIN-MAX' (e.g. '0.5-2.0')", file=sys.stderr)
+270: 111 chars:             "[!] Missing required argument: specify --url, --list, --update, or --list-all-files (try --help)",
+333: 101 chars:         print("[!] Cookie contains CRLF/NUL characters (possible header injection)", file=sys.stderr)
+338: 105 chars:         print("[!] User-Agent contains CRLF/NUL characters (possible header injection)", file=sys.stderr)
+359: 107 chars:         print("[!] --output-file, --log-file, and --resume-file must use different paths", file=sys.stderr)
+455: 104 chars:         "FUZZ" in validate_header(header, warn_deprecated=False)[1] for header in (config.headers or [])
+471: 107 chars:     if not config.path_based and config.param and not has_fuzz and not has_parameter(params, config.param):
+474: 108 chars:             print("[!] For JSON or opaque POST bodies, place FUZZ at the injection point.", file=sys.stderr)
+[0m
+[0m# [0mTodos
+[•] Fix long statement on line 92 (parse_args)
+[ ] Fix long statement on line 111 (parse_args)
+[ ] Fix magic number 2 on line 444 (run)
+[ ] Fix complex conditional on line 471 (run)
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
++++ /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
+@@ -88,9 +88,10 @@
+     choices=["software", "category", "os"],
+     help="Show available values for specified group",
+ )
+ filt.add_argument("-o", "--os", dest="os_filter", help="Only test files for specific OS")
+-filt.add_argument("-s", "--software", dest="software_filter", help="Only test files for specific software")
++filt.add_argument("-s", "--software", dest="software_filter",
++                  help="Only test files for specific software")
+ filt.add_argument("-c", "--category", dest="category_filter", help="Only test files for specific category")
+ 
+ # Scan options
+ scan = parser.add_argument_group("Scan Options")
+
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
++++ /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
+@@ -108,9 +108,10 @@
+ scan.add_argument("-t", "--type", dest="type_filter", help="Filter by type ('conf', 'log', 'other')")
+ scan.add_argument("--prefix", default=None, help="Add prefix to file paths (e.g. '../')")
+ scan.add_argument("--postfix", default=None, help="Add suffix to file paths (e.g. '%%00')")
+ scan.add_argument("--multiplier", type=int, default=None, help="Repeat prefix N times (default: 1)")
+-scan.add_argument("--bad-string", dest="bad_string", help="Skip paths if this string appears in response")
++scan.add_argument("--bad-string", dest="bad_string",
++                  help="Skip paths if this string appears in response")
+ scan.add_argument(
+     "--match-string", dest="match_string", help="Only report findings containing this string in response"
+ )
+ scan.add_argument(
+
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
++++ /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
+@@ -469,9 +469,10 @@
+         print("[!] No usable GET/POST parameters found.", file=sys.stderr)
+         print("[!] If this is a path-based URL, use --path-based", file=sys.stderr)
+         return 1
+ 
+-if not config.path_based and config.param and not has_fuzz and not has_parameter(params, config.param):
++param_not_found = config.param and not has_parameter(params, config.param)
++if not config.path_based and not has_fuzz and param_not_found:
+     print(f"[!] Parameter '{config.param}' not found in query/POST form data.", file=sys.stderr)
+     if config.data:
+         print("[!] For JSON or opaque POST bodies, place FUZZ at the injection point.", file=sys.stderr)
+     return 1
+
+[0m
+[0m✱ [0mGrep "return 2"[90m in panoptic/cli.py · 17 matches[0m
+[0m→ [0mRead panoptic/cli.py[90m [offset=440, limit=10][0m
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
++++ /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
+@@ -23,8 +23,10 @@
+     validate_header,
+     validate_url_scheme,
+ )
+ 
++EXIT_ERROR = 2
++
+ EXAMPLES = """
+ Examples:
+   panoptic --url "http://localhost/include.php?file=test.txt"
+   panoptic --url "http://localhost/include.php?file=test.txt&id=1" --param file
+
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
++++ /tmp/py-smell-gh2orwit/worktree/panoptic/cli.py
+@@ -444,9 +444,9 @@
+ try:
+     config = merge_config(args, file_config)
+ except (TypeError, ValueError) as exc:
+     print(f"[!] Invalid configuration: {exc}", file=sys.stderr)
+-    return 2
++    return EXIT_ERROR
+ 
+ validate_args(vars(config))
+ 
+ # Shared URL parsing for param detection and ext-param validation
+
+[0m
+[0m# [0mTodos
+[✓] Fix long statement on line 92 (parse_args)
+[✓] Fix long statement on line 111 (parse_args)
+[✓] Fix magic number 2 on line 444 (run)
+[✓] Fix complex conditional on line 471 (run)
+[•] Verify all changes
+[0m
+[0m→ [0mRead panoptic/cli.py[90m [offset=442, limit=10][0m
+[0m→ [0mRead panoptic/cli.py[90m [offset=27, limit=5][0m
+[0m→ [0mRead panoptic/cli.py[90m [offset=469, limit=10][0m
+[0m→ [0mRead panoptic/cli.py[90m [offset=90, limit=5][0m
+[0m→ [0mRead panoptic/cli.py[90m [offset=109, limit=5][0m
+[0m
+[0m$ [0mawk 'NR==114 {print length": "$0}' panoptic/cli.py && awk 'NR==115 {print length": "$0}' panoptic/cli.py
+56:     scan.add_argument("--bad-string", dest="bad_string",
+75:                       help="Skip paths if this string appears in response")
+[0m
+[0m$ [0mawk 'NR==94 {print length": "$0}' panoptic/cli.py && awk 'NR==95 {print length": "$0}' panoptic/cli.py
+65:     filt.add_argument("-s", "--software", dest="software_filter",
+67:                       help="Only test files for specific software")
+[0m
+[0m$ [0mawk 'length > 100' panoptic/cli.py | head -20
+conn.add_argument("--proxy", help="Route requests through proxy (e.g. 'socks5://127.0.0.1:9050')")
+    conn.add_argument("--timeout", type=float, default=None, help="HTTP request timeout in seconds (default: 10)")
+    conn.add_argument("--retries", type=int, default=None, help="Number of retries per request (default: 3)")
+    filt.add_argument("-c", "--category", dest="category_filter", help="Only test files for specific category")
+    scan.add_argument("-t", "--type", dest="type_filter", help="Filter by type ('conf', 'log', 'other')")
+    scan.add_argument("--multiplier", type=int, default=None, help="Repeat prefix N times (default: 1)")
+        "--match-string", dest="match_string", help="Only report findings containing this string in response"
+    scan.add_argument("--replace-slash", dest="replace_slash", help="Use alternative character(s) for '/'")
+    scan.add_argument("--ext-param", dest="ext_param", help="Name of parameter containing file extension")
+    perf.add_argument("--concurrency", type=int, default=None, help="Number of concurrent requests (default: 4)")
+            print("[!] Invalid --random-delay format. Use 'MIN-MAX' (e.g. '0.5-2.0')", file=sys.stderr)
+            "[!] Missing required argument: specify --url, --list, --update, or --list-all-files (try --help)",
+        print("[!] Cookie contains CRLF/NUL characters (possible header injection)", file=sys.stderr)
+        print("[!] User-Agent contains CRLF/NUL characters (possible header injection)", file=sys.stderr)
+        print("[!] --output-file, --log-file, and --resume-file must use different paths", file=sys.stderr)
+        "FUZZ" in validate_header(header, warn_deprecated=False)[1] for header in (config.headers or [])
+            print("[!] For JSON or opaque POST bodies, place FUZZ at the injection point.", file=sys.stderr)
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('panoptic/cli.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+[0m# [0mTodos
+[✓] Fix long statement on line 92 (parse_args)
+[✓] Fix long statement on line 111 (parse_args)
+[✓] Fix magic number 2 on line 444 (run)
+[✓] Fix complex conditional on line 471 (run)
+[✓] Verify all changes
+[0m
+All four code smells have been fixed in `panoptic/cli.py`:
+
+1. **Long statement (line 92)** — Broke the `filt.add_argument(...)` call for `--software` across two lines.
+2. **Long statement (line 111)** — Broke the `scan.add_argument(...)` call for `--bad-string` across two lines.
+3. **Magic number 2 (line 444)** — Introduced module-level constant `EXIT_ERROR = 2` and used it instead of the bare `2` in the `merge_config` exception handler.
+4. **Complex conditional (line 471)** — Extracted `param_not_found` boolean to reduce the `if` condition from 4 terms to 3.

@@ -1,0 +1,86 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/exts/info/codeblock/_parsing.py
+[0m
+[0m← [0mEdit bot/exts/info/codeblock/_parsing.py
+Index: /tmp/py-smell-588eobxu/worktree/bot/exts/info/codeblock/_parsing.py
+===================================================================
+--- /tmp/py-smell-588eobxu/worktree/bot/exts/info/codeblock/_parsing.py
++++ /tmp/py-smell-588eobxu/worktree/bot/exts/info/codeblock/_parsing.py
+@@ -95,9 +95,11 @@
+ # Used to ensure non-matched groups have an empty string as the default value.
+ groups = match.groupdict("")
+ language = groups["lang"].strip()  # Strip the whitespace cause it's included in the group.
+ 
+-if groups["tick"] == BACKTICK and len(groups["ticks"]) == 3 and language and ("\n" in groups["lang"]):
++is_valid_tick = groups["tick"] == BACKTICK and len(groups["ticks"]) == 3
++has_valid_block = is_valid_tick and language and ("\n" in groups["lang"])
++if has_valid_block:
+     log.trace("Message has a valid code block with a language; returning None.")
+     return None
+ 
+ if not has_lines(groups["code"], constants.CodeBlock.minimum_lines):
+
+[0m
+[0m← [0mEdit bot/exts/info/codeblock/_parsing.py
+Index: /tmp/py-smell-588eobxu/worktree/bot/exts/info/codeblock/_parsing.py
+===================================================================
+--- /tmp/py-smell-588eobxu/worktree/bot/exts/info/codeblock/_parsing.py
++++ /tmp/py-smell-588eobxu/worktree/bot/exts/info/codeblock/_parsing.py
+@@ -106,11 +106,12 @@
+     log.trace("Skipped a code block shorter than 4 lines.")
+     continue
+ 
+ is_python = is_python_code(groups["code"])
+-if (groups["tick"] == BACKTICK
+-        or (language in PY_LANG_CODES and is_python)
+-        or len(groups["ticks"]) >= 2):
++has_backtick = groups["tick"] == BACKTICK
++has_python_lang = language in PY_LANG_CODES and is_python
++has_long_ticks = len(groups["ticks"]) >= 2
++if has_backtick or has_python_lang or has_long_ticks:
+     log.trace("Message has an invalid code block.")
+     code_block = CodeBlock(groups["code"], language, groups["ticks"], groups["tick"], is_python)
+     code_blocks.append(code_block)
+ else:
+
+[0m
+[0m→ [0mRead bot/exts/info/codeblock/_parsing.py[90m [offset=90, limit=30][0m
+[0m
+[0m$ [0mfind /tmp/py-smell-588eobxu/worktree -path '*/test*' -name '*parsing*' -o -path '*/test*' -name '*codeblock*' 2>/dev/null | head -10
+/tmp/py-smell-588eobxu/worktree/tests/bot/exts/info/codeblock
+/tmp/py-smell-588eobxu/worktree/tests/bot/exts/info/codeblock/test_parsing.py
+/tmp/py-smell-588eobxu/worktree/tests/bot/exts/info/doc/test_parsing.py
+[0m
+[0m$ [0mpython -m pytest tests/bot/exts/info/codeblock/test_parsing.py -v 2>&1 | tail -30
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-588eobxu/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+________ ERROR collecting tests/bot/exts/info/codeblock/test_parsing.py ________
+ImportError while importing test module '/tmp/py-smell-588eobxu/worktree/tests/bot/exts/info/codeblock/test_parsing.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/__init__.py:3: in <module>
+    from bot.log import get_logger
+bot/__init__.py:5: in <module>
+    from pydis_core.utils import apply_monkey_patches
+E   ModuleNotFoundError: No module named 'pydis_core'
+=========================== short test summary info ============================
+ERROR tests/bot/exts/info/codeblock/test_parsing.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.13s ===============================
+[0m
+The tests can't run due to a missing `pydis_core` dependency (unrelated to these changes). Both refactorings are behavior-preserving extractions of sub-expressions into named boolean variables:
+
+- **Line 99**: Split `groups["tick"] == BACKTICK and len(groups["ticks"]) == 3` into `is_valid_tick`, then combined with the remaining conditions as `has_valid_block`.
+- **Lines 108-110**: Extracted `has_backtick`, `has_python_lang`, and `has_long_ticks` as named booleans, then combined with `or`.

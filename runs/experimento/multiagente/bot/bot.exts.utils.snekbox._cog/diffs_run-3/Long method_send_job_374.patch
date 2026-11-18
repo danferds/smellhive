@@ -1,0 +1,71 @@
+diff --git a/bot/exts/utils/snekbox/_cog.py b/bot/exts/utils/snekbox/_cog.py
+index a6b946d3..42476702 100644
+--- a/bot/exts/utils/snekbox/_cog.py
++++ b/bot/exts/utils/snekbox/_cog.py
+@@ -397,6 +397,35 @@ class Snekbox(Cog):
+         msg += await self.format_file_text(text_files, output)
+         return msg, text_files
+ 
++    async def _send_job_response(
++        self, ctx: Context, msg: str, filtered_files: FilteredFiles, text_files: list, job: EvalJob
++    ) -> Message:
++        """Add blocked extensions warning, upload files and send the response message."""
++        if filtered_files.blocked:
++            msg += self.format_blocked_extensions(filtered_files.blocked)
++
++        # Upload remaining non-text files
++        files = [f.to_file() for f in filtered_files.allowed if f not in text_files]
++        allowed_mentions = AllowedMentions(everyone=False, roles=False, users=[ctx.author])
++        view = self.build_version_switcher_view(job.version, ctx, job)
++
++        if ctx.message.channel == ctx.channel:
++            # Don't fail if the command invoking message was deleted.
++            message = ctx.message.to_reference(fail_if_not_exists=False)
++            response = await ctx.send(
++                msg,
++                allowed_mentions=allowed_mentions,
++                view=view,
++                files=files,
++                reference=message
++            )
++        else:
++            # The command was redirected so a reply wont work, send a normal message with a mention.
++            msg = f"{ctx.author.mention} {msg}"
++            response = await ctx.send(msg, allowed_mentions=allowed_mentions, view=view, files=files)
++        view.message = response
++        return response
++
+     @lock_arg("snekbox.send_job", "ctx", attrgetter("author.id"), raise_error=True)
+     async def send_job(self, ctx: Context, job: EvalJob) -> Message:
+         """
+@@ -435,29 +464,7 @@ class Snekbox(Cog):
+             # Filter file extensions
+             allowed, blocked = self._filter_files(ctx, result.files, blocked_exts)
+             blocked.extend(self._filter_files(ctx, failed_files, blocked_exts).blocked)
+-            if blocked:
+-                msg += self.format_blocked_extensions(blocked)
+-
+-            # Upload remaining non-text files
+-            files = [f.to_file() for f in allowed if f not in text_files]
+-            allowed_mentions = AllowedMentions(everyone=False, roles=False, users=[ctx.author])
+-            view = self.build_version_switcher_view(job.version, ctx, job)
+-
+-            if ctx.message.channel == ctx.channel:
+-                # Don't fail if the command invoking message was deleted.
+-                message = ctx.message.to_reference(fail_if_not_exists=False)
+-                response = await ctx.send(
+-                    msg,
+-                    allowed_mentions=allowed_mentions,
+-                    view=view,
+-                    files=files,
+-                    reference=message
+-                )
+-            else:
+-                # The command was redirected so a reply wont work, send a normal message with a mention.
+-                msg = f"{ctx.author.mention} {msg}"
+-                response = await ctx.send(msg, allowed_mentions=allowed_mentions, view=view, files=files)
+-            view.message = response
++            response = await self._send_job_response(ctx, msg, FilteredFiles(allowed, blocked), text_files, job)
+ 
+             log.info("%s's %s job had a return code of %s", ctx.author, job.name, result.returncode)
+         return response

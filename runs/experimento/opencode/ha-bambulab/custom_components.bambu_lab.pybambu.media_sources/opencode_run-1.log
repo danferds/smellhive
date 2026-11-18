@@ -1,0 +1,47 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/media_sources.py[90m [offset=660, limit=30][0m
+The issue is the 4-condition `or` chain at line 669. I'll extract it into a helper method so each condition is isolated and the main conditional becomes simple.
+[0m
+[0m← [0mEdit custom_components/bambu_lab/pybambu/media_sources.py
+Index: /tmp/py-smell-ra3gu4bq/worktree/custom_components/bambu_lab/pybambu/media_sources.py
+===================================================================
+--- /tmp/py-smell-ra3gu4bq/worktree/custom_components/bambu_lab/pybambu/media_sources.py
++++ /tmp/py-smell-ra3gu4bq/worktree/custom_components/bambu_lab/pybambu/media_sources.py
+@@ -663,16 +663,25 @@
+ 
+     return dedupe_remote_files(files)
+ 
+ @staticmethod
++def _needs_path_request(normalized_path: str, basename: str) -> bool:
++    if not normalized_path:
++        return False
++    if normalized_path.startswith("/"):
++        return True
++    if normalized_path.startswith("mem:"):
++        return True
++    if "/" in normalized_path:
++        return True
++    if normalized_path != basename:
++        return True
++    return False
++
++@staticmethod
+ def _download_request(remote_file: RemoteMediaFile) -> dict[str, Any]:
+     normalized_path = remote_file.path.replace("\\", "/")
+-    if normalized_path and (
+-        normalized_path.startswith("/")
+-        or normalized_path.startswith("mem:")
+-        or "/" in normalized_path
+-        or normalized_path != remote_file.basename
+-    ):
++    if Tcp6000MediaSource._needs_path_request(normalized_path, remote_file.basename):
+         return {"path": normalized_path, "offset": 0}
+     return {"file": remote_file.basename, "offset": 0}
+ 
+ def download_file(
+
+[0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/media_sources.py[90m [offset=666, limit=25][0m
+The complex conditional at line 669 is now extracted into `_needs_path_request` (line 667), where each of the 5 sub-conditions (falsy check, `startswith("/")`, `startswith("mem:")`, `"/" in`, `!= basename`) is isolated in its own simple `if` statement. The original `_download_request` now has a single-condition `if`, well below the recommended threshold. Behavior is preserved exactly.

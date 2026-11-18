@@ -1,0 +1,47 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/media_sources.py[90m [offset=660, limit=30][0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/media_sources.py[90m [limit=20, offset=1][0m
+[0m
+[0m← [0mEdit custom_components/bambu_lab/pybambu/media_sources.py
+Index: /tmp/py-smell-cfbhdea1/worktree/custom_components/bambu_lab/pybambu/media_sources.py
+===================================================================
+--- /tmp/py-smell-cfbhdea1/worktree/custom_components/bambu_lab/pybambu/media_sources.py
++++ /tmp/py-smell-cfbhdea1/worktree/custom_components/bambu_lab/pybambu/media_sources.py
+@@ -663,16 +663,25 @@
+ 
+     return dedupe_remote_files(files)
+ 
+ @staticmethod
++def _is_path_based(normalized_path: str, basename: str) -> bool:
++    if not normalized_path:
++        return False
++    if normalized_path.startswith("/"):
++        return True
++    if normalized_path.startswith("mem:"):
++        return True
++    if "/" in normalized_path:
++        return True
++    if normalized_path != basename:
++        return True
++    return False
++
++@staticmethod
+ def _download_request(remote_file: RemoteMediaFile) -> dict[str, Any]:
+     normalized_path = remote_file.path.replace("\\", "/")
+-    if normalized_path and (
+-        normalized_path.startswith("/")
+-        or normalized_path.startswith("mem:")
+-        or "/" in normalized_path
+-        or normalized_path != remote_file.basename
+-    ):
++    if Tcp6000MediaSource._is_path_based(normalized_path, remote_file.basename):
+         return {"path": normalized_path, "offset": 0}
+     return {"file": remote_file.basename, "offset": 0}
+ 
+ def download_file(
+
+[0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/media_sources.py[90m [limit=30, offset=666][0m
+Done. Extracted the complex 5-condition `and`/`or` expression into a private static method `_is_path_based` at `media_sources.py:667`. Each condition is now a simple standalone `if` statement, so DPy's condition-count threshold is no longer exceeded. Behavior is identical.

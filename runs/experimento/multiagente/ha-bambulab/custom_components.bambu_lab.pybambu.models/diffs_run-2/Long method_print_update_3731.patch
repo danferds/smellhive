@@ -1,0 +1,70 @@
+diff --git a/custom_components/bambu_lab/pybambu/models.py b/custom_components/bambu_lab/pybambu/models.py
+index b390e11..9d79b20 100644
+--- a/custom_components/bambu_lab/pybambu/models.py
++++ b/custom_components/bambu_lab/pybambu/models.py
+@@ -3737,31 +3737,8 @@ class HMSList:
+         self._device_type = None
+         self._user_language = None
+         
+-    def print_update(self, data) -> bool:
+-        # Example payload:
+-        # "hms": [
+-        #     {
+-        #         "attr": 50331904, # In hex this is 0300 0100
+-        #         "code": 65543     # In hex this is 0001 0007
+-        #     }
+-        # ],
+-        # So this is HMS_0300_0100_0001_0007:
+-        # https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0100_0001_0007
+-        # 'The heatbed temperature is abnormal; the sensor may have an open circuit.'
+-
+-        if 'hms' not in data.keys():
+-            return False
+-        
+-        hms_list = data.get('hms', [])
+-        device_type = self._client._device.info.device_type
+-        user_language = self._client.user_language
+-        if hms_list == self._hms_list and user_language == self._user_language and device_type == self._device_type:
+-            # No change
+-            return False
+-
+-        LOGGER.debug(f"Parsing {hms_list=}")
++    def _parse_hms_errors(self, hms_list, device_type, user_language):
+         errors = {}
+-
+         index: int = 0
+         for hms in hms_list:
+             attr = int(hms['attr'])
+@@ -3785,6 +3762,32 @@ class HMSList:
+             #errors[f"{index}-Module"] = hms_notif.module # commented out to avoid bloat with current structure
+ 
+         errors["Count"] = index
++        return errors
++        
++    def print_update(self, data) -> bool:
++        # Example payload:
++        # "hms": [
++        #     {
++        #         "attr": 50331904, # In hex this is 0300 0100
++        #         "code": 65543     # In hex this is 0001 0007
++        #     }
++        # ],
++        # So this is HMS_0300_0100_0001_0007:
++        # https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0100_0001_0007
++        # 'The heatbed temperature is abnormal; the sensor may have an open circuit.'
++
++        if 'hms' not in data.keys():
++            return False
++        
++        hms_list = data.get('hms', [])
++        device_type = self._client._device.info.device_type
++        user_language = self._client.user_language
++        if hms_list == self._hms_list and user_language == self._user_language and device_type == self._device_type:
++            # No change
++            return False
++
++        LOGGER.debug(f"Parsing {hms_list=}")
++        errors = self._parse_hms_errors(hms_list, device_type, user_language)
+         self._hms_list = hms_list
+         self._user_language = user_language
+         self._device_type = device_type

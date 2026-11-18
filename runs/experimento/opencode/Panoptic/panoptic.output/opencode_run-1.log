@@ -1,0 +1,63 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead panoptic/output.py
+[0m
+[0m← [0mEdit panoptic/output.py
+Index: /tmp/py-smell-j1mqq6nb/worktree/panoptic/output.py
+===================================================================
+--- /tmp/py-smell-j1mqq6nb/worktree/panoptic/output.py
++++ /tmp/py-smell-j1mqq6nb/worktree/panoptic/output.py
+@@ -57,13 +57,15 @@
+ """Redact a URL or POST body for safe serialization."""
+ if url.lower().startswith(("http://", "https://")):
+     return redact_url(url)
+ # JSON body: redact every leaf value, preserving container structure and keys.
++parsed = True
+ try:
+     obj = json.loads(url)
+ except (json.JSONDecodeError, ValueError):
+-    pass
+-else:
++    parsed = False
++
++if parsed:
+     if isinstance(obj, (dict, list)):
+         return json.dumps(_redact_json_values(obj))
+     # Bare JSON scalar (number, quoted string, bool, null): nothing structural
+     # to keep, so redact the whole field.
+
+[0m
+[0m← [0mEdit panoptic/output.py
+Index: /tmp/py-smell-j1mqq6nb/worktree/panoptic/output.py
+===================================================================
+--- /tmp/py-smell-j1mqq6nb/worktree/panoptic/output.py
++++ /tmp/py-smell-j1mqq6nb/worktree/panoptic/output.py
+@@ -219,14 +219,16 @@
+ 
+ class JsonFormatter:
+     """JSON output for pipeline integration."""
+ 
++    INDENT = 2
++
+     def __init__(self, stream: TextIO | None = None) -> None:
+         self._stream = stream or sys.stdout
+ 
+     def write_results(self, results: list[ScanResult]) -> None:
+         data = [_result_to_dict(r) for r in results]
+-        json.dump(data, self._stream, indent=2)
++        json.dump(data, self._stream, indent=self.INDENT)
+         self._stream.write("\n")
+ 
+ 
+ class CsvFormatter:
+
+[0m
+Let me verify the changes look correct:
+[0m→ [0mRead panoptic/output.py[90m [offset=56, limit=20][0m
+[0m→ [0mRead panoptic/output.py[90m [offset=218, limit=12][0m
+Both code smells are resolved:
+
+1. **Empty catch block** (line 63): Replaced the `try/except/else` with `try/except` using a `parsed` flag, eliminating the empty `pass` block while preserving behavior.
+
+2. **Magic number 2** (line 226): Extracted `indent=2` into a class constant `INDENT = 2` on the `JsonFormatter` class.

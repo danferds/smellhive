@@ -1,0 +1,62 @@
+diff --git a/custom_components/bambu_lab/pybambu/models.py b/custom_components/bambu_lab/pybambu/models.py
+index 425efec..09876f2 100644
+--- a/custom_components/bambu_lab/pybambu/models.py
++++ b/custom_components/bambu_lab/pybambu/models.py
+@@ -633,7 +633,7 @@ class Fans:
+     _heatbreak_fan_speed: int
+     _secondary_aux_fan_speed_percentage: int
+     _secondary_aux_fan_speed: int
+-    _secondary_aux_fan_speed_override: int
++    _sec_aux_fan_speed_override: int
+     _secondary_aux_fan_speed_override_time: datetime
+ 
+     def __init__(self, client):
+@@ -654,7 +654,7 @@ class Fans:
+         self._heatbreak_fan_speed = 0
+         self._secondary_aux_fan_speed_percentage = 0
+         self._secondary_aux_fan_speed = 0
+-        self._secondary_aux_fan_speed_override = 0
++        self._sec_aux_fan_speed_override = 0
+         self._secondary_aux_fan_speed_override_time = None
+ 
+     def print_update(self, data) -> bool:
+@@ -712,7 +712,7 @@ class Fans:
+             self._chamber_fan_speed_override = percentage
+             self._chamber_fan_speed_override_time = datetime.now()
+         elif fan == FansEnum.SECONDARY_AUXILIARY:
+-            self._secondary_aux_fan_speed_override = percentage
++            self._sec_aux_fan_speed_override = percentage
+             self._secondary_aux_fan_speed_override_time = datetime.now()
+ 
+         LOGGER.debug(command)
+@@ -740,7 +740,7 @@ class Fans:
+             return self._heatbreak_fan_pct
+         elif fan == FansEnum.SECONDARY_AUXILIARY:
+             if self._secondary_aux_fan_speed_override_time is not None:
+-                return self._secondary_aux_fan_speed_override
++                return self._sec_aux_fan_speed_override
+             return self._secondary_aux_fan_speed_percentage
+ 
+ @dataclass
+diff --git a/tests/pybambu/test_models.py b/tests/pybambu/test_models.py
+index c917cca..368c690 100644
+--- a/tests/pybambu/test_models.py
++++ b/tests/pybambu/test_models.py
+@@ -852,7 +852,7 @@ class TestFans(unittest.TestCase):
+         # specifically asserts the secondary_aux field is the one
+         # nulled out.
+         from datetime import timedelta
+-        self.fans._secondary_aux_fan_speed_override = 70
++        self.fans._sec_aux_fan_speed_override = 70
+         self.fans._secondary_aux_fan_speed_override_time = (
+             datetime.now() - timedelta(seconds=6)
+         )
+@@ -864,7 +864,7 @@ class TestFans(unittest.TestCase):
+     def test_get_fan_speed_returns_secondary_override_not_chamber(self):
+         # While an override is fresh, get_fan_speed must return the
+         # secondary aux override value (not the chamber fan's override).
+-        self.fans._secondary_aux_fan_speed_override = 70
++        self.fans._sec_aux_fan_speed_override = 70
+         self.fans._chamber_fan_speed_override = 99  # decoy
+         self.fans._secondary_aux_fan_speed_override_time = datetime.now()
+ 

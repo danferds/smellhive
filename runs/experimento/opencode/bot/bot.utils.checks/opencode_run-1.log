@@ -1,0 +1,57 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/utils/checks.py[90m [offset=110, limit=20][0m
+[0m→ [0mRead bot/utils/checks.py
+[0m
+[0m← [0mEdit bot/utils/checks.py
+Index: /tmp/py-smell-xls2vj8k/worktree/bot/utils/checks.py
+===================================================================
+--- /tmp/py-smell-xls2vj8k/worktree/bot/utils/checks.py
++++ /tmp/py-smell-xls2vj8k/worktree/bot/utils/checks.py
+@@ -113,12 +113,13 @@
+ 
+ `roles` are the names or IDs of the roles for which to check.
+ False is always returns if the context is outside a guild.
+ """
++if not ctx.guild:
++    return False
++
+ try:
+     return not await has_any_role(*roles).predicate(ctx)
+-except NoPrivateMessage:
+-    return False
+ except CheckFailure:
+     return True
+ 
+ 
+
+[0m
+The `except NoPrivateMessage` block at line 119 is flagged as an empty catch block. I'll refactor by checking `ctx.guild` upfront to avoid the need for that except clause entirely, preserving behavior.
+[0m→ [0mRead bot/utils/checks.py[90m [offset=110, limit=20][0m
+[0m✱ [0mGrep "NoPrivateMessage"[90m in bot/utils/checks.py · 1 match[0m
+`NoPrivateMessage` is now unused in the file. Let me remove it from the imports.
+[0m
+[0m← [0mEdit bot/utils/checks.py
+Index: /tmp/py-smell-xls2vj8k/worktree/bot/utils/checks.py
+===================================================================
+--- /tmp/py-smell-xls2vj8k/worktree/bot/utils/checks.py
++++ /tmp/py-smell-xls2vj8k/worktree/bot/utils/checks.py
+@@ -8,9 +8,8 @@
+     CommandOnCooldown,
+     Context,
+     Cooldown,
+     CooldownMapping,
+-    NoPrivateMessage,
+     has_any_role,
+ )
+ 
+ from bot import constants
+
+[0m
+[0m→ [0mRead bot/utils/checks.py
+Done. Refactored `has_no_roles_check` (`bot/utils/checks.py:109-122`) to replace the empty `except NoPrivateMessage` catch block with an early `ctx.guild` guard, and removed the now-unused `NoPrivateMessage` import. Behavior is preserved:
+
+- **DM context** → returns `False` (same as before, where `NoPrivateMessage` was caught)
+- **Guild, user has roles** → returns `False` (same)
+- **Guild, user lacks roles** → returns `True` (same)

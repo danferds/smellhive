@@ -1,0 +1,26 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead panoptic/network.py
+The issue is the `except (httpx.ConnectError, httpx.ConnectTimeout)` block at lines 91-93 — when `attempt < self.config.retries`, the exception is silently swallowed (empty catch). The fix is to add an explicit `continue` to make the retry intent clear.
+[0m
+[0m← [0mEdit panoptic/network.py
+Index: /tmp/py-smell-ytc_lur4/worktree/panoptic/network.py
+===================================================================
+--- /tmp/py-smell-ytc_lur4/worktree/panoptic/network.py
++++ /tmp/py-smell-ytc_lur4/worktree/panoptic/network.py
+@@ -90,8 +90,9 @@
+         return await self._client.get(url, headers=headers)
+     except (httpx.ConnectError, httpx.ConnectTimeout):
+         if attempt >= self.config.retries:
+             return None
++        continue
+     except httpx.HTTPError:
+         return None
+ 
+ return None
+
+[0m
+Let me verify the final result:
+[0m→ [0mRead panoptic/network.py[90m [offset=73, limit=26][0m
+Done. Added `continue` at line 94 so the `except (httpx.ConnectError, httpx.ConnectTimeout)` block explicitly retries instead of silently swallowing the exception when attempts remain.

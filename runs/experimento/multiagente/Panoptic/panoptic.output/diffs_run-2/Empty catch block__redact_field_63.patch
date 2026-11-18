@@ -1,0 +1,25 @@
+diff --git a/panoptic/output.py b/panoptic/output.py
+index 2ff6e05..c296379 100644
+--- a/panoptic/output.py
++++ b/panoptic/output.py
+@@ -8,6 +8,7 @@ from __future__ import annotations
+ import csv
+ import json
+ import sys
++from contextlib import suppress
+ from typing import TextIO
+ 
+ from rich.console import Console
+@@ -58,11 +59,8 @@ def _redact_field(url: str) -> str:
+     if url.lower().startswith(("http://", "https://")):
+         return redact_url(url)
+     # JSON body: redact every leaf value, preserving container structure and keys.
+-    try:
++    with suppress(json.JSONDecodeError, ValueError):
+         obj = json.loads(url)
+-    except (json.JSONDecodeError, ValueError):
+-        pass
+-    else:
+         if isinstance(obj, (dict, list)):
+             return json.dumps(_redact_json_values(obj))
+         # Bare JSON scalar (number, quoted string, bool, null): nothing structural

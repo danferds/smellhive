@@ -1,0 +1,231 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead panoptic/config.py
+[0m
+[0m← [0mEdit panoptic/config.py
+Index: /tmp/py-smell-yc7b52x8/worktree/panoptic/config.py
+===================================================================
+--- /tmp/py-smell-yc7b52x8/worktree/panoptic/config.py
++++ /tmp/py-smell-yc7b52x8/worktree/panoptic/config.py
+@@ -106,39 +106,36 @@
+         print(f"[!] Warning: config file '{config_path}' exists but could not be parsed", file=sys.stderr)
+         return {}
+ 
+ 
+-def merge_config(cli_args: dict[str, Any], file_config: dict[str, Any]) -> ScanConfig:
+-    """Merge CLI arguments with file config into a ScanConfig.
+-
+-    Priority: CLI args > file config > ScanConfig defaults.
+-    """
+-    valid_fields = set(ScanConfig.__dataclass_fields__)
++def _warn_unknown_sections(file_config: dict[str, Any]) -> None:
+     known_sections = {"defaults", "proxy", "headers"}
+     for section in sorted(set(file_config) - known_sections):
+         print(f"[!] Warning: unknown config section '{section}'", file=sys.stderr)
+ 
++
++def _process_defaults(file_config: dict[str, Any], valid_fields: set[str]) -> dict[str, Any]:
+     defaults = file_config.get("defaults", {})
+     if not isinstance(defaults, dict):
+         raise ValueError("[defaults] must be a TOML table")
+     for key in sorted(set(defaults) - valid_fields - {"header"}):
+         print(f"[!] Warning: unknown config option 'defaults.{key}'", file=sys.stderr)
++    return {key: value for key, value in defaults.items() if key in valid_fields or key == "header"}
+ 
+-    # Start with file config defaults
+-    merged: dict[str, Any] = {key: value for key, value in defaults.items() if key in valid_fields or key == "header"}
+ 
+-    # Backward compatibility: normalize singular "header" before merging the
+-    # dedicated [headers] table and CLI repetitions.
+-    if "header" in merged:
+-        legacy_headers = merged.pop("header")
+-        if isinstance(legacy_headers, str):
+-            merged["headers"] = [legacy_headers]
+-        elif isinstance(legacy_headers, list):
+-            merged["headers"] = legacy_headers
+-        else:
+-            raise ValueError("defaults.header must be a string or a list of strings")
++def _normalize_legacy_header(merged: dict[str, Any]) -> None:
++    if "header" not in merged:
++        return
++    legacy_headers = merged.pop("header")
++    if isinstance(legacy_headers, str):
++        merged["headers"] = [legacy_headers]
++    elif isinstance(legacy_headers, list):
++        merged["headers"] = legacy_headers
++    else:
++        raise ValueError("defaults.header must be a string or a list of strings")
+ 
+-    # Map proxy and header sections to flat ScanConfig fields
++
++def _process_proxy_section(file_config: dict[str, Any], merged: dict[str, Any]) -> None:
+     proxy_section = file_config.get("proxy", {})
+     if not isinstance(proxy_section, dict):
+         raise ValueError("[proxy] must be a TOML table")
+     for key in sorted(set(proxy_section) - {"url"}):
+@@ -146,8 +143,10 @@
+     proxy_url = proxy_section.get("url")
+     if proxy_url:
+         merged["proxy"] = proxy_url
+ 
++
++def _process_headers_section(file_config: dict[str, Any], merged: dict[str, Any]) -> None:
+     headers_section = file_config.get("headers", {})
+     if not isinstance(headers_section, dict):
+         raise ValueError("[headers] must be a TOML table")
+     for key in sorted(set(headers_section) - {"user_agent", "cookie", "values"}):
+@@ -163,11 +162,10 @@
+         if not isinstance(header_values, list) or not all(isinstance(header, str) for header in header_values):
+             raise ValueError("headers.values must be a list of strings")
+         merged["headers"] = [*(merged.get("headers") or []), *header_values]
+ 
+-    # Scalar CLI arguments override file values. Repeatable headers are
+-    # additive, with CLI values last so duplicate header names retain CLI
+-    # precedence when the request header mapping is built.
++
++def _apply_cli_overrides(cli_args: dict[str, Any], merged: dict[str, Any]) -> None:
+     for key, value in cli_args.items():
+         if value is not None:
+             if key == "headers":
+                 if not isinstance(value, list):
+@@ -175,26 +173,31 @@
+                 merged[key] = [*(merged.get(key) or []), *value]
+             else:
+                 merged[key] = value
+ 
+-    # Handle output_format enum conversion
+-    if "output_format" in merged and not isinstance(merged["output_format"], OutputFormat):
+-        if not isinstance(merged["output_format"], str):
+-            raise ValueError("output_format must be a string")
+-        try:
+-            merged["output_format"] = OutputFormat(merged["output_format"])
+-        except ValueError as e:
+-            raise ValueError(f"invalid output_format: {e}") from e
+ 
+-    # Normalize match_codes / filter_codes from TOML (may be string or list)
++def _convert_output_format(merged: dict[str, Any]) -> None:
++    if "output_format" not in merged or isinstance(merged["output_format"], OutputFormat):
++        return
++    if not isinstance(merged["output_format"], str):
++        raise ValueError("output_format must be a string")
++    try:
++        merged["output_format"] = OutputFormat(merged["output_format"])
++    except ValueError as e:
++        raise ValueError(f"invalid output_format: {e}") from e
++
++
++def _normalize_status_codes(merged: dict[str, Any]) -> None:
+     for code_key in ("match_codes", "filter_codes"):
+         val = merged.get(code_key)
+         if isinstance(val, str | list) and val:
+             try:
+                 merged[code_key] = parse_status_codes(val)
+             except (ValueError, TypeError) as e:
+                 raise ValueError(f"invalid {code_key}: {e}") from e
+ 
++
++def _parse_random_delay(merged: dict[str, Any]) -> None:
+     random_delay = merged.get("random_delay")
+     if isinstance(random_delay, str):
+         parts = random_delay.split("-")
+         if len(parts) != 2:
+@@ -207,18 +210,43 @@
+         if len(random_delay) != 2:
+             raise ValueError("random_delay must contain exactly two values")
+         merged["random_delay"] = (float(random_delay[0]), float(random_delay[1]))
+ 
++
++def _validate_headers(merged: dict[str, Any]) -> None:
+     headers = merged.get("headers")
+     if headers is not None and (
+         not isinstance(headers, list) or not all(isinstance(header, str) for header in headers)
+     ):
+         raise ValueError("headers must be a list of strings")
+ 
+-    _validate_merged_types(merged)
+ 
+-    # Ensure url is present
++def _normalize_url(merged: dict[str, Any]) -> str:
+     url = merged.pop("url", "")
+     if url and not url.lower().startswith(("http://", "https://")):
+         url = normalize_url(url)
++    return url
+ 
++
++def merge_config(cli_args: dict[str, Any], file_config: dict[str, Any]) -> ScanConfig:
++    """Merge CLI arguments with file config into a ScanConfig.
++
++    Priority: CLI args > file config > ScanConfig defaults.
++    """
++    valid_fields = set(ScanConfig.__dataclass_fields__)
++
++    _warn_unknown_sections(file_config)
++
++    merged = _process_defaults(file_config, valid_fields)
++    _normalize_legacy_header(merged)
++    _process_proxy_section(file_config, merged)
++    _process_headers_section(file_config, merged)
++    _apply_cli_overrides(cli_args, merged)
++    _convert_output_format(merged)
++    _normalize_status_codes(merged)
++    _parse_random_delay(merged)
++    _validate_headers(merged)
++    _validate_merged_types(merged)
++
++    url = _normalize_url(merged)
++
+     return ScanConfig(url=url, **{k: v for k, v in merged.items() if k in valid_fields})
+
+[0m
+Let me verify the file looks correct and run any existing tests:
+[0m→ [0mRead panoptic/config.py
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('panoptic/config.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+[0m✱ [0mGlob "**/tests/**/*.py"[90m in . · 14 matches[0m
+[0m✱ [0mGlob "**/test*config*"[90m in . · 1 match[0m
+[0m
+[0m$ [0mpython -m pytest tests/test_config.py -v 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-yc7b52x8/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 22 items
+
+tests/test_config.py::TestLoadConfig::test_returns_dict PASSED           [  4%]
+tests/test_config.py::TestLoadConfig::test_missing_file_returns_empty PASSED [  9%]
+tests/test_config.py::TestLoadConfig::test_invalid_toml_returns_empty PASSED [ 13%]
+tests/test_config.py::TestMergeConfig::test_cli_overrides_config_file PASSED [ 18%]
+tests/test_config.py::TestMergeConfig::test_cli_overrides_defaults PASSED [ 22%]
+tests/test_config.py::TestMergeConfig::test_file_overrides_defaults PASSED [ 27%]
+tests/test_config.py::TestMergeConfig::test_proxy_from_file PASSED       [ 31%]
+tests/test_config.py::TestMergeConfig::test_headers_from_file PASSED     [ 36%]
+tests/test_config.py::TestMergeConfig::test_cli_headers_extend_config_headers PASSED [ 40%]
+tests/test_config.py::TestMergeConfig::test_output_format_enum PASSED    [ 45%]
+tests/test_config.py::TestMergeConfig::test_cli_false_overrides_true_boolean PASSED [ 50%]
+tests/test_config.py::TestMergeConfig::test_config_multiplier_applies_to_payload PASSED [ 54%]
+tests/test_config.py::TestMergeConfig::test_config_url_is_normalized PASSED [ 59%]
+tests/test_config.py::TestMergeConfig::test_invalid_output_format_raises PASSED [ 63%]
+tests/test_config.py::TestMergeConfig::test_unknown_option_warns PASSED  [ 68%]
+tests/test_config.py::TestMergeConfig::test_invalid_config_types_raise[file_config0-proxy must be a string] PASSED [ 72%]
+tests/test_config.py::TestMergeConfig::test_invalid_config_types_raise[file_config1-cookie must be a string] PASSED [ 77%]
+tests/test_config.py::TestMergeConfig::test_invalid_config_types_raise[file_config2-os_filter must be a string] PASSED [ 81%]
+tests/test_config.py::TestMergeConfig::test_invalid_config_types_raise[file_config3-automatic must be a boolean] PASSED [ 86%]
+tests/test_config.py::TestMergeConfig::test_invalid_config_types_raise[file_config4-concurrency must be an integer] PASSED [ 90%]
+tests/test_config.py::TestMergeConfig::test_invalid_config_types_raise[file_config5-defaults.header must be a string or a list of strings] PASSED [ 95%]
+tests/test_config.py::TestMergeConfig::test_invalid_config_types_raise[file_config6-output_format must be a string] PASSED [100%]
+
+=============================== warnings summary ===============================
+../../../app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636
+  /app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 22 passed, 1 warning in 0.13s =========================
+[0m
+All 22 tests pass. The refactoring extracts each logical concern from `merge_config` (originally cyclomatic complexity 42) into 11 focused helper functions, leaving `merge_config` as a clean pipeline of calls with minimal branching.

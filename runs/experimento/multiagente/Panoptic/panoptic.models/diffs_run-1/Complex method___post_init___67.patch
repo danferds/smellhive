@@ -1,0 +1,42 @@
+diff --git a/panoptic/models.py b/panoptic/models.py
+index a487866..0886008 100644
+--- a/panoptic/models.py
++++ b/panoptic/models.py
+@@ -64,25 +64,34 @@ class ScanResult:
+ class ScanConfig:
+     """All configuration for a scan. Replaces global args + kb."""
+ 
+-    def __post_init__(self) -> None:
++    def _validate_numeric_fields(self) -> None:
+         if self.concurrency < 1:
+             raise ValueError(f"concurrency must be >= 1, got {self.concurrency}")
+         if self.retries < 0:
+             raise ValueError(f"retries must be >= 0, got {self.retries}")
+         if self.multiplier < 1:
+             raise ValueError(f"multiplier must be >= 1, got {self.multiplier}")
+-        if not (0.0 < self.heuristic_ratio < 1.0):
+-            raise ValueError(f"heuristic_ratio must be between 0 and 1 (exclusive), got {self.heuristic_ratio}")
+         if self.timeout <= 0:
+             raise ValueError(f"timeout must be > 0, got {self.timeout}")
+         if self.delay < 0:
+             raise ValueError(f"delay must be >= 0, got {self.delay}")
++
++    def _validate_heuristic_ratio(self) -> None:
++        if not (0.0 < self.heuristic_ratio < 1.0):
++            raise ValueError(f"heuristic_ratio must be between 0 and 1 (exclusive), got {self.heuristic_ratio}")
++
++    def _validate_random_delay(self) -> None:
+         if self.random_delay is not None:
+             if self.random_delay[0] < 0 or self.random_delay[1] < 0:
+                 raise ValueError("random_delay values must be non-negative")
+             if self.random_delay[0] >= self.random_delay[1]:
+                 raise ValueError("random_delay min must be < max")
+ 
++    def __post_init__(self) -> None:
++        self._validate_numeric_fields()
++        self._validate_heuristic_ratio()
++        self._validate_random_delay()
++
+     def replace(self, **overrides: Any) -> ScanConfig:
+         """Return a copy of this config with the given fields overridden."""
+         return _dc_replace(self, **overrides)

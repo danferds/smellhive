@@ -1,0 +1,149 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead panoptic/cli.py
+[0m
+[0m# [0mTodos
+[ ] Fix long statement on line 92 (107 chars)
+[ ] Fix long statement on line 111 (106 chars)
+[ ] Fix magic number 2 on line 444
+[ ] Fix complex conditional on line 471 (3 conditions)
+[0m
+[0m# [0mTodos
+[•] Fix long statement on line 92 (107 chars)
+[ ] Fix long statement on line 111 (106 chars)
+[ ] Fix magic number 2 on line 444
+[ ] Fix complex conditional on line 471 (3 conditions)
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
++++ /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
+@@ -88,9 +88,10 @@
+     choices=["software", "category", "os"],
+     help="Show available values for specified group",
+ )
+ filt.add_argument("-o", "--os", dest="os_filter", help="Only test files for specific OS")
+-filt.add_argument("-s", "--software", dest="software_filter", help="Only test files for specific software")
++filt.add_argument("-s", "--software", dest="software_filter",
++                  help="Only test files for specific software")
+ filt.add_argument("-c", "--category", dest="category_filter", help="Only test files for specific category")
+ 
+ # Scan options
+ scan = parser.add_argument_group("Scan Options")
+
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
++++ /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
+@@ -108,9 +108,10 @@
+ scan.add_argument("-t", "--type", dest="type_filter", help="Filter by type ('conf', 'log', 'other')")
+ scan.add_argument("--prefix", default=None, help="Add prefix to file paths (e.g. '../')")
+ scan.add_argument("--postfix", default=None, help="Add suffix to file paths (e.g. '%%00')")
+ scan.add_argument("--multiplier", type=int, default=None, help="Repeat prefix N times (default: 1)")
+-scan.add_argument("--bad-string", dest="bad_string", help="Skip paths if this string appears in response")
++scan.add_argument("--bad-string", dest="bad_string",
++                  help="Skip paths if this string appears in response")
+ scan.add_argument(
+     "--match-string", dest="match_string", help="Only report findings containing this string in response"
+ )
+ scan.add_argument(
+
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
++++ /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
+@@ -23,8 +23,10 @@
+     validate_header,
+     validate_url_scheme,
+ )
+ 
++EXIT_CONFIG_ERROR = 2
++
+ EXAMPLES = """
+ Examples:
+   panoptic --url "http://localhost/include.php?file=test.txt"
+   panoptic --url "http://localhost/include.php?file=test.txt&id=1" --param file
+
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
++++ /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
+@@ -444,9 +444,9 @@
+ try:
+     config = merge_config(args, file_config)
+ except (TypeError, ValueError) as exc:
+     print(f"[!] Invalid configuration: {exc}", file=sys.stderr)
+-    return 2
++    return EXIT_CONFIG_ERROR
+ 
+ validate_args(vars(config))
+ 
+ # Shared URL parsing for param detection and ext-param validation
+
+[0m
+[0m→ [0mRead panoptic/cli.py[90m [offset=470, limit=10][0m
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
++++ /tmp/py-smell-iaaxbvx9/worktree/panoptic/cli.py
+@@ -471,9 +471,10 @@
+         print("[!] No usable GET/POST parameters found.", file=sys.stderr)
+         print("[!] If this is a path-based URL, use --path-based", file=sys.stderr)
+         return 1
+ 
+-if not config.path_based and config.param and not has_fuzz and not has_parameter(params, config.param):
++param_expected = not config.path_based and config.param and not has_fuzz
++if param_expected and not has_parameter(params, config.param):
+     print(f"[!] Parameter '{config.param}' not found in query/POST form data.", file=sys.stderr)
+     if config.data:
+         print("[!] For JSON or opaque POST bodies, place FUZZ at the injection point.", file=sys.stderr)
+     return 1
+
+[0m
+[0m→ [0mRead panoptic/cli.py
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('panoptic/cli.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+[0m$ [0mpython -m pytest -x -q 2>&1 | head -20
+==================================== ERRORS ====================================
+______________________ ERROR collecting tests/test_cli.py ______________________
+ImportError while importing test module '/tmp/py-smell-iaaxbvx9/worktree/tests/test_cli.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_cli.py:9: in <module>
+    from panoptic.cli import parse_args, run, validate_args
+panoptic/cli.py:16: in <module>
+    from rich_argparse import RawDescriptionRichHelpFormatter
+E   ModuleNotFoundError: No module named 'rich_argparse'
+=============================== warnings summary ===============================
+../../../app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636
+  /app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+[0m
+[0m# [0mTodos
+[✓] Fix long statement on line 92 (107 chars)
+[✓] Fix long statement on line 111 (106 chars)
+[✓] Fix magic number 2 on line 444
+[✓] Fix complex conditional on line 471 (3 conditions)
+[0m
+All four code smells fixed in `panoptic/cli.py`:
+
+1. **Line 92 (long statement)** — Split `filt.add_argument("-s", ...)` across two lines.
+2. **Line 111 (long statement)** — Split `scan.add_argument("--bad-string", ...)` across two lines.
+3. **Line 444 (magic number 2)** — Replaced bare `return 2` with module-level constant `EXIT_CONFIG_ERROR = 2`.
+4. **Line 471 (complex conditional)** — Extracted the first 3 sub-conditions into a `param_expected` variable, leaving the `if` with only 2 conditions.

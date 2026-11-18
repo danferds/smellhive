@@ -1,0 +1,69 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/utils/message_cache.py
+I'll refactor the two complex conditionals on lines 151 and 173 by extracting them into helper methods.
+[0m
+[0m← [0mEdit bot/utils/message_cache.py
+Index: /tmp/py-smell-fannfxye/worktree/bot/utils/message_cache.py
+===================================================================
+--- /tmp/py-smell-fannfxye/worktree/bot/utils/message_cache.py
++++ /tmp/py-smell-fannfxye/worktree/bot/utils/message_cache.py
+@@ -146,10 +146,9 @@
+ if isinstance(item, slice):
+     length = len(self)
+     start, stop, step = item.indices(length)
+ 
+-    # This needs to be checked explicitly now, because otherwise self._start >= self._end is a valid state.
+-    if (start >= stop and step >= 0) or (start <= stop and step <= 0):
++    if self._is_empty_slice(start, stop, step):
+         return []
+ 
+     start = (start + self._start) % self.maxlen
+     stop = (stop + self._start) % self.maxlen
+
+[0m
+[0m→ [0mRead bot/utils/message_cache.py[90m [offset=165, limit=20][0m
+[0m
+[0m← [0mEdit bot/utils/message_cache.py
+Index: /tmp/py-smell-fannfxye/worktree/bot/utils/message_cache.py
+===================================================================
+--- /tmp/py-smell-fannfxye/worktree/bot/utils/message_cache.py
++++ /tmp/py-smell-fannfxye/worktree/bot/utils/message_cache.py
+@@ -168,9 +168,9 @@
+         or (self._start > self._end and self._end < stop < lower_boundary)
+     ):
+         stop = lower_boundary
+ 
+-if (start < stop and step > 0) or (start > stop and step < 0):
++if self._is_non_empty_slice(start, stop, step):
+     return self._messages[start:stop:step]
+ # step != 1 may require a start offset in the second slicing.
+ if step > 0:
+     offset = ceil((self.maxlen - start) / step) * step + start - self.maxlen
+
+[0m
+Now I'll add the two helper methods to the class:
+[0m← [0mEdit bot/utils/message_cache.py
+Index: /tmp/py-smell-fannfxye/worktree/bot/utils/message_cache.py
+===================================================================
+--- /tmp/py-smell-fannfxye/worktree/bot/utils/message_cache.py
++++ /tmp/py-smell-fannfxye/worktree/bot/utils/message_cache.py
+@@ -204,4 +204,12 @@
+ 
+ def _is_full(self) -> bool:
+     """Return True if every cell in the cache already contains a message."""
+     return self._messages[self._end] is not None
++
++@staticmethod
++def _is_empty_slice(start: int, stop: int, step: int) -> bool:
++    return (start >= stop and step >= 0) or (start <= stop and step <= 0)
++
++@staticmethod
++def _is_non_empty_slice(start: int, stop: int, step: int) -> bool:
++    return (start < stop and step > 0) or (start > stop and step < 0)
+
+[0m
+[0m→ [0mRead bot/utils/message_cache.py
+Let me verify the final result:
+Done. Both complex conditionals in `__getitem__` (lines 150 and 172) have been replaced with single-condition calls to static helper methods `_is_empty_slice` and `_is_non_empty_slice`, defined at lines 209-215. The logic is identical — the conditionals were just extracted to keep `__getitem__` under DPy's 2-condition threshold.

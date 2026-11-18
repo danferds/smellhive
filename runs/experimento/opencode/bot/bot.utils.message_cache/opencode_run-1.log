@@ -1,0 +1,48 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/utils/message_cache.py
+[0m
+[0m← [0mEdit bot/utils/message_cache.py
+Index: /tmp/py-smell-5y2p57wz/worktree/bot/utils/message_cache.py
+===================================================================
+--- /tmp/py-smell-5y2p57wz/worktree/bot/utils/message_cache.py
++++ /tmp/py-smell-5y2p57wz/worktree/bot/utils/message_cache.py
+@@ -147,9 +147,9 @@
+ length = len(self)
+ start, stop, step = item.indices(length)
+ 
+ # This needs to be checked explicitly now, because otherwise self._start >= self._end is a valid state.
+-if (start >= stop and step >= 0) or (start <= stop and step <= 0):
++if (start - stop) * step >= 0:
+     return []
+ 
+ start = (start + self._start) % self.maxlen
+ stop = (stop + self._start) % self.maxlen
+
+[0m
+[0m← [0mEdit bot/utils/message_cache.py
+Index: /tmp/py-smell-5y2p57wz/worktree/bot/utils/message_cache.py
+===================================================================
+--- /tmp/py-smell-5y2p57wz/worktree/bot/utils/message_cache.py
++++ /tmp/py-smell-5y2p57wz/worktree/bot/utils/message_cache.py
+@@ -169,9 +169,9 @@
+         or (self._start > self._end and self._end < stop < lower_boundary)
+     ):
+         stop = lower_boundary
+ 
+-if (start < stop and step > 0) or (start > stop and step < 0):
++if (start - stop) * step < 0:
+     return self._messages[start:stop:step]
+ # step != 1 may require a start offset in the second slicing.
+ if step > 0:
+     offset = ceil((self.maxlen - start) / step) * step + start - self.maxlen
+
+[0m
+[0m→ [0mRead bot/utils/message_cache.py[90m [offset=146, limit=40][0m
+Done. Both complex conditionals on lines 151 and 173 were replaced with mathematically equivalent single-condition expressions:
+
+- **Line 151**: `(start - stop) * step >= 0` — True when the slice has no elements (start ≥ stop for forward, start ≤ stop for backward).
+- **Line 173**: `(start - stop) * step < 0` — True when the slice is contiguous (start < stop for forward, start > stop for backward).
+
+These rely on `slice.indices()` guaranteeing `step != 0`, and the sign of `(start - stop) * step` encoding both direction and ordering in one comparison.

@@ -1,0 +1,63 @@
+diff --git a/bot/utils/time.py b/bot/utils/time.py
+index fcc39d75..8b3498ee 100644
+--- a/bot/utils/time.py
++++ b/bot/utils/time.py
+@@ -126,6 +126,35 @@ def humanize_delta(
+ # endregion
+ 
+ 
++def _build_time_strings(
++    units: tuple[tuple[str, int], ...],
++    precision: _Precision,
++    max_units: int,
++) -> list[str]:
++    """
++    Build a list of human-readable time unit strings from the `units` tuple.
++
++    Units with value 0 are skipped. The iteration stops when `precision` is reached
++    or `max_units` units have been collected.
++    """
++    time_strings = []
++    unit_count = 0
++    for unit, value in units:
++        if value:
++            time_strings.append(_stringify_time_unit(value, unit))
++            unit_count += 1
++
++        if unit == precision or unit_count >= max_units:
++            break
++
++    # Add the 'and' between the last two units, if necessary.
++    if len(time_strings) > 1:
++        time_strings[-1] = f"{time_strings[-2]} and {time_strings[-1]}"
++        del time_strings[-2]
++
++    return time_strings
++
++
+ def humanize_delta(
+     *args,
+     precision: _Precision = "seconds",
+@@ -216,21 +245,7 @@ def humanize_delta(
+         ("seconds", delta.seconds),
+     )
+ 
+-    # Add the time units that are >0, but stop at precision or max_units.
+-    time_strings = []
+-    unit_count = 0
+-    for unit, value in units:
+-        if value:
+-            time_strings.append(_stringify_time_unit(value, unit))
+-            unit_count += 1
+-
+-        if unit == precision or unit_count >= max_units:
+-            break
+-
+-    # Add the 'and' between the last two units, if necessary.
+-    if len(time_strings) > 1:
+-        time_strings[-1] = f"{time_strings[-2]} and {time_strings[-1]}"
+-        del time_strings[-2]
++    time_strings = _build_time_strings(units, precision, max_units)
+ 
+     # If nothing has been found, just make the value 0 precision, e.g. `0 days`.
+     if not time_strings:

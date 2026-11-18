@@ -1,0 +1,29 @@
+diff --git a/bot/exts/filtering/_filters/unique/discord_token.py b/bot/exts/filtering/_filters/unique/discord_token.py
+index 12608964..ba8926d9 100644
+--- a/bot/exts/filtering/_filters/unique/discord_token.py
++++ b/bot/exts/filtering/_filters/unique/discord_token.py
+@@ -1,4 +1,5 @@
+ import base64
++import contextlib
+ import re
+ from collections.abc import Callable, Coroutine
+ from typing import ClassVar, NamedTuple
+@@ -163,7 +164,7 @@ class DiscordTokenFilter(UniqueFilter):
+         """Return a user ID integer from part of a potential token, or None if it couldn't be decoded."""
+         b64_content = utils.pad_base64(b64_content)
+ 
+-        try:
++        with contextlib.suppress(ValueError):
+             decoded_bytes = base64.urlsafe_b64decode(b64_content)
+             string = decoded_bytes.decode("utf-8")
+             if not (string.isascii() and string.isdigit()):
+@@ -171,8 +172,7 @@ class DiscordTokenFilter(UniqueFilter):
+                 # that means it's not a valid user id.
+                 return None
+             return int(string)
+-        except ValueError:
+-            return None
++        return None
+ 
+     @staticmethod
+     def is_valid_timestamp(b64_content: str) -> bool:

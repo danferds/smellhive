@@ -1,0 +1,21 @@
+diff --git a/custom_components/bambu_lab/pybambu/media_sources.py b/custom_components/bambu_lab/pybambu/media_sources.py
+index f6d42d9..cce50e9 100644
+--- a/custom_components/bambu_lab/pybambu/media_sources.py
++++ b/custom_components/bambu_lab/pybambu/media_sources.py
+@@ -666,12 +666,13 @@ class Tcp6000MediaSource(RemoteMediaSource):
+     @staticmethod
+     def _download_request(remote_file: RemoteMediaFile) -> dict[str, Any]:
+         normalized_path = remote_file.path.replace("\\", "/")
+-        if normalized_path and (
++        is_path_like = (
+             normalized_path.startswith("/")
+             or normalized_path.startswith("mem:")
+             or "/" in normalized_path
+-            or normalized_path != remote_file.basename
+-        ):
++        )
++        is_not_basename = normalized_path != remote_file.basename
++        if normalized_path and (is_path_like or is_not_basename):
+             return {"path": normalized_path, "offset": 0}
+         return {"file": remote_file.basename, "offset": 0}
+ 

@@ -1,0 +1,49 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/utils/message_cache.py
+[0m
+[0m← [0mEdit bot/utils/message_cache.py
+Index: /tmp/py-smell-uw9o8lu3/worktree/bot/utils/message_cache.py
+===================================================================
+--- /tmp/py-smell-uw9o8lu3/worktree/bot/utils/message_cache.py
++++ /tmp/py-smell-uw9o8lu3/worktree/bot/utils/message_cache.py
+@@ -147,9 +147,9 @@
+ length = len(self)
+ start, stop, step = item.indices(length)
+ 
+ # This needs to be checked explicitly now, because otherwise self._start >= self._end is a valid state.
+-if (start >= stop and step >= 0) or (start <= stop and step <= 0):
++if (start - stop) * step >= 0:
+     return []
+ 
+ start = (start + self._start) % self.maxlen
+ stop = (stop + self._start) % self.maxlen
+
+[0m
+[0m→ [0mRead bot/utils/message_cache.py[90m [offset=168, limit=10][0m
+[0m
+[0m← [0mEdit bot/utils/message_cache.py
+Index: /tmp/py-smell-uw9o8lu3/worktree/bot/utils/message_cache.py
+===================================================================
+--- /tmp/py-smell-uw9o8lu3/worktree/bot/utils/message_cache.py
++++ /tmp/py-smell-uw9o8lu3/worktree/bot/utils/message_cache.py
+@@ -169,9 +169,9 @@
+         or (self._start > self._end and self._end < stop < lower_boundary)
+     ):
+         stop = lower_boundary
+ 
+-if (start < stop and step > 0) or (start > stop and step < 0):
++if (start - stop) * step < 0:
+     return self._messages[start:stop:step]
+ # step != 1 may require a start offset in the second slicing.
+ if step > 0:
+     offset = ceil((self.maxlen - start) / step) * step + start - self.maxlen
+
+[0m
+Let me verify the final result:
+[0m→ [0mRead bot/utils/message_cache.py[90m [offset=140, limit=45][0m
+Both conditionals have been refactored using the mathematical equivalence `(a >= b and s >= 0) or (a <= b and s <= 0)` ↔ `(a - b) * s >= 0`, which reduces each from 4 conditions to 1.
+
+- **Line 151:** `(start - stop) * step >= 0` — checks if the slice is empty (start and step have same sign)
+- **Line 173:** `(start - stop) * step < 0` — checks if the slice can be taken directly without wrapping (start and step have opposite signs)

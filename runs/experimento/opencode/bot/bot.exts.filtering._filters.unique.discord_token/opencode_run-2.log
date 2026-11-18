@@ -1,0 +1,26 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/exts/filtering/_filters/unique/discord_token.py
+The `except ValueError:` block at line 174 only contains `return None`, which DPy flags as an empty catch block. I'll add a debug log statement, consistent with the similar catch block in `is_valid_timestamp` (line 191).
+[0m
+[0m← [0mEdit bot/exts/filtering/_filters/unique/discord_token.py
+Index: /tmp/py-smell-vvd20x1b/worktree/bot/exts/filtering/_filters/unique/discord_token.py
+===================================================================
+--- /tmp/py-smell-vvd20x1b/worktree/bot/exts/filtering/_filters/unique/discord_token.py
++++ /tmp/py-smell-vvd20x1b/worktree/bot/exts/filtering/_filters/unique/discord_token.py
+@@ -170,9 +170,10 @@
+             # This case triggers if there are fancy unicode digits in the base64 encoding,
+             # that means it's not a valid user id.
+             return None
+         return int(string)
+-    except ValueError:
++    except ValueError as e:
++        log.debug("Failed to decode token user ID '%s': %s", b64_content, e)
+         return None
+ 
+ @staticmethod
+ def is_valid_timestamp(b64_content: str) -> bool:
+
+[0m
+Done. The `except ValueError:` block now logs the exception via `log.debug` before returning `None`, matching the pattern already used in `is_valid_timestamp` (line 190-191).

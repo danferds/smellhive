@@ -1,0 +1,22 @@
+diff --git a/panoptic/core.py b/panoptic/core.py
+index 79fb655..e8177ba 100644
+--- a/panoptic/core.py
++++ b/panoptic/core.py
+@@ -74,6 +74,8 @@ _CHECKPOINT_CONFIG_EXCLUSIONS = frozenset(
+     }
+ )
+ 
++QUEUE_GET_TIMEOUT = 0.1
++
+ 
+ def process_path(config: ScanConfig, location: str) -> str:
+     """Apply all path transformations (prefix, postfix, replace_slash, base64)."""
+@@ -420,7 +422,7 @@ class Scanner:
+                 async def worker() -> None:
+                     while not stop_event.is_set():
+                         try:
+-                            case = await asyncio.wait_for(queue.get(), timeout=0.1)
++                            case = await asyncio.wait_for(queue.get(), timeout=QUEUE_GET_TIMEOUT)
+                         except (asyncio.TimeoutError, TimeoutError):
+                             continue
+ 

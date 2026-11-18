@@ -1,0 +1,70 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead panoptic/output.py
+[0m
+[0m← [0mEdit panoptic/output.py
+Index: /tmp/py-smell-2bteqd6d/worktree/panoptic/output.py
+===================================================================
+--- /tmp/py-smell-2bteqd6d/worktree/panoptic/output.py
++++ /tmp/py-smell-2bteqd6d/worktree/panoptic/output.py
+@@ -57,17 +57,16 @@
+ """Redact a URL or POST body for safe serialization."""
+ if url.lower().startswith(("http://", "https://")):
+     return redact_url(url)
+ # JSON body: redact every leaf value, preserving container structure and keys.
++_SENTINEL = object()
+ try:
+     obj = json.loads(url)
+ except (json.JSONDecodeError, ValueError):
+-    pass
+-else:
++    obj = _SENTINEL
++if obj is not _SENTINEL:
+     if isinstance(obj, (dict, list)):
+         return json.dumps(_redact_json_values(obj))
+-    # Bare JSON scalar (number, quoted string, bool, null): nothing structural
+-    # to keep, so redact the whole field.
+     return "***"
+ # Form-encoded body: redact values while keeping keys for context (key=VALUE → key=***).
+ if "=" in url:
+     return redact_parameter_values(url)
+
+[0m
+[0m← [0mEdit panoptic/output.py
+Index: /tmp/py-smell-2bteqd6d/worktree/panoptic/output.py
+===================================================================
+--- /tmp/py-smell-2bteqd6d/worktree/panoptic/output.py
++++ /tmp/py-smell-2bteqd6d/worktree/panoptic/output.py
+@@ -216,14 +216,16 @@
+ 
+ class JsonFormatter:
+     """JSON output for pipeline integration."""
+ 
++    _INDENT = 2
++
+     def __init__(self, stream: TextIO | None = None) -> None:
+         self._stream = stream or sys.stdout
+ 
+     def write_results(self, results: list[ScanResult]) -> None:
+         data = [_result_to_dict(r) for r in results]
+-        json.dump(data, self._stream, indent=2)
++        json.dump(data, self._stream, indent=self._INDENT)
+         self._stream.write("\n")
+ 
+ 
+ class CsvFormatter:
+
+[0m
+Let me verify the file looks correct:
+[0m→ [0mRead panoptic/output.py[90m [offset=56, limit=20][0m
+[0m→ [0mRead panoptic/output.py[90m [offset=218, limit=12][0m
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('panoptic/output.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Done. Both code smells have been addressed:
+
+1. **Empty catch block** (`_redact_field`, line 63): Replaced the `try/except/else` pattern with a sentinel object (`_SENTINEL`). The exception handler now assigns the sentinel to `obj` instead of using `pass`, and an `if obj is not _SENTINEL` guard replaces the `else` clause. Behavior is preserved — `json.loads("null")` still correctly returns `"***"` since `None` is not the sentinel.
+
+2. **Magic number 2** (`JsonFormatter.write_results`, line 226): Introduced `_INDENT = 2` as a class constant on `JsonFormatter` and replaced the literal `2` with `self._INDENT`.

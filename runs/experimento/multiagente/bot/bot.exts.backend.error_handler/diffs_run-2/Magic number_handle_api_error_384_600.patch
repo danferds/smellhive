@@ -1,0 +1,21 @@
+diff --git a/bot/exts/backend/error_handler.py b/bot/exts/backend/error_handler.py
+index 4332d0ef..179a7d2a 100644
+--- a/bot/exts/backend/error_handler.py
++++ b/bot/exts/backend/error_handler.py
+@@ -16,6 +16,7 @@ from bot.log import get_logger
+ from bot.utils.checks import ContextCheckFailure
+ 
+ log = get_logger(__name__)
++HTTP_5XX_UPPER_BOUND = 600
+ 
+ 
+ class HelpEmbedView(ViewWithUserAndRoleCheck):
+@@ -383,7 +384,7 @@ class ErrorHandler(Cog):
+             )
+             await ctx.send("According to the API, your request is malformed.")
+             ctx.bot.stats.incr("errors.api_error_400")
+-        elif 500 <= e.status < 600:
++        elif 500 <= e.status < HTTP_5XX_UPPER_BOUND:
+             log.warning("API responded with %s for command %s", e.status, ctx.command)
+             await ctx.send("Sorry, there seems to be an internal issue with the API.")
+             ctx.bot.stats.incr("errors.api_internal_server_error")

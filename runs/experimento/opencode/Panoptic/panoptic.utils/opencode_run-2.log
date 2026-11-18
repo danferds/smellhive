@@ -1,0 +1,43 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead panoptic/utils.py[90m [offset=140, limit=40][0m
+The chain on line 158 has 4 attribute accesses (`path.replace(...).replace(...).replace(...)`), which exceeds the limit. I'll break it into a loop.
+[0m
+[0m← [0mEdit panoptic/utils.py
+Index: /tmp/py-smell-smpi4y2y/worktree/panoptic/utils.py
+===================================================================
+--- /tmp/py-smell-smpi4y2y/worktree/panoptic/utils.py
++++ /tmp/py-smell-smpi4y2y/worktree/panoptic/utils.py
+@@ -154,9 +154,11 @@
+ Replaces directory separators and dangerous characters to prevent
+ path traversal in output file writes.
+ """
+ # Replace path separators and colons first (prevents traversal bypasses)
+-sanitized = path.replace("/", "_").replace("\\", "_").replace(":", "_")
++sanitized = path
++for _char in ("/", "\\", ":"):
++    sanitized = sanitized.replace(_char, "_")
+ # Remove traversal sequences (loop until stable to prevent bypass via "....//")
+ while ".." in sanitized:
+     sanitized = sanitized.replace("..", "")
+ # Remove leading dots and underscores
+
+[0m
+[0m→ [0mRead panoptic/utils.py[90m [offset=150, limit=20][0m
+The refactoring replaces the chained `.replace()` calls with a loop, preserving exact behavior while eliminating the long message chain smell. Let me verify it runs correctly:
+[0m
+[0m$ [0mpython3 -c "
+from panoptic.utils import sanitize_filename
+# Test cases
+assert sanitize_filename('/foo/bar') == 'foo_bar'
+assert sanitize_filename('..\\..\\etc') == 'etc'
+assert sanitize_filename('a:b:c') == 'a_b_c'
+assert sanitize_filename('.../.../x') == 'x'
+assert sanitize_filename('') == 'unnamed'
+print('All tests passed')
+"
+<string>:5: SyntaxWarning: invalid escape sequence '\.'
+All tests passed
+[0m
+Done. The chain is now a loop, all tests pass.

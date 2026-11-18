@@ -1,0 +1,40 @@
+diff --git a/custom_components/bambu_lab/pybambu/models.py b/custom_components/bambu_lab/pybambu/models.py
+index a132a04..64c3a5b 100644
+--- a/custom_components/bambu_lab/pybambu/models.py
++++ b/custom_components/bambu_lab/pybambu/models.py
+@@ -628,7 +628,7 @@ class Fans:
+     _cooling_fan_speed: int
+     _cooling_fan_speed_override: int
+     _cooling_fan_speed_override_time: datetime
+-    _heatbreak_fan_speed_percentage: int
++    _heatbreak_fan_pct: int
+     _heatbreak_fan_speed: int
+     _secondary_aux_fan_speed_percentage: int
+     _secondary_aux_fan_speed: int
+@@ -649,7 +649,7 @@ class Fans:
+         self._cooling_fan_speed = 0
+         self._cooling_fan_speed_override = 0
+         self._cooling_fan_speed_override_time = None
+-        self._heatbreak_fan_speed_percentage = 0
++        self._heatbreak_fan_pct = 0
+         self._heatbreak_fan_speed = 0
+         self._secondary_aux_fan_speed_percentage = 0
+         self._secondary_aux_fan_speed = 0
+@@ -678,7 +678,7 @@ class Fans:
+             if delta.seconds > 5:
+                 self._cooling_fan_speed_override_time = None
+         self._heatbreak_fan_speed = data.get("heatbreak_fan_speed", self._heatbreak_fan_speed)
+-        self._heatbreak_fan_speed_percentage = fan_percentage(self._heatbreak_fan_speed)
++        self._heatbreak_fan_pct = fan_percentage(self._heatbreak_fan_speed)
+         airduct_parts = data.get("device", {}).get("airduct", {}).get("parts")
+         if airduct_parts:
+             fan_part = next((item for item in airduct_parts if item.get("id") == 160), None)
+@@ -736,7 +736,7 @@ class Fans:
+             else:
+                 return self._chamber_fan_speed_percentage
+         elif fan == FansEnum.HEATBREAK:
+-            return self._heatbreak_fan_speed_percentage
++            return self._heatbreak_fan_pct
+         elif fan == FansEnum.SECONDARY_AUXILIARY:
+             if self._secondary_aux_fan_speed_override_time is not None:
+                 return self._secondary_aux_fan_speed_override

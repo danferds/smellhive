@@ -1,0 +1,164 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/exts/info/information.py[90m [offset=260, limit=90][0m
+Now let me understand the full file structure and its imports.
+[0m→ [0mRead bot/exts/info/information.py[90m [limit=40][0m
+Now I'll refactor by extracting helper methods to reduce cyclomatic complexity.
+[0m
+[0m← [0mEdit bot/exts/info/information.py
+Index: /tmp/py-smell-0qwgvztf/worktree/bot/exts/info/information.py
+===================================================================
+--- /tmp/py-smell-0qwgvztf/worktree/bot/exts/info/information.py
++++ /tmp/py-smell-0qwgvztf/worktree/bot/exts/info/information.py
+@@ -266,45 +266,12 @@
+     """Creates an embed containing information on the `user`."""
+     on_server = bool(await get_or_fetch_member(ctx.guild, user.id))
+ 
+     created = time.format_relative(user.created_at)
++    name = self._build_user_name(user, on_server, passed_as_message)
++    badges = self._get_user_badges(user)
++    membership = await self._build_membership_info(ctx, user, on_server)
+ 
+-    name = str(user)
+-    if on_server and user.nick:
+-        name = f"{user.nick} ({name})"
+-    name = escape_markdown(name)
+-
+-    if passed_as_message:
+-        name += " - From Message"
+-
+-    if user.public_flags.verified_bot:
+-        name += f" {constants.Emojis.verified_bot}"
+-    elif user.bot:
+-        name += f" {constants.Emojis.bot}"
+-
+-    badges = []
+-
+-    for badge, is_set in user.public_flags:
+-        if is_set and (emoji := getattr(constants.Emojis, f"badge_{badge}", None)):
+-            badges.append(emoji)
+-
+-    if on_server:
+-        if user.joined_at:
+-            joined = time.format_relative(user.joined_at)
+-        else:
+-            joined = "Unable to get join date"
+-
+-        # The 0 is for excluding the default @everyone role,
+-        # and the -1 is for reversing the order of the roles to highest to lowest in hierarchy.
+-        roles = ", ".join(role.mention for role in user.roles[:0:-1])
+-        membership = {"Joined": joined, "Verified": not user.pending, "Roles": roles or None}
+-        if not is_mod_channel(ctx.channel):
+-            membership.pop("Verified")
+-
+-        membership = textwrap.dedent("\n".join([f"{key}: {value}" for key, value in membership.items()]))
+-    else:
+-        membership = "The user is not a member of the server"
+-
+     fields = [
+         (
+             "User information",
+             textwrap.dedent(f"""
+@@ -319,17 +286,15 @@
+         ),
+         await self.user_messages(user),
+     ]
+ 
+-    # Show more verbose output in moderation channels for infractions and nominations
+     if is_mod_channel(ctx.channel):
+         fields.append(await self.expanded_user_infraction_counts(user))
+         fields.append(await self.user_nomination_counts(user))
+         fields.append(await self.user_alt_count(user))
+     else:
+         fields.append(await self.basic_user_infraction_counts(user))
+ 
+-    # Let's build the embed now
+     embed = Embed(
+         title=name,
+         description=" ".join(badges)
+     )
+@@ -341,8 +306,53 @@
+     embed.colour = user.colour if user.colour != Colour.default() else Colour.og_blurple()
+ 
+     return embed
+ 
++@staticmethod
++def _build_user_name(user: MemberOrUser, on_server: bool, passed_as_message: bool) -> str:
++    """Build the display name for the user embed."""
++    name = str(user)
++    if on_server and user.nick:
++        name = f"{user.nick} ({name})"
++    name = escape_markdown(name)
++
++    if passed_as_message:
++        name += " - From Message"
++
++    if user.public_flags.verified_bot:
++        name += f" {constants.Emojis.verified_bot}"
++    elif user.bot:
++        name += f" {constants.Emojis.bot}"
++
++    return name
++
++@staticmethod
++def _get_user_badges(user: MemberOrUser) -> list[str]:
++    """Get the list of badge emojis for the user."""
++    badges = []
++    for badge, is_set in user.public_flags:
++        if is_set and (emoji := getattr(constants.Emojis, f"badge_{badge}", None)):
++            badges.append(emoji)
++    return badges
++
++@staticmethod
++async def _build_membership_info(ctx: Context, user: MemberOrUser, on_server: bool) -> str:
++    """Build the membership information string for the user embed."""
++    if not on_server:
++        return "The user is not a member of the server"
++
++    if user.joined_at:
++        joined = time.format_relative(user.joined_at)
++    else:
++        joined = "Unable to get join date"
++
++    roles = ", ".join(role.mention for role in user.roles[:0:-1])
++    membership = {"Joined": joined, "Verified": not user.pending, "Roles": roles or None}
++    if not is_mod_channel(ctx.channel):
++        membership.pop("Verified")
++
++    return textwrap.dedent("\n".join([f"{key}: {value}" for key, value in membership.items()]))
++
+ async def user_alt_count(self, user: MemberOrUser) -> tuple[str, int | str]:
+     """Get the number of alts for the given member."""
+     try:
+         resp = await self.bot.api_client.get(f"bot/users/{user.id}")
+
+[0m
+Now let me verify the code is syntactically valid and run any available linting:
+[0m$ [0mls -la bot/pyproject.toml bot/setup.cfg bot/tox.ini 2>/dev/null; cat bot/pyproject.toml 2>/dev/null | head -30
+(no output)
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('bot/exts/info/information.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+[0m✱ [0mGlob "**/tox.ini"[90m 0 matches[0m
+[0m✱ [0mGlob "**/setup.cfg"[90m 0 matches[0m
+[0m✱ [0mGlob "**/pyproject.toml"[90m 1 match[0m
+[0m→ [0mRead pyproject.toml
+[0m
+[0m$ [0muv tool run ruff check bot/exts/info/information.py
+Downloading ruff (10.1MiB)
+ Downloaded ruff
+Installed 1 package in 43ms
+Bytecode compiled 4 files in 122ms
+All checks passed!
+[0m
+All checks pass. The refactoring is complete. Here's a summary of the changes:
+
+**Extracted 3 helper methods** from `create_user_embed` (lines 265-343):
+
+1. **`_build_user_name`** (static) — handles name construction including nick, message badge, verified bot/bot emoji (complexity: 6)
+2. **`_get_user_badges`** (static) — collects badge emojis from user flags (complexity: 4)
+3. **`_build_membership_info`** (static, async) — builds the membership field string including join date, roles, verified status (complexity: 4)
+
+The refactored `create_user_embed` now has a cyclomatic complexity of **2**, well under the max of 6. The logic is identical — no behavior was changed.

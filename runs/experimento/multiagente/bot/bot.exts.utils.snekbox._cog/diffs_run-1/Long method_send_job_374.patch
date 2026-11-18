@@ -1,0 +1,135 @@
+diff --git a/bot/exts/utils/snekbox/_cog.py b/bot/exts/utils/snekbox/_cog.py
+index 972ff581..e6a806d1 100644
+--- a/bot/exts/utils/snekbox/_cog.py
++++ b/bot/exts/utils/snekbox/_cog.py
+@@ -395,6 +395,64 @@ class Snekbox(Cog):
+ 
+         return msg
+ 
++    async def _post_and_format_job(self, job: EvalJob) -> tuple:
++        """Post the job, collect stats, format output, and build the initial message."""
++        result = await self.post_job(job)
++        if result.returncode != 0:
++            self.bot.stats.incr("snekbox.python.fail")
++        else:
++            self.bot.stats.incr("snekbox.python.success")
++
++        log.trace("Formatting output...")
++        output = result.error_message if result.error_message else result.stdout
++        output, paste_link = await self.format_output(output)
++
++        status_msg = result.get_status_message(job)
++        msg = f"{result.status_emoji} {status_msg}.\n"
++        msg = self._add_eof_warning_and_output(msg, result, output)
++        msg = self._add_paste_link_and_error(msg, result, paste_link)
++
++        text_files = [f for f in result.files if f.suffix in TXT_LIKE_FILES]
++        msg += await self.format_file_text(text_files, output)
++
++        return result, msg, text_files
++
++    async def _filter_and_send(self, ctx: Context, result: EvalResult, msg: str, job: EvalJob) -> Message:
++        """Filter output, process files, and send the response."""
++        text_files = [f for f in result.files if f.suffix in TXT_LIKE_FILES]
++        filter_cog: Filtering | None = self.bot.get_cog("Filtering")
++        blocked_exts = set()
++        failed_files = [FileAttachment(name, b"") for name in result.failed_files]
++        total_files = result.files + failed_files
++        if filter_cog:
++            block_output, blocked_exts = await filter_cog.filter_snekbox_output(msg, total_files, ctx.message)
++            if block_output:
++                return await ctx.send("Attempt to circumvent filter detected. Moderator team has been alerted.")
++
++        allowed, blocked = self._filter_files(ctx, result.files, blocked_exts)
++        blocked.extend(self._filter_files(ctx, failed_files, blocked_exts).blocked)
++        if blocked:
++            msg += self.format_blocked_extensions(blocked)
++
++        files = [f.to_file() for f in allowed if f not in text_files]
++        allowed_mentions = AllowedMentions(everyone=False, roles=False, users=[ctx.author])
++        view = self.build_version_switcher_view(job.version, ctx, job)
++
++        if ctx.message.channel == ctx.channel:
++            message = ctx.message.to_reference(fail_if_not_exists=False)
++            response = await ctx.send(
++                msg,
++                allowed_mentions=allowed_mentions,
++                view=view,
++                files=files,
++                reference=message
++            )
++        else:
++            msg = f"{ctx.author.mention} {msg}"
++            response = await ctx.send(msg, allowed_mentions=allowed_mentions, view=view, files=files)
++        view.message = response
++        return response
++
+     @lock_arg("snekbox.send_job", "ctx", attrgetter("author.id"), raise_error=True)
+     async def send_job(self, ctx: Context, job: EvalJob) -> Message:
+         """
+@@ -403,63 +461,8 @@ class Snekbox(Cog):
+         Return the bot response.
+         """
+         async with ctx.typing():
+-            result = await self.post_job(job)
+-            # Collect stats of job fails + successes
+-            if result.returncode != 0:
+-                self.bot.stats.incr("snekbox.python.fail")
+-            else:
+-                self.bot.stats.incr("snekbox.python.success")
+-
+-            log.trace("Formatting output...")
+-            output = result.error_message if result.error_message else result.stdout
+-            output, paste_link = await self.format_output(output)
+-
+-            status_msg = result.get_status_message(job)
+-            msg = f"{result.status_emoji} {status_msg}.\n"
+-            msg = self._add_eof_warning_and_output(msg, result, output)
+-            msg = self._add_paste_link_and_error(msg, result, paste_link)
+-
+-            # Split text files
+-            text_files = [f for f in result.files if f.suffix in TXT_LIKE_FILES]
+-            msg += await self.format_file_text(text_files, output)
+-
+-            filter_cog: Filtering | None = self.bot.get_cog("Filtering")
+-            blocked_exts = set()
+-            # Include failed files in the scan.
+-            failed_files = [FileAttachment(name, b"") for name in result.failed_files]
+-            total_files = result.files + failed_files
+-            if filter_cog:
+-                block_output, blocked_exts = await filter_cog.filter_snekbox_output(msg, total_files, ctx.message)
+-                if block_output:
+-                    return await ctx.send("Attempt to circumvent filter detected. Moderator team has been alerted.")
+-
+-            # Filter file extensions
+-            allowed, blocked = self._filter_files(ctx, result.files, blocked_exts)
+-            blocked.extend(self._filter_files(ctx, failed_files, blocked_exts).blocked)
+-            if blocked:
+-                msg += self.format_blocked_extensions(blocked)
+-
+-            # Upload remaining non-text files
+-            files = [f.to_file() for f in allowed if f not in text_files]
+-            allowed_mentions = AllowedMentions(everyone=False, roles=False, users=[ctx.author])
+-            view = self.build_version_switcher_view(job.version, ctx, job)
+-
+-            if ctx.message.channel == ctx.channel:
+-                # Don't fail if the command invoking message was deleted.
+-                message = ctx.message.to_reference(fail_if_not_exists=False)
+-                response = await ctx.send(
+-                    msg,
+-                    allowed_mentions=allowed_mentions,
+-                    view=view,
+-                    files=files,
+-                    reference=message
+-                )
+-            else:
+-                # The command was redirected so a reply wont work, send a normal message with a mention.
+-                msg = f"{ctx.author.mention} {msg}"
+-                response = await ctx.send(msg, allowed_mentions=allowed_mentions, view=view, files=files)
+-            view.message = response
+-
++            result, msg, text_files = await self._post_and_format_job(job)
++            response = await self._filter_and_send(ctx, result, msg, job)
+             log.info("%s's %s job had a return code of %s", ctx.author, job.name, result.returncode)
+         return response
+ 

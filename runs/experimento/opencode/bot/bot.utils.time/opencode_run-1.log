@@ -1,0 +1,167 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/utils/time.py[90m [offset=125, limit=130][0m
+[0m→ [0mRead bot/utils/time.py[90m [limit=130, offset=1][0m
+[0m✱ [0mGrep "def round_delta"[90m in bot/utils/time.py · 1 match[0m
+[0m→ [0mRead bot/utils/time.py[90m [limit=130, offset=129][0m
+I'll extract helper methods from `humanize_delta` to reduce its length.
+[0m
+[0m← [0mEdit bot/utils/time.py
+Index: /tmp/py-smell-wxvjyolc/worktree/bot/utils/time.py
+===================================================================
+--- /tmp/py-smell-wxvjyolc/worktree/bot/utils/time.py
++++ /tmp/py-smell-wxvjyolc/worktree/bot/utils/time.py
+@@ -186,62 +186,17 @@
+     This is due to the nature of `relativedelta`; it does not represent a fixed period of time.
+     Instead, it's relative to the `datetime` to which it's added to get the other `datetime`.
+     In the example, the difference arises because all months don't have the same number of days.
+     """
+-    if args and kwargs:
+-        raise ValueError("Unsupported combination of positional and keyword arguments.")
++    delta = _construct_delta(*args, absolute=absolute, **kwargs)
+ 
+-    if len(args) == 0:
+-        delta = relativedelta(**kwargs)
+-    elif len(args) == 1 and isinstance(args[0], relativedelta):
+-        delta = args[0]
+-    elif len(args) <= 2:
+-        end = arrow.get(args[0])
+-        start = arrow.get(args[1]) if len(args) == 2 else arrow.utcnow()
+-        delta = round_delta(relativedelta(end.datetime, start.datetime))
+-
+-        if absolute:
+-            delta = abs(delta)
+-    else:
+-        raise ValueError(f"Received {len(args)} positional arguments, but expected 1 or 2.")
+-
+     if max_units <= 0:
+         raise ValueError("max_units must be positive.")
+ 
+-    units = (
+-        ("years", delta.years),
+-        ("months", delta.months),
+-        ("days", delta.days),
+-        ("hours", delta.hours),
+-        ("minutes", delta.minutes),
+-        ("seconds", delta.seconds),
+-    )
++    time_strings = _build_time_strings(delta, precision, max_units)
++    return _join_time_strings(time_strings, precision)
+ 
+-    # Add the time units that are >0, but stop at precision or max_units.
+-    time_strings = []
+-    unit_count = 0
+-    for unit, value in units:
+-        if value:
+-            time_strings.append(_stringify_time_unit(value, unit))
+-            unit_count += 1
+ 
+-        if unit == precision or unit_count >= max_units:
+-            break
+-
+-    # Add the 'and' between the last two units, if necessary.
+-    if len(time_strings) > 1:
+-        time_strings[-1] = f"{time_strings[-2]} and {time_strings[-1]}"
+-        del time_strings[-2]
+-
+-    # If nothing has been found, just make the value 0 precision, e.g. `0 days`.
+-    if not time_strings:
+-        humanized = _stringify_time_unit(0, precision)
+-    else:
+-        humanized = ", ".join(time_strings)
+-
+-    return humanized
+-
+-
+ def parse_duration_string(duration: str) -> relativedelta | None:
+     """
+     Convert a `duration` string to a relativedelta object.
+ 
+
+[0m
+Now I'll add the three helper methods. Let me check what's around line 200 now.
+[0m→ [0mRead bot/utils/time.py[90m [limit=30, offset=185][0m
+[0m
+[0m← [0mEdit bot/utils/time.py
+Index: /tmp/py-smell-wxvjyolc/worktree/bot/utils/time.py
+===================================================================
+--- /tmp/py-smell-wxvjyolc/worktree/bot/utils/time.py
++++ /tmp/py-smell-wxvjyolc/worktree/bot/utils/time.py
+@@ -195,8 +195,63 @@
+     time_strings = _build_time_strings(delta, precision, max_units)
+     return _join_time_strings(time_strings, precision)
+ 
+ 
++def _construct_delta(*args, absolute: bool = True, **kwargs) -> relativedelta:
++    if args and kwargs:
++        raise ValueError("Unsupported combination of positional and keyword arguments.")
++
++    if len(args) == 0:
++        delta = relativedelta(**kwargs)
++    elif len(args) == 1 and isinstance(args[0], relativedelta):
++        delta = args[0]
++    elif len(args) <= 2:
++        end = arrow.get(args[0])
++        start = arrow.get(args[1]) if len(args) == 2 else arrow.utcnow()
++        delta = round_delta(relativedelta(end.datetime, start.datetime))
++
++        if absolute:
++            delta = abs(delta)
++    else:
++        raise ValueError(f"Received {len(args)} positional arguments, but expected 1 or 2.")
++
++    return delta
++
++
++def _build_time_strings(delta: relativedelta, precision: _Precision, max_units: int) -> list[str]:
++    units = (
++        ("years", delta.years),
++        ("months", delta.months),
++        ("days", delta.days),
++        ("hours", delta.hours),
++        ("minutes", delta.minutes),
++        ("seconds", delta.seconds),
++    )
++
++    time_strings = []
++    unit_count = 0
++    for unit, value in units:
++        if value:
++            time_strings.append(_stringify_time_unit(value, unit))
++            unit_count += 1
++
++        if unit == precision or unit_count >= max_units:
++            break
++
++    return time_strings
++
++
++def _join_time_strings(time_strings: list[str], precision: _Precision) -> str:
++    if len(time_strings) > 1:
++        time_strings[-1] = f"{time_strings[-2]} and {time_strings[-1]}"
++        del time_strings[-2]
++
++    if not time_strings:
++        return _stringify_time_unit(0, precision)
++
++    return ", ".join(time_strings)
++
++
+ def parse_duration_string(duration: str) -> relativedelta | None:
+     """
+     Convert a `duration` string to a relativedelta object.
+ 
+
+[0m
+[0m→ [0mRead bot/utils/time.py[90m [limit=120, offset=129][0m
+Let me verify the final state of the refactored area:
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('bot/utils/time.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Done. `humanize_delta` was reduced from 52 lines of body code to 7 lines (lines 190-196) by extracting three helper methods:
+
+- **`_construct_delta`** — parses positional/keyword args into a `relativedelta`
+- **`_build_time_strings`** — builds the list of human-readable time unit strings from a delta
+- **`_join_time_strings`** — joins the time strings with "and" / commas, falling back to "0 precision"

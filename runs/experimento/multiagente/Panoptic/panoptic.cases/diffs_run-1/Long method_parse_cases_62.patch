@@ -1,0 +1,88 @@
+diff --git a/panoptic/cases.py b/panoptic/cases.py
+index 87c1433..cd728bc 100644
+--- a/panoptic/cases.py
++++ b/panoptic/cases.py
+@@ -59,6 +59,42 @@ def load_versions() -> dict[str, list[str]]:
+     return versions
+ 
+ 
++def _build_replacements(config: ScanConfig) -> dict[str, str]:
++    """Build replacements dict for {HOST} and {DOMAIN} placeholders."""
++    replacements: dict[str, str] = {}
++    if config.url:
++        hostname = urlsplit(config.url).hostname or ""
++        replacements["HOST"] = hostname
++        replacements["DOMAIN"] = hostname
++    return replacements
++
++
++def _expand_location(
++    location: str, replacements: dict[str, str], config: ScanConfig, versions: dict[str, list[str]]
++) -> list[str] | None:
++    """Expand {HOST} placeholders and [SECTION] version patterns in a path.
++
++    Returns the list of expanded locations, or None when the row must be skipped
++    because a version template is present but all_versions is not set.
++    """
++    for variable in re.findall(r"\{[^}]+\}", location):
++        key = variable[1:-1]
++        if key in replacements:
++            location = location.replace(variable, replacements[key])
++
++    match = re.search(r"\[([^\]]+)\]", location)
++    if match and config.all_versions:
++        if match.group(1) not in versions:
++            raise ValueError(f"cases.csv references unknown version section '{match.group(1)}'")
++        return [location.replace(match.group(0), v) for v in versions[match.group(1)]]
++    elif match:
++        # Version templates are meaningful only when explicitly expanded.
++        # Sending the raw "[SECTION]" path can never find a real file.
++        return None
++    else:
++        return [location]
++
++
+ def parse_cases(config: ScanConfig) -> list[Case]:
+     """Parse cases.csv and return test cases filtered by config.
+ 
+@@ -67,12 +103,7 @@ def parse_cases(config: ScanConfig) -> list[Case]:
+     """
+     rows = _load_csv()
+ 
+-    # Build replacements dict for placeholder expansion
+-    replacements: dict[str, str] = {}
+-    if config.url:
+-        hostname = urlsplit(config.url).hostname or ""
+-        replacements["HOST"] = hostname
+-        replacements["DOMAIN"] = hostname
++    replacements = _build_replacements(config)
+ 
+     # Load versions for expansion
+     versions = load_versions() if config.all_versions else {}
+@@ -102,24 +133,9 @@ def parse_cases(config: ScanConfig) -> list[Case]:
+         if config.type_filter and file_type.value.lower() != config.type_filter.lower():
+             continue
+ 
+-        # Placeholder expansion ({HOST}, etc.)
+-        for variable in re.findall(r"\{[^}]+\}", location):
+-            key = variable[1:-1]
+-            if key in replacements:
+-                location = location.replace(variable, replacements[key])
+-
+-        # Version expansion ([SECTION] patterns)
+-        match = re.search(r"\[([^\]]+)\]", location)
+-        if match and config.all_versions:
+-            if match.group(1) not in versions:
+-                raise ValueError(f"cases.csv references unknown version section '{match.group(1)}'")
+-            locations = [location.replace(match.group(0), v) for v in versions[match.group(1)]]
+-        elif match:
+-            # Version templates are meaningful only when explicitly expanded.
+-            # Sending the raw "[SECTION]" path can never find a real file.
++        locations = _expand_location(location, replacements, config, versions)
++        if locations is None:
+             continue
+-        else:
+-            locations = [location]
+         # A comma-separated OS field describes one case compatible with any of
+         # those systems; it must not fan out into duplicate requests.
+         case_os = ", ".join(os_values)

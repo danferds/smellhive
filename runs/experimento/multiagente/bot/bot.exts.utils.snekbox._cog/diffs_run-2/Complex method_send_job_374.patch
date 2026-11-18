@@ -1,0 +1,57 @@
+diff --git a/bot/exts/utils/snekbox/_cog.py b/bot/exts/utils/snekbox/_cog.py
+index 398af25d..783c765c 100644
+--- a/bot/exts/utils/snekbox/_cog.py
++++ b/bot/exts/utils/snekbox/_cog.py
+@@ -372,6 +372,28 @@ class Snekbox(Cog):
+ 
+         return FilteredFiles(allowed, blocked)
+ 
++    def _add_eof_and_output_warnings(self, msg: str, result: EvalResult, output: str) -> str:
++        """Add EOF input warning and output block to the message."""
++        # This is done to make sure the last line of output contains the error
++        # and the error is not manually printed by the author with a syntax error.
++        if result.stdout.rstrip().endswith("EOFError: EOF when reading a line") and result.returncode == 1:
++            msg += "\n:warning: Note: `input` is not supported by the bot :warning:\n"
++
++        # Skip output if it's empty and there are file uploads
++        if result.stdout or not result.has_files:
++            msg += f"\n```ansi\n{output}\n```"
++        return msg
++
++    def _add_paste_link_and_files_error(self, msg: str, paste_link: str | None, result: EvalResult) -> str:
++        """Add paste link and files error message to the output."""
++        if paste_link:
++            msg += f"\nFull output: {paste_link}"
++
++        # Additional files error message after output
++        if files_error := result.files_error_message:
++            msg += f"\n{files_error}"
++        return msg
++
+     @lock_arg("snekbox.send_job", "ctx", attrgetter("author.id"), raise_error=True)
+     async def send_job(self, ctx: Context, job: EvalJob) -> Message:
+         """
+@@ -394,21 +416,9 @@ class Snekbox(Cog):
+             status_msg = result.get_status_message(job)
+             msg = f"{result.status_emoji} {status_msg}.\n"
+ 
+-            # This is done to make sure the last line of output contains the error
+-            # and the error is not manually printed by the author with a syntax error.
+-            if result.stdout.rstrip().endswith("EOFError: EOF when reading a line") and result.returncode == 1:
+-                msg += "\n:warning: Note: `input` is not supported by the bot :warning:\n"
+-
+-            # Skip output if it's empty and there are file uploads
+-            if result.stdout or not result.has_files:
+-                msg += f"\n```ansi\n{output}\n```"
+-
+-            if paste_link:
+-                msg += f"\nFull output: {paste_link}"
++            msg = self._add_eof_and_output_warnings(msg, result, output)
+ 
+-            # Additional files error message after output
+-            if files_error := result.files_error_message:
+-                msg += f"\n{files_error}"
++            msg = self._add_paste_link_and_files_error(msg, paste_link, result)
+ 
+             # Split text files
+             text_files = [f for f in result.files if f.suffix in TXT_LIKE_FILES]

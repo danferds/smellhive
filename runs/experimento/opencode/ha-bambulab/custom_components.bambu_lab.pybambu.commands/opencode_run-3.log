@@ -1,0 +1,83 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/commands.py
+[0m
+[0m$ [0mawk '{if (length($0) > 100) print NR": "length($0)" chars: "$0}' /tmp/py-smell-fzha3qm8/worktree/custom_components/bambu_lab/pybambu/commands.py
+3: 103 chars:     "system": {"sequence_id": "0", "command": "ledctrl", "led_node": "chamber_light", "led_mode": "on",
+6: 104 chars:     "system": {"sequence_id": "0", "command": "ledctrl", "led_node": "chamber_light", "led_mode": "off",
+9: 104 chars:     "system": {"sequence_id": "0", "command": "ledctrl", "led_node": "chamber_light2", "led_mode": "on",
+12: 105 chars:     "system": {"sequence_id": "0", "command": "ledctrl", "led_node": "chamber_light2", "led_mode": "off",
+16: 103 chars:     "system": {"sequence_id": "0", "command": "ledctrl", "led_node": "heatbed_light", "led_mode": "on",
+19: 104 chars:     "system": {"sequence_id": "0", "command": "ledctrl", "led_node": "heatbed_light", "led_mode": "off",
+51: 111 chars:         "url": "https://public-cdn.bblmw.com/upgrade/device/{model}/{version}/product/{hash}/{stamp}.json.sig",
+156: 130 chars: MOVE_AXIS_GCODE = "M211 S\nM211 X1 Y1 Z1\nM1002 push_ref_mode\nG91 \nG1 {axis}{distance}.0 F{speed}\nM1002 pop_ref_mode\nM211 R\n"
+162: 106 chars: GET_ACCESSORIES = {"system": {"sequence_id": "0", "command": "get_accessories", "accessory_type": "none"}}
+165: 104 chars: PROMPT_SOUND_ENABLE  = {"print" : {"sequence_id": "0", "command": "print_option", "sound_enable": True}}
+166: 105 chars: PROMPT_SOUND_DISABLE = {"print" : {"sequence_id": "0", "command": "print_option", "sound_enable": False}}
+169: 104 chars: BUZZER_SET_SILENT  = {"print" : {"sequence_id": "0", "command": "buzzer_ctrl", "mode": 0, "reason": ""}}
+170: 104 chars: BUZZER_SET_ALARM   = {"print" : {"sequence_id": "0", "command": "buzzer_ctrl", "mode": 1, "reason": ""}}
+171: 104 chars: BUZZER_SET_BEEPING = {"print" : {"sequence_id": "0", "command": "buzzer_ctrl", "mode": 2, "reason": ""}}
+173: 113 chars: AIRDUCT_SET_MODE_TEMPLATE = {"print": {"sequence_id": "0", "command": "set_airduct", "modeId": 0, "submode": -1}}
+[0m
+The issue is that line 15 (as reported by DPy) is actually part of a multi-line statement. Let me check the exact content and fix the long lines:
+[0m$ [0mawk 'NR==15{printf "Line 15: %d chars\n", length($0)}' /tmp/py-smell-fzha3qm8/worktree/custom_components/bambu_lab/pybambu/commands.py
+Line 15: 20 chars
+[0m
+[0m$ [0mcat -A /tmp/py-smell-fzha3qm8/worktree/custom_components/bambu_lab/pybambu/commands.py | sed -n '15p'
+HEATBED_LIGHT_ON = {$
+[0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/commands.py[90m [limit=20][0m
+Now I see the issue. DPy reports the statement starting at line 15 (`HEATBED_LIGHT_ON = {`) as having 175 chars total (spanning multiple lines). The long line 16 (103 chars) needs to be broken up. Let me refactor the `HEATBED_LIGHT_ON` and `HEATBED_LIGHT_OFF` definitions to keep all lines under 100 chars.
+[0m
+[0m← [0mEdit custom_components/bambu_lab/pybambu/commands.py
+Index: /tmp/py-smell-fzha3qm8/worktree/custom_components/bambu_lab/pybambu/commands.py
+===================================================================
+--- /tmp/py-smell-fzha3qm8/worktree/custom_components/bambu_lab/pybambu/commands.py
++++ /tmp/py-smell-fzha3qm8/worktree/custom_components/bambu_lab/pybambu/commands.py
+@@ -12,13 +12,17 @@
+     "system": {"sequence_id": "0", "command": "ledctrl", "led_node": "chamber_light2", "led_mode": "off",
+                "led_on_time": 500, "led_off_time": 500, "loop_times": 0, "interval_time": 0}}
+ 
+ HEATBED_LIGHT_ON = {
+-    "system": {"sequence_id": "0", "command": "ledctrl", "led_node": "heatbed_light", "led_mode": "on",
+-               "led_on_time": 0, "led_off_time": 0, "loop_times": 0, "interval_time": 0}}
++    "system": {
++        "sequence_id": "0", "command": "ledctrl", "led_node": "heatbed_light", "led_mode": "on",
++        "led_on_time": 0, "led_off_time": 0, "loop_times": 0, "interval_time": 0
++    }}
+ HEATBED_LIGHT_OFF = {
+-    "system": {"sequence_id": "0", "command": "ledctrl", "led_node": "heatbed_light", "led_mode": "off",
+-               "led_on_time": 0, "led_off_time": 0, "loop_times": 0, "interval_time": 0}}
++    "system": {
++        "sequence_id": "0", "command": "ledctrl", "led_node": "heatbed_light", "led_mode": "off",
++        "led_on_time": 0, "led_off_time": 0, "loop_times": 0, "interval_time": 0
++    }}
+ 
+ SPEED_PROFILE_TEMPLATE = {"print": {"sequence_id": "0", "command": "print_speed", "param": ""}}
+ 
+ GET_VERSION = {"info": {"sequence_id": "0", "command": "get_version"}}
+
+[0m
+[0m$ [0mawk '{if (length($0) > 100) print NR": "length($0)" chars: "$0}' /tmp/py-smell-fzha3qm8/worktree/custom_components/bambu_lab/pybambu/commands.py
+3: 103 chars:     "system": {"sequence_id": "0", "command": "ledctrl", "led_node": "chamber_light", "led_mode": "on",
+6: 104 chars:     "system": {"sequence_id": "0", "command": "ledctrl", "led_node": "chamber_light", "led_mode": "off",
+9: 104 chars:     "system": {"sequence_id": "0", "command": "ledctrl", "led_node": "chamber_light2", "led_mode": "on",
+12: 105 chars:     "system": {"sequence_id": "0", "command": "ledctrl", "led_node": "chamber_light2", "led_mode": "off",
+55: 111 chars:         "url": "https://public-cdn.bblmw.com/upgrade/device/{model}/{version}/product/{hash}/{stamp}.json.sig",
+160: 130 chars: MOVE_AXIS_GCODE = "M211 S\nM211 X1 Y1 Z1\nM1002 push_ref_mode\nG91 \nG1 {axis}{distance}.0 F{speed}\nM1002 pop_ref_mode\nM211 R\n"
+166: 106 chars: GET_ACCESSORIES = {"system": {"sequence_id": "0", "command": "get_accessories", "accessory_type": "none"}}
+169: 104 chars: PROMPT_SOUND_ENABLE  = {"print" : {"sequence_id": "0", "command": "print_option", "sound_enable": True}}
+170: 105 chars: PROMPT_SOUND_DISABLE = {"print" : {"sequence_id": "0", "command": "print_option", "sound_enable": False}}
+173: 104 chars: BUZZER_SET_SILENT  = {"print" : {"sequence_id": "0", "command": "buzzer_ctrl", "mode": 0, "reason": ""}}
+174: 104 chars: BUZZER_SET_ALARM   = {"print" : {"sequence_id": "0", "command": "buzzer_ctrl", "mode": 1, "reason": ""}}
+175: 104 chars: BUZZER_SET_BEEPING = {"print" : {"sequence_id": "0", "command": "buzzer_ctrl", "mode": 2, "reason": ""}}
+177: 113 chars: AIRDUCT_SET_MODE_TEMPLATE = {"print": {"sequence_id": "0", "command": "set_airduct", "modeId": 0, "submode": -1}}
+[0m
+The HEATBED_LIGHT_ON/HEATBED_LIGHT_OFF lines are now under 100 chars. Let me verify the result looks correct:
+[0m→ [0mRead custom_components/bambu_lab/pybambu/commands.py[90m [offset=14, limit=12][0m
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('/tmp/py-smell-fzha3qm8/worktree/custom_components/bambu_lab/pybambu/commands.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Done. The `HEATBED_LIGHT_ON` and `HEATBED_LIGHT_OFF` dictionary definitions (starting at line 15) were refactored by nesting the `"system"` dict on its own indented block, keeping all individual lines under 100 characters while preserving the identical data structure. Python syntax is valid.

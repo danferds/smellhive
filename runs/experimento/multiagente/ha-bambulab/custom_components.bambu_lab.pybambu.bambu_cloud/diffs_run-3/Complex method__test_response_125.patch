@@ -1,0 +1,45 @@
+diff --git a/custom_components/bambu_lab/pybambu/bambu_cloud.py b/custom_components/bambu_lab/pybambu/bambu_cloud.py
+index 10e368e..b8ccb0a 100644
+--- a/custom_components/bambu_lab/pybambu/bambu_cloud.py
++++ b/custom_components/bambu_lab/pybambu/bambu_cloud.py
+@@ -84,6 +84,20 @@ class CsrfObtainError(Exception):
+         self.error_code = 403
+ 
+ 
++def _check_response_errors(response, return400):
++    if response.status_code == 429 and 'cloudflare' in response.text:
++        LOGGER.error("TEMPORARY 429 BLOCK BY CLOUDFLARE")
++        raise CloudflareError(response.status_code, response.text)
++    elif response.status_code == 400 and not return400:
++        LOGGER.error(f"Connection failed with error code: {response.status_code}")
++        LOGGER.debug(f"Response: '{response.text}'")
++        raise PermissionError(response.status_code, response.text)
++    elif response.status_code > 400:
++        LOGGER.error(f"Connection failed with error code: {response.status_code}")
++        LOGGER.debug(f"Response: '{response.text}'")
++        raise PermissionError(response.status_code, response.text)
++
++
+ @dataclass
+ class BambuCloud:
+   
+@@ -132,18 +146,8 @@ class BambuCloud:
+             # never issues. Callers can recover by falling back to code login.
+             LOGGER.error("BLOCKED BY CSRF COOKIE REQUIREMENT")
+             raise CsrfError()
+-        elif response.status_code == 429 and 'cloudflare' in response.text:
+-            LOGGER.error("TEMPORARY 429 BLOCK BY CLOUDFLARE")
+-            raise CloudflareError(response.status_code, response.text)
+-        elif response.status_code == 400 and not return400:
+-            LOGGER.error(f"Connection failed with error code: {response.status_code}")
+-            LOGGER.debug(f"Response: '{response.text}'")
+-            raise PermissionError(response.status_code, response.text)
+-        elif response.status_code > 400:
+-            LOGGER.error(f"Connection failed with error code: {response.status_code}")
+-            LOGGER.debug(f"Response: '{response.text}'")
+-            raise PermissionError(response.status_code, response.text)
+         
++        _check_response_errors(response, return400)
+         LOGGER.debug(f"Response: {response.status_code}")
+ 
+     def _get(self, urlenum: BambuUrl):

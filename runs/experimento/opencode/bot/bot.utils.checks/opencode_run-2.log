@@ -1,0 +1,30 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/utils/checks.py[90m [offset=110, limit=20][0m
+[0m→ [0mRead bot/utils/checks.py
+[0m
+[0m← [0mEdit bot/utils/checks.py
+Index: /tmp/py-smell-cey9qnxn/worktree/bot/utils/checks.py
+===================================================================
+--- /tmp/py-smell-cey9qnxn/worktree/bot/utils/checks.py
++++ /tmp/py-smell-cey9qnxn/worktree/bot/utils/checks.py
+@@ -115,11 +115,11 @@
+     False is always returns if the context is outside a guild.
+     """
+     try:
+         return not await has_any_role(*roles).predicate(ctx)
+-    except NoPrivateMessage:
+-        return False
+-    except CheckFailure:
++    except CheckFailure as e:
++        if isinstance(e, NoPrivateMessage):
++            return False
+         return True
+ 
+ 
+ def cooldown_with_role_bypass(
+
+[0m
+[0m→ [0mRead bot/utils/checks.py[90m [offset=110, limit=15][0m
+Fixed. Replaced the two separate `except` blocks (`except NoPrivateMessage: return False` / `except CheckFailure: return True`) with a single `except CheckFailure as e:` block that uses `isinstance` to distinguish between `NoPrivateMessage` and other `CheckFailure` exceptions. This preserves the original behavior — `NoPrivateMessage` returns `False`, other `CheckFailure` returns `True` — while eliminating the empty catch block DPy flagged.

@@ -1,0 +1,150 @@
+diff --git a/panoptic/core.py b/panoptic/core.py
+index b704ca3..f250d64 100644
+--- a/panoptic/core.py
++++ b/panoptic/core.py
+@@ -76,6 +76,14 @@ _CHECKPOINT_CONFIG_EXCLUSIONS = frozenset(
+ QUEUE_GET_TIMEOUT = 0.1
+ 
+ 
++class _ProcessOutput:
++    """Group text output and progress reporting for _process_case."""
++
++    def __init__(self, text_out: TextFormatter, progress: Progress | None = None) -> None:
++        self.text_out = text_out
++        self.progress = progress
++
++
+ def process_path(config: ScanConfig, location: str) -> str:
+     """Apply all path transformations (prefix, postfix, replace_slash, base64)."""
+     if config.replace_slash:
+@@ -433,8 +441,7 @@ class Scanner:
+                                 client,
+                                 request_params,
+                                 queue,
+-                                scan_out,
+-                                progress_ctx,
++                                _ProcessOutput(scan_out, progress_ctx),
+                             )
+                             if processed:
+                                 self.total_processed += 1
+@@ -527,8 +534,7 @@ class Scanner:
+         client: NetworkClient,
+         request_params: str,
+         queue: asyncio.Queue[Case],
+-        text_out: TextFormatter,
+-        progress: Progress | None = None,
++        output: _ProcessOutput,
+     ) -> bool:
+         """Process a single case: fetch, compare, record result."""
+         if self.config.random_delay:
+@@ -545,7 +551,7 @@ class Scanner:
+         payload_str = build_payload(self.config, case.location, request_params)
+ 
+         if self.config.verbose:
+-            text_out.write_verbose(f"Trying '{case.location}'")
++            output.text_out.write_verbose(f"Trying '{case.location}'")
+ 
+         fuzz_hdrs = self._fuzz_headers(case.location)
+         response = await self._fetch(client, self._base_url, payload_str, headers=fuzz_hdrs)
+@@ -595,7 +601,7 @@ class Scanner:
+                 content_length=len(html),
+             )
+             self.results.append(result)
+-            text_out.write_found(result)
++            output.text_out.write_found(result)
+ 
+             async with self._first_found_lock:
+                 if not self.first_found:
+@@ -603,12 +609,12 @@ class Scanner:
+                     if case.os and not self.restrict_os:
+                         if self.config.automatic:
+                             self.restrict_os = case.os
+-                            text_out.write_info(f"Automatically restricting to OS: {case.os}")
++                            output.text_out.write_info(f"Automatically restricting to OS: {case.os}")
+                         else:
+                             # Hold pause lock to block other workers during prompt
+                             async with self._pause_lock:
+-                                if progress is not None:
+-                                    progress.stop()
++                                if output.progress is not None:
++                                    output.progress.stop()
+                                 try:
+                                     try:
+                                         answer = await asyncio.to_thread(
+@@ -622,8 +628,8 @@ class Scanner:
+                                     if answer.strip().lower() in ("", "y", "yes"):
+                                         self.restrict_os = case.os
+                                 finally:
+-                                    if progress is not None:
+-                                        progress.start()
++                                    if output.progress is not None:
++                                        output.progress.start()
+ 
+             if self.config.write_files and html:
+                 self._write_file(case, html)
+diff --git a/tests/test_core.py b/tests/test_core.py
+index 3c8136f..df06d6b 100644
+--- a/tests/test_core.py
++++ b/tests/test_core.py
+@@ -13,6 +13,7 @@ import pytest
+ 
+ from panoptic.core import (
+     Scanner,
++    _ProcessOutput,
+     build_payload,
+     checkpoint_fingerprint,
+     load_checkpoint,
+@@ -353,7 +354,7 @@ class TestFirstFoundRace:
+             patch("panoptic.core.is_match", return_value=True),
+         ):
+             await asyncio.gather(
+-                *[scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out) for case in cases]
++                *[scanner._process_case(case, AsyncMock(), "file=test.txt", queue, _ProcessOutput(text_out)) for case in cases]
+             )
+ 
+         assert scanner.restrict_os == "*NIX"
+@@ -446,7 +447,7 @@ class TestMatchString:
+             patch.object(scanner, "_fetch", return_value=mock_response),
+             patch("panoptic.core.is_match", return_value=True),
+         ):
+-            await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
++            await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, _ProcessOutput(text_out))
+ 
+         assert len(scanner.results) == 0
+ 
+@@ -478,7 +479,7 @@ class TestMatchString:
+             patch.object(scanner, "_fetch", return_value=mock_response),
+             patch("panoptic.core.is_match", return_value=True),
+         ):
+-            await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
++            await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, _ProcessOutput(text_out))
+ 
+         assert len(scanner.results) == 1
+         assert scanner.results[0].found is True
+@@ -508,7 +509,7 @@ class TestMatchString:
+         case = Case(location="/etc/passwd", os="*NIX")
+ 
+         with patch.object(scanner, "_fetch", return_value=mock_response):
+-            await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
++            await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, _ProcessOutput(text_out))
+ 
+         assert len(scanner.results) == 0
+ 
+@@ -534,7 +535,7 @@ class TestMatchString:
+         case = Case(location="/etc/passwd", os="*NIX")
+         text_out = AsyncMock()
+         with patch.object(scanner, "_fetch", return_value=mock_response):
+-            processed = await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
++            processed = await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, _ProcessOutput(text_out))
+ 
+         assert processed is True
+         assert scanner.results == []
+@@ -566,7 +567,7 @@ class TestInteractiveRestriction:
+                 AsyncMock(),
+                 "file=x",
+                 asyncio.Queue(),
+-                TextFormatter(io.StringIO()),
++                _ProcessOutput(TextFormatter(io.StringIO())),
+             )
+ 
+         assert scanner.restrict_os is None

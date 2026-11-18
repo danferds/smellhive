@@ -1,0 +1,28 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead panoptic/network.py
+[0m✱ [0mGrep "import logging|logger\s*=\s*"[90m in panoptic · 0 matches[0m
+[0m✱ [0mGrep "import logging|logger\s*=|print\("[90m in . · 78 matches[0m
+[0m
+[0m← [0mEdit panoptic/network.py
+Index: /tmp/py-smell-e9gcs4cg/worktree/panoptic/network.py
+===================================================================
+--- /tmp/py-smell-e9gcs4cg/worktree/panoptic/network.py
++++ /tmp/py-smell-e9gcs4cg/worktree/panoptic/network.py
+@@ -90,9 +90,10 @@
+         return await self._client.get(url, headers=headers)
+     except (httpx.ConnectError, httpx.ConnectTimeout):
+         if attempt >= self.config.retries:
+             return None
+-    except httpx.HTTPError:
++    except httpx.HTTPError as exc:
++        print(f"[!] HTTP error fetching {url}: {exc}", file=sys.stderr)
+         return None
+ 
+ return None
+ 
+
+[0m
+[0m→ [0mRead panoptic/network.py[90m [offset=90, limit=8][0m
+The `except httpx.HTTPError:` block on line 94 now logs the error to stderr (following the project's `print("[!] ...", file=sys.stderr)` convention) before returning `None`, eliminating the empty catch block smell.

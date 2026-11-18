@@ -1,0 +1,25 @@
+diff --git a/panoptic/output.py b/panoptic/output.py
+index 2ff6e05..2c8d09f 100644
+--- a/panoptic/output.py
++++ b/panoptic/output.py
+@@ -5,6 +5,7 @@ Supports text (rich), JSON, and CSV output formats.
+ 
+ from __future__ import annotations
+ 
++import contextlib
+ import csv
+ import json
+ import sys
+@@ -58,11 +59,8 @@ def _redact_field(url: str) -> str:
+     if url.lower().startswith(("http://", "https://")):
+         return redact_url(url)
+     # JSON body: redact every leaf value, preserving container structure and keys.
+-    try:
++    with contextlib.suppress(json.JSONDecodeError, ValueError):
+         obj = json.loads(url)
+-    except (json.JSONDecodeError, ValueError):
+-        pass
+-    else:
+         if isinstance(obj, (dict, list)):
+             return json.dumps(_redact_json_values(obj))
+         # Bare JSON scalar (number, quoted string, bool, null): nothing structural

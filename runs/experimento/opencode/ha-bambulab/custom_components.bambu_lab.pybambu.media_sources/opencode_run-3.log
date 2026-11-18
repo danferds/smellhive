@@ -1,0 +1,42 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/media_sources.py[90m [offset=655, limit=40][0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/media_sources.py[90m [limit=30, offset=1][0m
+I'll refactor the complex conditional by extracting it into a private static helper method with a descriptive name.
+[0m
+[0m← [0mEdit custom_components/bambu_lab/pybambu/media_sources.py
+Index: /tmp/py-smell-zze0u4_2/worktree/custom_components/bambu_lab/pybambu/media_sources.py
+===================================================================
+--- /tmp/py-smell-zze0u4_2/worktree/custom_components/bambu_lab/pybambu/media_sources.py
++++ /tmp/py-smell-zze0u4_2/worktree/custom_components/bambu_lab/pybambu/media_sources.py
+@@ -663,16 +663,20 @@
+ 
+     return dedupe_remote_files(files)
+ 
+ @staticmethod
+-def _download_request(remote_file: RemoteMediaFile) -> dict[str, Any]:
+-    normalized_path = remote_file.path.replace("\\", "/")
+-    if normalized_path and (
++def _is_non_trivial_path(normalized_path: str, basename: str) -> bool:
++    return (
+         normalized_path.startswith("/")
+         or normalized_path.startswith("mem:")
+         or "/" in normalized_path
+-        or normalized_path != remote_file.basename
+-    ):
++        or normalized_path != basename
++    )
++
++@staticmethod
++def _download_request(remote_file: RemoteMediaFile) -> dict[str, Any]:
++    normalized_path = remote_file.path.replace("\\", "/")
++    if normalized_path and Tcp6000MediaSource._is_non_trivial_path(normalized_path, remote_file.basename):
+         return {"path": normalized_path, "offset": 0}
+     return {"file": remote_file.basename, "offset": 0}
+ 
+ def download_file(
+
+[0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/media_sources.py[90m [limit=25, offset=666][0m
+Done. The complex conditional at line 669 was extracted into a private static method `_is_non_trivial_path` that encapsulates the 4 conditions. The `_download_request` method now has a single condition, making it simpler and more readable while preserving behavior.

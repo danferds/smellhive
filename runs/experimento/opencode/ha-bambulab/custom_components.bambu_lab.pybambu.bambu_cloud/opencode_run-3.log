@@ -1,0 +1,84 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/bambu_cloud.py[90m [offset=115, limit=45][0m
+Let me read the full method and understand its structure.
+[0m→ [0mRead custom_components/bambu_lab/pybambu/bambu_cloud.py[90m [limit=40, offset=1][0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/bambu_cloud.py[90m [limit=30, offset=40][0m
+[0m✱ [0mGrep "class (CsrfError|PermissionError)"[90m in custom_components/bambu_lab/pybambu/bambu_cloud.py · 1 match[0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/bambu_cloud.py[90m [limit=30, offset=70][0m
+[0m✱ [0mGrep "PermissionError"[90m in custom_components/bambu_lab/pybambu · 2 matches[0m
+Now I'll refactor `_test_response` by extracting the complex boolean conditions into private helper methods, and using early-return `if` statements instead of the `elif` chain. This reduces the method's cyclomatic complexity from 10 to 6.
+[0m
+[0m← [0mEdit custom_components/bambu_lab/pybambu/bambu_cloud.py
+Index: /tmp/py-smell-hkai57l7/worktree/custom_components/bambu_lab/pybambu/bambu_cloud.py
+===================================================================
+--- /tmp/py-smell-hkai57l7/worktree/custom_components/bambu_lab/pybambu/bambu_cloud.py
++++ /tmp/py-smell-hkai57l7/worktree/custom_components/bambu_lab/pybambu/bambu_cloud.py
+@@ -121,30 +121,41 @@
+         headers = self._get_headers()
+     headers['Authorization'] = f"Bearer {self._auth_token}"
+     return headers
+ 
++def _is_cloudflare_block(self, response):
++    return response.status_code == 403 and 'cloudflare' in response.text
++
++def _is_csrf_block(self, response):
++    return response.status_code == 403 and 'missing_cookie' in response.text
++
++def _is_cloudflare_429(self, response):
++    return response.status_code == 429 and 'cloudflare' in response.text
++
++def _is_bad_request(self, response, return400):
++    return response.status_code == 400 and not return400
++
++def _is_server_error(self, response):
++    return response.status_code > 400
++
+ def _test_response(self, response, return400=False):
+-    # Check specifically for cloudflare block
+-    if response.status_code == 403 and 'cloudflare' in response.text:
++    if self._is_cloudflare_block(response):
+         LOGGER.error("BLOCKED BY CLOUDFLARE")
+         raise CloudflareError()
+-    elif response.status_code == 403 and 'missing_cookie' in response.text:
+-        # bambulab.com (the website host) requires a CSRF cookie that the API host
+-        # never issues. Callers can recover by falling back to code login.
++    if self._is_csrf_block(response):
+         LOGGER.error("BLOCKED BY CSRF COOKIE REQUIREMENT")
+         raise CsrfError()
+-    elif response.status_code == 429 and 'cloudflare' in response.text:
++    if self._is_cloudflare_429(response):
+         LOGGER.error("TEMPORARY 429 BLOCK BY CLOUDFLARE")
+         raise CloudflareError(response.status_code, response.text)
+-    elif response.status_code == 400 and not return400:
++    if self._is_bad_request(response, return400):
+         LOGGER.error(f"Connection failed with error code: {response.status_code}")
+         LOGGER.debug(f"Response: '{response.text}'")
+         raise PermissionError(response.status_code, response.text)
+-    elif response.status_code > 400:
++    if self._is_server_error(response):
+         LOGGER.error(f"Connection failed with error code: {response.status_code}")
+         LOGGER.debug(f"Response: '{response.text}'")
+         raise PermissionError(response.status_code, response.text)
+-    
+     LOGGER.debug(f"Response: {response.status_code}")
+ 
+ def _get(self, urlenum: BambuUrl):
+     try:
+
+[0m
+Let me verify the edit looks correct:
+[0m→ [0mRead custom_components/bambu_lab/pybambu/bambu_cloud.py[90m [limit=60, offset=125][0m
+The refactoring preserves the same behavior: each extracted condition matches the original compound boolean, and the early-return `if` statements (instead of `elif`) are equivalent because each branch raises an exception, making fall-through impossible.
+
+Let me quickly verify the file still parses correctly:
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('custom_components/bambu_lab/pybambu/bambu_cloud.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Done. The refactoring:
+
+1. **Extracted** each compound boolean condition into a private helper method (`_is_cloudflare_block`, `_is_csrf_block`, `_is_cloudflare_429`, `_is_bad_request`, `_is_server_error`), each with complexity ≤ 3.
+
+2. **Replaced** the `if/elif/elif/elif/elif` chain with standalone `if` statements with early returns. Each `if` now evaluates a single method call (1 decision point), bringing `_test_response`'s cyclomatic complexity from 10 down to 6 (5 `if` + base 1).

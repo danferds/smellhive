@@ -1,0 +1,18 @@
+diff --git a/bot/exts/info/codeblock/_parsing.py b/bot/exts/info/codeblock/_parsing.py
+index 033ddbc2..7fa37a20 100644
+--- a/bot/exts/info/codeblock/_parsing.py
++++ b/bot/exts/info/codeblock/_parsing.py
+@@ -107,9 +107,10 @@ def find_faulty_code_blocks(message: str) -> Sequence[CodeBlock] | None:
+             continue
+ 
+         is_python = is_python_code(groups["code"])
+-        if (groups["tick"] == BACKTICK
+-                or (language in PY_LANG_CODES and is_python)
+-                or len(groups["ticks"]) >= 2):
++        is_backtick_block = groups["tick"] == BACKTICK
++        is_python_lang_block = language in PY_LANG_CODES and is_python
++        has_long_ticks = len(groups["ticks"]) >= 2
++        if is_backtick_block or is_python_lang_block or has_long_ticks:
+             log.trace("Message has an invalid code block.")
+             code_block = CodeBlock(groups["code"], language, groups["ticks"], groups["tick"], is_python)
+             code_blocks.append(code_block)

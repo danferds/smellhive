@@ -1,0 +1,50 @@
+diff --git a/bot/exts/backend/error_handler.py b/bot/exts/backend/error_handler.py
+index 2b63ad65..b034ddad 100644
+--- a/bot/exts/backend/error_handler.py
++++ b/bot/exts/backend/error_handler.py
+@@ -63,39 +63,19 @@ class ErrorHandler(Cog):
+ 
+     @Cog.listener()
+     async def on_command_error(self, ctx: Context, e: errors.CommandError) -> None:
+-        """
+-        Provide generic command error handling.
+-
+-        Error handling is deferred to any local error handler, if present. This is done by
+-        checking for the presence of a `handled` attribute on the error.
+-
+-        Error handling emits a single error message in the invoking context `ctx` and a log message,
+-        prioritised as follows:
+-
+-        1. If the name fails to match a command:
+-            * If it matches shh+ or unshh+, the channel is silenced or unsilenced respectively.
+-              Otherwise if it matches a tag, the tag is invoked
+-            * If CommandNotFound is raised when invoking the tag (determined by the presence of the
+-              `invoked_from_error_handler` attribute), this error is treated as being unexpected
+-              and therefore sends an error message
+-        2. UserInputError: see `handle_user_input_error`
+-        3. CheckFailure: see `handle_check_failure`
+-        4. CommandOnCooldown: send an error message in the invoking context
+-        5. ResponseCodeError: see `handle_api_error`
+-        6. Otherwise, if not a DisabledCommand, handling is deferred to `handle_unexpected_error`
+-        """
++        """Handle command errors, deferring to local handlers and prioritising messages."""
+         command = ctx.command
+ 
+         if hasattr(e, "handled"):
+             log.trace(f"Command {command} had its error already handled locally; ignoring.")
+             return
+ 
+-        debug_message = (
+-            f"Command {command} invoked by {ctx.message.author} with error "
+-            f"{e.__class__.__name__}: {e}"
+-        )
++        author = ctx.message.author
++        error_class = e.__class__.__name__
++        debug_message = f"Command {command} invoked by {author} with error {error_class}: {e}"
+ 
+-        if isinstance(e, errors.CommandNotFound) and not getattr(ctx, "invoked_from_error_handler", False):
++        is_cmd_not_found = isinstance(e, errors.CommandNotFound)
++        if is_cmd_not_found and not getattr(ctx, "invoked_from_error_handler", False):
+             # We might not invoke a command from the error handler, but it's easier and safer to ensure
+             # this is always set rather than trying to get it exact, and shouldn't cause any issues.
+             ctx.invoked_from_error_handler = True

@@ -1,0 +1,244 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead panoptic/cases.py
+I need to refactor `parse_cases` into smaller methods and fix the long line (line 95 is actually 116 chars with indentation). Let me first verify the exact line lengths.
+[0m
+[0m$ [0mawk '{if (length > 100) print NR": "length" chars: "$0}' /tmp/py-smell-r2anxlbk/worktree/panoptic/cases.py
+11: 104 chars: from panoptic.utils import load_data_file, normalize_os_name, normalize_os_names, os_matches_restriction
+29: 120 chars:             raise ValueError(f"cases.csv line {i}: unknown type '{row['type']}', expected one of {sorted(VALID_TYPES)}")
+37: 116 chars:         raise ValueError(f"cases.csv: missing required columns {sorted(REQUIRED_COLUMNS)}, got {reader.fieldnames}")
+95: 116 chars:         if normalized_filter and not any(os_matches_restriction(os_val, normalized_filter) for os_val in os_values):
+127: 113 chars:                 Case(location=loc, os=case_os, category=category_val, software=software_val, file_type=file_type)
+[0m
+Now I'll refactor `parse_cases` into smaller helper methods and fix the long line. I'll extract `_build_replacements`, `_expand_placeholders`, and `_expand_versions` as helpers, and break up the long condition on line 95.
+[0m← [0mEdit panoptic/cases.py
+Index: /tmp/py-smell-r2anxlbk/worktree/panoptic/cases.py
+===================================================================
+--- /tmp/py-smell-r2anxlbk/worktree/panoptic/cases.py
++++ /tmp/py-smell-r2anxlbk/worktree/panoptic/cases.py
+@@ -58,24 +58,59 @@
+ 
+     return versions
+ 
+ 
++def _build_replacements(config: ScanConfig) -> dict[str, str]:
++    replacements: dict[str, str] = {}
++    if config.url:
++        hostname = urlsplit(config.url).hostname or ""
++        replacements["HOST"] = hostname
++        replacements["DOMAIN"] = hostname
++    return replacements
++
++
++def _matches_filters(row: dict[str, str], os_values: tuple[str, ...], config: ScanConfig) -> bool:
++    normalized_filter = normalize_os_name(config.os_filter)
++    if normalized_filter:
++        if not any(os_matches_restriction(os_val, normalized_filter) for os_val in os_values):
++            return False
++    if config.software_filter and row["software"].lower() != config.software_filter.lower():
++        return False
++    if config.category_filter and row["category"].lower() != config.category_filter.lower():
++        return False
++    if config.type_filter and FileType(row["type"]).value.lower() != config.type_filter.lower():
++        return False
++    return True
++
++
++def _expand_placeholders(location: str, replacements: dict[str, str]) -> str:
++    for variable in re.findall(r"\{[^}]+\}", location):
++        key = variable[1:-1]
++        if key in replacements:
++            location = location.replace(variable, replacements[key])
++    return location
++
++
++def _expand_versions(location: str, versions: dict[str, list[str]], all_versions: bool) -> list[str] | None:
++    match = re.search(r"\[([^\]]+)\]", location)
++    if match and all_versions:
++        if match.group(1) not in versions:
++            raise ValueError(f"cases.csv references unknown version section '{match.group(1)}'")
++        return [location.replace(match.group(0), v) for v in versions[match.group(1)]]
++    elif match:
++        return None
++    else:
++        return [location]
++
++
+ def parse_cases(config: ScanConfig) -> list[Case]:
+     """Parse cases.csv and return test cases filtered by config.
+ 
+     Validates CSV structure on load. Applies OS/software/category/type filters.
+     Expands {HOST} placeholders and [SECTION] version patterns.
+     """
+     rows = _load_csv()
+-
+-    # Build replacements dict for placeholder expansion
+-    replacements: dict[str, str] = {}
+-    if config.url:
+-        hostname = urlsplit(config.url).hostname or ""
+-        replacements["HOST"] = hostname
+-        replacements["DOMAIN"] = hostname
+-
+-    # Load versions for expansion
++    replacements = _build_replacements(config)
+     versions = load_versions() if config.all_versions else {}
+ 
+     cases: list[Case] = []
+ 
+@@ -85,43 +120,17 @@
+         category_val = row["category"]
+         file_type = FileType(row["type"])
+         location = row["path"]
+ 
+-        # Apply filters. The OS prefilter uses the same Unix-family hierarchy as
+-        # the runtime restriction (os_matches_restriction) so a "*NIX" filter
+-        # keeps FreeBSD/OS X/... cases and a specific Unix filter still keeps the
+-        # generic "*NIX" cases — otherwise the list would silently drop cases the
+-        # scan would actually test.
+-        normalized_filter = normalize_os_name(config.os_filter)
+-        if normalized_filter and not any(os_matches_restriction(os_val, normalized_filter) for os_val in os_values):
++        if not _matches_filters(row, os_values, config):
+             continue
+-        if config.software_filter and software_val.lower() != config.software_filter.lower():
+-            continue
+-        if config.category_filter and category_val.lower() != config.category_filter.lower():
+-            continue
+-        if config.type_filter and file_type.value.lower() != config.type_filter.lower():
+-            continue
+ 
+-        # Placeholder expansion ({HOST}, etc.)
+-        for variable in re.findall(r"\{[^}]+\}", location):
+-            key = variable[1:-1]
+-            if key in replacements:
+-                location = location.replace(variable, replacements[key])
++        location = _expand_placeholders(location, replacements)
+ 
+-        # Version expansion ([SECTION] patterns)
+-        match = re.search(r"\[([^\]]+)\]", location)
+-        if match and config.all_versions:
+-            if match.group(1) not in versions:
+-                raise ValueError(f"cases.csv references unknown version section '{match.group(1)}'")
+-            locations = [location.replace(match.group(0), v) for v in versions[match.group(1)]]
+-        elif match:
+-            # Version templates are meaningful only when explicitly expanded.
+-            # Sending the raw "[SECTION]" path can never find a real file.
++        locations = _expand_versions(location, versions, config.all_versions)
++        if locations is None:
+             continue
+-        else:
+-            locations = [location]
+-        # A comma-separated OS field describes one case compatible with any of
+-        # those systems; it must not fan out into duplicate requests.
++
+         case_os = ", ".join(os_values)
+         for loc in locations:
+             cases.append(
+                 Case(location=loc, os=case_os, category=category_val, software=software_val, file_type=file_type)
+
+[0m
+Now let me verify the result:
+[0m$ [0mawk '{if (length > 100) print NR": "length" chars: "$0}' /tmp/py-smell-r2anxlbk/worktree/panoptic/cases.py
+11: 104 chars: from panoptic.utils import load_data_file, normalize_os_name, normalize_os_names, os_matches_restriction
+29: 120 chars:             raise ValueError(f"cases.csv line {i}: unknown type '{row['type']}', expected one of {sorted(VALID_TYPES)}")
+37: 116 chars:         raise ValueError(f"cases.csv: missing required columns {sorted(REQUIRED_COLUMNS)}, got {reader.fieldnames}")
+93: 108 chars: def _expand_versions(location: str, versions: dict[str, list[str]], all_versions: bool) -> list[str] | None:
+136: 113 chars:                 Case(location=loc, os=case_os, category=category_val, software=software_val, file_type=file_type)
+[0m
+[0m$ [0mpython3 -c "
+import ast, sys
+with open('/tmp/py-smell-r2anxlbk/worktree/panoptic/cases.py') as f:
+    tree = ast.parse(f.read())
+for node in ast.walk(tree):
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        name = node.name
+        lineno = node.lineno
+        end_lineno = node.end_lineno
+        print(f'{name}: lines {lineno}-{end_lineno} ({end_lineno - lineno + 1} lines)')
+"
+_expand_os_values: lines 17-19 (3 lines)
+_validate_csv: lines 22-29 (8 lines)
+_load_csv: lines 32-40 (9 lines)
+load_versions: lines 43-59 (17 lines)
+_build_replacements: lines 62-68 (7 lines)
+_matches_filters: lines 71-82 (12 lines)
+_expand_placeholders: lines 85-90 (6 lines)
+_expand_versions: lines 93-102 (10 lines)
+parse_cases: lines 105-139 (35 lines)
+load_custom_list: lines 142-152 (11 lines)
+list_values: lines 155-173 (19 lines)
+list_all_files: lines 176-182 (7 lines)
+[0m
+I introduced a couple of new long lines. Let me fix those too:
+[0m← [0mEdit panoptic/cases.py
+Index: /tmp/py-smell-r2anxlbk/worktree/panoptic/cases.py
+===================================================================
+--- /tmp/py-smell-r2anxlbk/worktree/panoptic/cases.py
++++ /tmp/py-smell-r2anxlbk/worktree/panoptic/cases.py
+@@ -89,9 +89,11 @@
+             location = location.replace(variable, replacements[key])
+     return location
+ 
+ 
+-def _expand_versions(location: str, versions: dict[str, list[str]], all_versions: bool) -> list[str] | None:
++def _expand_versions(
++    location: str, versions: dict[str, list[str]], all_versions: bool
++) -> list[str] | None:
+     match = re.search(r"\[([^\]]+)\]", location)
+     if match and all_versions:
+         if match.group(1) not in versions:
+             raise ValueError(f"cases.csv references unknown version section '{match.group(1)}'")
+
+[0m
+[0m← [0mEdit panoptic/cases.py
+Index: /tmp/py-smell-r2anxlbk/worktree/panoptic/cases.py
+===================================================================
+--- /tmp/py-smell-r2anxlbk/worktree/panoptic/cases.py
++++ /tmp/py-smell-r2anxlbk/worktree/panoptic/cases.py
+@@ -134,9 +134,12 @@
+ 
+     case_os = ", ".join(os_values)
+     for loc in locations:
+         cases.append(
+-            Case(location=loc, os=case_os, category=category_val, software=software_val, file_type=file_type)
++            Case(
++                location=loc, os=case_os, category=category_val,
++                software=software_val, file_type=file_type,
++            )
+         )
+ 
+ return cases
+ 
+
+[0m
+Let me do a final verification:
+[0m$ [0mawk '{if (length > 100) print NR": "length" chars: "$0}' /tmp/py-smell-r2anxlbk/worktree/panoptic/cases.py
+11: 104 chars: from panoptic.utils import load_data_file, normalize_os_name, normalize_os_names, os_matches_restriction
+29: 120 chars:             raise ValueError(f"cases.csv line {i}: unknown type '{row['type']}', expected one of {sorted(VALID_TYPES)}")
+37: 116 chars:         raise ValueError(f"cases.csv: missing required columns {sorted(REQUIRED_COLUMNS)}, got {reader.fieldnames}")
+[0m
+[0m$ [0mpython3 -c "
+import ast, sys
+with open('/tmp/py-smell-r2anxlbk/worktree/panoptic/cases.py') as f:
+    tree = ast.parse(f.read())
+for node in ast.walk(tree):
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        name = node.name
+        lineno = node.lineno
+        end_lineno = node.end_lineno
+        print(f'{name}: lines {lineno}-{end_lineno} ({end_lineno - lineno + 1} lines)')
+"
+_expand_os_values: lines 17-19 (3 lines)
+_validate_csv: lines 22-29 (8 lines)
+_load_csv: lines 32-40 (9 lines)
+load_versions: lines 43-59 (17 lines)
+_build_replacements: lines 62-68 (7 lines)
+_matches_filters: lines 71-82 (12 lines)
+_expand_placeholders: lines 85-90 (6 lines)
+_expand_versions: lines 93-104 (12 lines)
+parse_cases: lines 107-144 (38 lines)
+load_custom_list: lines 147-157 (11 lines)
+list_values: lines 160-178 (19 lines)
+list_all_files: lines 181-187 (7 lines)
+[0m
+[91m[1mError: [0m[DeepInfra] deepseek/deepseek-v4-flash is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok

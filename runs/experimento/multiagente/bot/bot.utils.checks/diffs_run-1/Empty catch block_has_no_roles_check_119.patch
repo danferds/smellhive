@@ -1,0 +1,21 @@
+diff --git a/bot/utils/checks.py b/bot/utils/checks.py
+index e46c8209..4cbf96cb 100644
+--- a/bot/utils/checks.py
++++ b/bot/utils/checks.py
+@@ -1,4 +1,5 @@
+ from collections.abc import Callable, Container, Iterable
++from contextlib import suppress
+ 
+ from discord.ext.commands import (
+     BucketType,
+@@ -115,8 +116,8 @@ async def has_no_roles_check(ctx: Context, *roles: str | int) -> bool:
+     False is always returns if the context is outside a guild.
+     """
+     try:
+-        return not await has_any_role(*roles).predicate(ctx)
+-    except NoPrivateMessage:
++        with suppress(NoPrivateMessage):
++            return not await has_any_role(*roles).predicate(ctx)
+         return False
+     except CheckFailure:
+         return True

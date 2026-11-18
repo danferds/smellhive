@@ -1,0 +1,118 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/exts/backend/error_handler.py
+[0m
+[0m# [0mTodos
+[•] Fix long statement on line 98 (>100 chars)
+[ ] Fix long message chain on line 166 (5 chains)
+[ ] Fix magic number 600 on line 384
+[ ] Fix long message chain on line 401 (4 chains)
+[0m
+[0m← [0mEdit bot/exts/backend/error_handler.py
+Index: /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
+===================================================================
+--- /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
++++ /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
+@@ -94,9 +94,10 @@
+     f"Command {command} invoked by {ctx.message.author} with error "
+     f"{e.__class__.__name__}: {e}"
+ )
+ 
+-if isinstance(e, errors.CommandNotFound) and not getattr(ctx, "invoked_from_error_handler", False):
++command_not_found = isinstance(e, errors.CommandNotFound)
++if command_not_found and not getattr(ctx, "invoked_from_error_handler", False):
+     # We might not invoke a command from the error handler, but it's easier and safer to ensure
+     # this is always set rather than trying to get it exact, and shouldn't cause any issues.
+     ctx.invoked_from_error_handler = True
+ 
+
+[0m
+[0m← [0mEdit bot/exts/backend/error_handler.py
+Index: /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
+===================================================================
+--- /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
++++ /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
+@@ -163,9 +163,10 @@
+     log.debug("Not attempting to parse message as `shh`/`unshh` as could not find `silence` command.")
+     return False
+ 
+ command = ctx.invoked_with.lower()
+-args = ctx.message.content.lower().split(" ")
++message_content = ctx.message.content
++args = message_content.lower().split(" ")
+ 
+ try:
+     if not await silence_command.can_run(ctx):
+         log.debug("Cancelling attempt to invoke silence/unsilence due to failed checks.")
+
+[0m
+[0m← [0mEdit bot/exts/backend/error_handler.py
+Index: /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
+===================================================================
+--- /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
++++ /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
+@@ -382,9 +382,9 @@
+         e.response_json or e.response_text,
+     )
+     await ctx.send("According to the API, your request is malformed.")
+     ctx.bot.stats.incr("errors.api_error_400")
+-elif 500 <= e.status < 600:
++elif 500 <= e.status < _STATUS_CODE_UPPER_BOUND:
+     log.warning("API responded with %s for command %s", e.status, ctx.command)
+     await ctx.send("Sorry, there seems to be an internal issue with the API.")
+     ctx.bot.stats.incr("errors.api_internal_server_error")
+ else:
+
+[0m
+[0m← [0mEdit bot/exts/backend/error_handler.py
+Index: /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
+===================================================================
+--- /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
++++ /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
+@@ -367,8 +367,10 @@
+     elif isinstance(e, ContextCheckFailure | errors.NoPrivateMessage):
+         ctx.bot.stats.incr("errors.wrong_channel_or_dm_error")
+         await ctx.send(e)
+ 
++_STATUS_CODE_UPPER_BOUND = 600
++
+ @staticmethod
+ async def handle_api_error(ctx: Context, e: ResponseCodeError) -> None:
+     """Send an error message in `ctx` for ResponseCodeError and log it."""
+     if e.status == 404:
+
+[0m
+[0m✱ [0mGrep "ctx\.bot\.stats\.incr\("errors\.unexpected"\)"[90m 1 match[0m
+[0m
+[0m← [0mEdit bot/exts/backend/error_handler.py
+Index: /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
+===================================================================
+--- /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
++++ /tmp/py-smell-bj978j6m/worktree/bot/exts/backend/error_handler.py
+@@ -401,9 +401,10 @@
+     f"Sorry, an unexpected error occurred. Please let us know!\n\n"
+     f"```{e.__class__.__name__}: {e}```"
+ )
+ 
+-ctx.bot.stats.incr("errors.unexpected")
++stats = ctx.bot.stats
++stats.incr("errors.unexpected")
+ 
+ with new_scope() as scope:
+     scope.user = {
+         "id": ctx.author.id,
+
+[0m
+[0m# [0mTodos
+[✓] Fix long statement on line 98 (>100 chars)
+[✓] Fix long message chain on line 166 (5 chains)
+[✓] Fix magic number 600 on line 384
+[✓] Fix long message chain on line 401 (4 chains)
+[0m
+All four code smells have been fixed:
+
+1. **Line 98 (long statement)**: Split the condition into `command_not_found` variable and a shorter `if` line.
+2. **Line 166 (long message chain)**: Extracted `ctx.message.content` into `message_content`, breaking the 5-chain `ctx.message.content.lower().split(" ")`.
+3. **Line 384 (magic number 600)**: Replaced `600` with `_STATUS_CODE_UPPER_BOUND` constant defined before `handle_api_error`.
+4. **Line 401 (long message chain)**: Extracted `ctx.bot.stats` into `stats`, breaking the 4-chain `ctx.bot.stats.incr(...)`.

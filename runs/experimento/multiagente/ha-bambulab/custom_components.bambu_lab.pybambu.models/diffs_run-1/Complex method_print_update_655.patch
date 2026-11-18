@@ -1,0 +1,54 @@
+diff --git a/custom_components/bambu_lab/pybambu/models.py b/custom_components/bambu_lab/pybambu/models.py
+index a76644c..8463b29 100644
+--- a/custom_components/bambu_lab/pybambu/models.py
++++ b/custom_components/bambu_lab/pybambu/models.py
+@@ -658,27 +658,25 @@ class Fans:
+         self._sec_aux_fan_speed_override = 0
+         self._sec_aux_fan_speed_override_time = None
+ 
++    def _clear_override_if_expired(self, override_time):
++        if override_time is not None:
++            delta = datetime.now() - override_time
++            if delta.seconds > 5:
++                return None
++        return override_time
++
+     def print_update(self, data) -> bool:
+         old_data = f"{self.__dict__}"
+ 
+         self._aux_fan_speed = data.get("big_fan1_speed", self._aux_fan_speed)
+         self._aux_fan_speed_percentage = fan_percentage(self._aux_fan_speed)
+-        if self._aux_fan_speed_override_time is not None:
+-            delta = datetime.now() - self._aux_fan_speed_override_time
+-            if delta.seconds > 5:
+-                self._aux_fan_speed_override_time = None
++        self._aux_fan_speed_override_time = self._clear_override_if_expired(self._aux_fan_speed_override_time)
+         self._chamber_fan_speed = data.get("big_fan2_speed", self._chamber_fan_speed)
+         self._chamber_fan_speed_percentage = fan_percentage(self._chamber_fan_speed)
+-        if self._chamber_fan_speed_override_time is not None:
+-            delta = datetime.now() - self._chamber_fan_speed_override_time
+-            if delta.seconds > 5:
+-                self._chamber_fan_speed_override_time = None
++        self._chamber_fan_speed_override_time = self._clear_override_if_expired(self._chamber_fan_speed_override_time)
+         self._cooling_fan_speed = data.get("cooling_fan_speed", self._cooling_fan_speed)
+         self._cooling_fan_speed_percentage = fan_percentage(self._cooling_fan_speed)
+-        if self._cooling_fan_speed_override_time is not None:
+-            delta = datetime.now() - self._cooling_fan_speed_override_time
+-            if delta.seconds > 5:
+-                self._cooling_fan_speed_override_time = None
++        self._cooling_fan_speed_override_time = self._clear_override_if_expired(self._cooling_fan_speed_override_time)
+         self._heatbreak_fan_speed = data.get("heatbreak_fan_speed", self._heatbreak_fan_speed)
+         self._heatbreak_fan_speed_pct = fan_percentage(self._heatbreak_fan_speed)
+         airduct_parts = data.get("device", {}).get("airduct", {}).get("parts")
+@@ -691,10 +689,7 @@ class Fans:
+                 self._secondary_aux_fan_speed_percentage = fan_part.get(
+                     "state", self._secondary_aux_fan_speed_percentage
+                 )
+-        if self._sec_aux_fan_speed_override_time is not None:
+-            delta = datetime.now() - self._sec_aux_fan_speed_override_time
+-            if delta.seconds > 5:
+-                self._sec_aux_fan_speed_override_time = None
++        self._sec_aux_fan_speed_override_time = self._clear_override_if_expired(self._sec_aux_fan_speed_override_time)
+ 
+         return (old_data != f"{self.__dict__}")
+ 

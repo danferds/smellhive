@@ -1,0 +1,87 @@
+diff --git a/bot/utils/time.py b/bot/utils/time.py
+index fcc39d75..5372460c 100644
+--- a/bot/utils/time.py
++++ b/bot/utils/time.py
+@@ -126,6 +126,42 @@ def humanize_delta(
+ # endregion
+ 
+ 
++def _build_humanized_string(delta: relativedelta, precision: str, max_units: int) -> str:
++    """Build a human-readable string from a `relativedelta`."""
++    units = (
++        ("years", delta.years),
++        ("months", delta.months),
++        ("days", delta.days),
++        ("hours", delta.hours),
++        ("minutes", delta.minutes),
++        ("seconds", delta.seconds),
++    )
++
++    # Add the time units that are >0, but stop at precision or max_units.
++    time_strings = []
++    unit_count = 0
++    for unit, value in units:
++        if value:
++            time_strings.append(_stringify_time_unit(value, unit))
++            unit_count += 1
++
++        if unit == precision or unit_count >= max_units:
++            break
++
++    # Add the 'and' between the last two units, if necessary.
++    if len(time_strings) > 1:
++        time_strings[-1] = f"{time_strings[-2]} and {time_strings[-1]}"
++        del time_strings[-2]
++
++    # If nothing has been found, just make the value 0 precision, e.g. `0 days`.
++    if not time_strings:
++        humanized = _stringify_time_unit(0, precision)
++    else:
++        humanized = ", ".join(time_strings)
++
++    return humanized
++
++
+ def humanize_delta(
+     *args,
+     precision: _Precision = "seconds",
+@@ -207,38 +243,7 @@ def humanize_delta(
+     if max_units <= 0:
+         raise ValueError("max_units must be positive.")
+ 
+-    units = (
+-        ("years", delta.years),
+-        ("months", delta.months),
+-        ("days", delta.days),
+-        ("hours", delta.hours),
+-        ("minutes", delta.minutes),
+-        ("seconds", delta.seconds),
+-    )
+-
+-    # Add the time units that are >0, but stop at precision or max_units.
+-    time_strings = []
+-    unit_count = 0
+-    for unit, value in units:
+-        if value:
+-            time_strings.append(_stringify_time_unit(value, unit))
+-            unit_count += 1
+-
+-        if unit == precision or unit_count >= max_units:
+-            break
+-
+-    # Add the 'and' between the last two units, if necessary.
+-    if len(time_strings) > 1:
+-        time_strings[-1] = f"{time_strings[-2]} and {time_strings[-1]}"
+-        del time_strings[-2]
+-
+-    # If nothing has been found, just make the value 0 precision, e.g. `0 days`.
+-    if not time_strings:
+-        humanized = _stringify_time_unit(0, precision)
+-    else:
+-        humanized = ", ".join(time_strings)
+-
+-    return humanized
++    return _build_humanized_string(delta, precision, max_units)
+ 
+ 
+ def parse_duration_string(duration: str) -> relativedelta | None:

@@ -1,0 +1,88 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/bambu_cloud.py
+[0m
+[0m← [0mEdit custom_components/bambu_lab/pybambu/bambu_cloud.py
+Index: /tmp/py-smell-1nwp44yr/worktree/custom_components/bambu_lab/pybambu/bambu_cloud.py
+===================================================================
+--- /tmp/py-smell-1nwp44yr/worktree/custom_components/bambu_lab/pybambu/bambu_cloud.py
++++ /tmp/py-smell-1nwp44yr/worktree/custom_components/bambu_lab/pybambu/bambu_cloud.py
+@@ -122,30 +122,56 @@
+     headers['Authorization'] = f"Bearer {self._auth_token}"
+     return headers
+ 
+ def _test_response(self, response, return400=False):
+-    # Check specifically for cloudflare block
++    if self._check_cloudflare_block(response):
++        return
++    if self._check_csrf_block(response):
++        return
++    if self._check_cloudflare_rate_limit(response):
++        return
++    if self._check_bad_request(response, return400):
++        return
++    if self._check_server_error(response):
++        return
++    LOGGER.debug(f"Response: {response.status_code}")
++
++@staticmethod
++def _check_cloudflare_block(response):
+     if response.status_code == 403 and 'cloudflare' in response.text:
+         LOGGER.error("BLOCKED BY CLOUDFLARE")
+         raise CloudflareError()
+-    elif response.status_code == 403 and 'missing_cookie' in response.text:
+-        # bambulab.com (the website host) requires a CSRF cookie that the API host
+-        # never issues. Callers can recover by falling back to code login.
++    return False
++
++@staticmethod
++def _check_csrf_block(response):
++    if response.status_code == 403 and 'missing_cookie' in response.text:
+         LOGGER.error("BLOCKED BY CSRF COOKIE REQUIREMENT")
+         raise CsrfError()
+-    elif response.status_code == 429 and 'cloudflare' in response.text:
++    return False
++
++@staticmethod
++def _check_cloudflare_rate_limit(response):
++    if response.status_code == 429 and 'cloudflare' in response.text:
+         LOGGER.error("TEMPORARY 429 BLOCK BY CLOUDFLARE")
+         raise CloudflareError(response.status_code, response.text)
+-    elif response.status_code == 400 and not return400:
++    return False
++
++@staticmethod
++def _check_bad_request(response, return400):
++    if response.status_code == 400 and not return400:
+         LOGGER.error(f"Connection failed with error code: {response.status_code}")
+         LOGGER.debug(f"Response: '{response.text}'")
+         raise PermissionError(response.status_code, response.text)
+-    elif response.status_code > 400:
++    return False
++
++@staticmethod
++def _check_server_error(response):
++    if response.status_code > 400:
+         LOGGER.error(f"Connection failed with error code: {response.status_code}")
+         LOGGER.debug(f"Response: '{response.text}'")
+         raise PermissionError(response.status_code, response.text)
+-    
+-    LOGGER.debug(f"Response: {response.status_code}")
++    return False
+ 
+ def _get(self, urlenum: BambuUrl):
+     try:
+         url = get_Url(urlenum, self._region)
+
+[0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/bambu_cloud.py[90m [offset=125, limit=50][0m
+Refactored `_test_response` by extracting each conditional check into its own `@staticmethod`:
+
+- `_check_cloudflare_block` — 403 + cloudflare
+- `_check_csrf_block` — 403 + missing_cookie  
+- `_check_cloudflare_rate_limit` — 429 + cloudflare
+- `_check_bad_request` — 400 + not return400
+- `_check_server_error` — status > 400
+
+Each extracted method has complexity ≤ 2, and `_test_response` now has complexity 5 (one `if` per check), both under the limit of 6. Behavior is preserved since each helper either raises an exception (short-circuiting the caller) or returns `False`.

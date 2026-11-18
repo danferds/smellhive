@@ -1,0 +1,66 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/exts/info/doc/_parsing.py[90m [offset=175, limit=20][0m
+[0m→ [0mRead bot/exts/info/doc/_parsing.py[90m [limit=30][0m
+[0m→ [0mRead bot/exts/info/doc/_parsing.py[90m [offset=135, limit=50][0m
+[0m→ [0mRead bot/exts/info/doc/_parsing.py[90m [offset=31, limit=30][0m
+[0m→ [0mRead bot/exts/info/doc/_parsing.py[90m [offset=195][0m
+[0m
+[0m← [0mEdit bot/exts/info/doc/_parsing.py
+Index: /tmp/py-smell-kw5qsp1r/worktree/bot/exts/info/doc/_parsing.py
+===================================================================
+--- /tmp/py-smell-kw5qsp1r/worktree/bot/exts/info/doc/_parsing.py
++++ /tmp/py-smell-kw5qsp1r/worktree/bot/exts/info/doc/_parsing.py
+@@ -36,8 +36,9 @@
+ _MAX_SIGNATURES_LENGTH = (_EMBED_CODE_BLOCK_LINE_LENGTH + 8) * MAX_SIGNATURE_AMOUNT
+ # Maximum embed description length - signatures on top
+ _MAX_DESCRIPTION_LENGTH = 4096 - _MAX_SIGNATURES_LENGTH
+ _TRUNCATE_STRIP_CHARACTERS = "!?:;." + string.whitespace
++_ELLIPSIS_LENGTH = 3
+ 
+ BracketPair = namedtuple("BracketPair", ["opening_bracket", "closing_bracket"])
+ _BRACKET_PAIRS = {
+     "{": BracketPair("{", "}"),
+
+[0m
+[0m← [0mEdit bot/exts/info/doc/_parsing.py
+Index: /tmp/py-smell-kw5qsp1r/worktree/bot/exts/info/doc/_parsing.py
+===================================================================
+--- /tmp/py-smell-kw5qsp1r/worktree/bot/exts/info/doc/_parsing.py
++++ /tmp/py-smell-kw5qsp1r/worktree/bot/exts/info/doc/_parsing.py
+@@ -175,9 +175,9 @@
+     return ""
+ 
+ # Determine the "hard" truncation index. Account for the ellipsis placeholder for the max length.
+ newline_truncate_index = find_nth_occurrence(result, "\n", max_lines)
+-if newline_truncate_index is not None and newline_truncate_index < _MAX_DESCRIPTION_LENGTH - 3:
++if newline_truncate_index is not None and newline_truncate_index < _MAX_DESCRIPTION_LENGTH - _ELLIPSIS_LENGTH:
+     # Truncate based on maximum lines if there are more than the maximum number of lines.
+     truncate_index = newline_truncate_index
+ else:
+     # There are less than the maximum number of lines; truncate based on the max char length.
+
+[0m
+[0m→ [0mRead bot/exts/info/doc/_parsing.py[90m [limit=15, offset=176][0m
+[0m→ [0mRead bot/exts/info/doc/_parsing.py[90m [limit=15, offset=34][0m
+[0m
+[0m← [0mEdit bot/exts/info/doc/_parsing.py
+Index: /tmp/py-smell-kw5qsp1r/worktree/bot/exts/info/doc/_parsing.py
+===================================================================
+--- /tmp/py-smell-kw5qsp1r/worktree/bot/exts/info/doc/_parsing.py
++++ /tmp/py-smell-kw5qsp1r/worktree/bot/exts/info/doc/_parsing.py
+@@ -180,9 +180,9 @@
+     # Truncate based on maximum lines if there are more than the maximum number of lines.
+     truncate_index = newline_truncate_index
+ else:
+     # There are less than the maximum number of lines; truncate based on the max char length.
+-    truncate_index = _MAX_DESCRIPTION_LENGTH - 3
++    truncate_index = _MAX_DESCRIPTION_LENGTH - _ELLIPSIS_LENGTH
+ 
+ # Nothing needs to be truncated if the last element ends before the truncation index.
+ if truncate_index >= markdown_element_ends[-1]:
+     return result.strip(string.whitespace)
+
+[0m
+Done. Introduced `_ELLIPSIS_LENGTH = 3` as a module-level constant and replaced both occurrences of the magic number `3` (lines 179 and 184) with `_ELLIPSIS_LENGTH`.

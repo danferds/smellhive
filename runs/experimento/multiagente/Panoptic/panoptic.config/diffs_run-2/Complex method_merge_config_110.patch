@@ -1,0 +1,151 @@
+diff --git a/panoptic/config.py b/panoptic/config.py
+index 0e3b0e1..0a3c0aa 100644
+--- a/panoptic/config.py
++++ b/panoptic/config.py
+@@ -107,12 +107,7 @@ def load_config(path: str | None = None) -> dict[str, Any]:
+         return {}
+ 
+ 
+-def merge_config(cli_args: dict[str, Any], file_config: dict[str, Any]) -> ScanConfig:
+-    """Merge CLI arguments with file config into a ScanConfig.
+-
+-    Priority: CLI args > file config > ScanConfig defaults.
+-    """
+-    valid_fields = set(ScanConfig.__dataclass_fields__)
++def _merge_defaults(file_config: dict[str, Any], valid_fields: set[str]) -> dict[str, Any]:
+     known_sections = {"defaults", "proxy", "headers"}
+     for section in sorted(set(file_config) - known_sections):
+         print(f"[!] Warning: unknown config section '{section}'", file=sys.stderr)
+@@ -125,7 +120,10 @@ def merge_config(cli_args: dict[str, Any], file_config: dict[str, Any]) -> ScanC
+ 
+     # Start with file config defaults
+     merged: dict[str, Any] = {key: value for key, value in defaults.items() if key in valid_fields or key == "header"}
++    return merged
+ 
++
++def _normalize_legacy_header(merged: dict[str, Any]) -> None:
+     # Backward compatibility: normalize singular "header" before merging the
+     # dedicated [headers] table and CLI repetitions.
+     if "header" in merged:
+@@ -137,7 +135,8 @@ def merge_config(cli_args: dict[str, Any], file_config: dict[str, Any]) -> ScanC
+         else:
+             raise ValueError("defaults.header must be a string or a list of strings")
+ 
+-    # Map proxy and header sections to flat ScanConfig fields
++
++def _merge_proxy_section(file_config: dict[str, Any], merged: dict[str, Any]) -> None:
+     proxy_section = file_config.get("proxy", {})
+     if not isinstance(proxy_section, dict):
+         raise ValueError("[proxy] must be a TOML table")
+@@ -147,11 +146,22 @@ def merge_config(cli_args: dict[str, Any], file_config: dict[str, Any]) -> ScanC
+     if proxy_url:
+         merged["proxy"] = proxy_url
+ 
++
++def _get_headers_section(file_config: dict[str, Any]) -> dict[str, Any]:
+     headers_section = file_config.get("headers", {})
+     if not isinstance(headers_section, dict):
+         raise ValueError("[headers] must be a TOML table")
+     for key in sorted(set(headers_section) - {"user_agent", "cookie", "values"}):
+         print(f"[!] Warning: unknown config option 'headers.{key}'", file=sys.stderr)
++    return headers_section
++
++
++def _validate_header_values_list(header_values: Any) -> None:
++    if not isinstance(header_values, list) or not all(isinstance(header, str) for header in header_values):
++        raise ValueError("headers.values must be a list of strings")
++
++
++def _extract_headers_values(headers_section: dict[str, Any], merged: dict[str, Any]) -> None:
+     header_ua = headers_section.get("user_agent")
+     if header_ua:
+         merged["user_agent"] = header_ua
+@@ -160,13 +170,11 @@ def merge_config(cli_args: dict[str, Any], file_config: dict[str, Any]) -> ScanC
+         merged["cookie"] = header_cookie
+     header_values = headers_section.get("values")
+     if header_values:
+-        if not isinstance(header_values, list) or not all(isinstance(header, str) for header in header_values):
+-            raise ValueError("headers.values must be a list of strings")
++        _validate_header_values_list(header_values)
+         merged["headers"] = [*(merged.get("headers") or []), *header_values]
+ 
+-    # Scalar CLI arguments override file values. Repeatable headers are
+-    # additive, with CLI values last so duplicate header names retain CLI
+-    # precedence when the request header mapping is built.
++
++def _merge_cli_args(cli_args: dict[str, Any], merged: dict[str, Any]) -> None:
+     for key, value in cli_args.items():
+         if value is not None:
+             if key == "headers":
+@@ -176,7 +184,8 @@ def merge_config(cli_args: dict[str, Any], file_config: dict[str, Any]) -> ScanC
+             else:
+                 merged[key] = value
+ 
+-    # Handle output_format enum conversion
++
++def _convert_output_format(merged: dict[str, Any]) -> None:
+     if "output_format" in merged and not isinstance(merged["output_format"], OutputFormat):
+         if not isinstance(merged["output_format"], str):
+             raise ValueError("output_format must be a string")
+@@ -185,7 +194,8 @@ def merge_config(cli_args: dict[str, Any], file_config: dict[str, Any]) -> ScanC
+         except ValueError as e:
+             raise ValueError(f"invalid output_format: {e}") from e
+ 
+-    # Normalize match_codes / filter_codes from TOML (may be string or list)
++
++def _normalize_status_codes(merged: dict[str, Any]) -> None:
+     for code_key in ("match_codes", "filter_codes"):
+         val = merged.get(code_key)
+         if isinstance(val, str | list) and val:
+@@ -194,6 +204,8 @@ def merge_config(cli_args: dict[str, Any], file_config: dict[str, Any]) -> ScanC
+             except (ValueError, TypeError) as e:
+                 raise ValueError(f"invalid {code_key}: {e}") from e
+ 
++
++def _normalize_random_delay(merged: dict[str, Any]) -> None:
+     random_delay = merged.get("random_delay")
+     if isinstance(random_delay, str):
+         parts = random_delay.split("-")
+@@ -208,17 +220,40 @@ def merge_config(cli_args: dict[str, Any], file_config: dict[str, Any]) -> ScanC
+             raise ValueError("random_delay must contain exactly two values")
+         merged["random_delay"] = (float(random_delay[0]), float(random_delay[1]))
+ 
++
++def _validate_headers_list(merged: dict[str, Any]) -> None:
+     headers = merged.get("headers")
+     if headers is not None and (
+         not isinstance(headers, list) or not all(isinstance(header, str) for header in headers)
+     ):
+         raise ValueError("headers must be a list of strings")
+ 
+-    _validate_merged_types(merged)
+ 
+-    # Ensure url is present
++def _normalize_url_field(merged: dict[str, Any]) -> str:
+     url = merged.pop("url", "")
+     if url and not url.lower().startswith(("http://", "https://")):
+         url = normalize_url(url)
++    return url
++
++
++def merge_config(cli_args: dict[str, Any], file_config: dict[str, Any]) -> ScanConfig:
++    """Merge CLI arguments with file config into a ScanConfig.
++
++    Priority: CLI args > file config > ScanConfig defaults.
++    """
++    valid_fields = set(ScanConfig.__dataclass_fields__)
++
++    merged = _merge_defaults(file_config, valid_fields)
++    _normalize_legacy_header(merged)
++    _merge_proxy_section(file_config, merged)
++    headers_section = _get_headers_section(file_config)
++    _extract_headers_values(headers_section, merged)
++    _merge_cli_args(cli_args, merged)
++    _convert_output_format(merged)
++    _normalize_status_codes(merged)
++    _normalize_random_delay(merged)
++    _validate_headers_list(merged)
++    _validate_merged_types(merged)
++    url = _normalize_url_field(merged)
+ 
+     return ScanConfig(url=url, **{k: v for k, v in merged.items() if k in valid_fields})

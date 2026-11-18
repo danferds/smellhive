@@ -1,0 +1,2058 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead panoptic/core.py
+[0m
+[0m# [0mTodos
+[ ] Fix magic number 0.1 → named constant
+[ ] Fix missing default in _write_output match statement
+[ ] Refactor _run_scan (complex + long): extract helper methods
+[ ] Refactor _process_case (long + long params): extract helpers, reduce params
+[0m
+Let me start with the simpler fixes and then tackle the complex refactoring.
+
+**Fix 1: Magic number → named constant**
+[0m← [0mEdit panoptic/core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
++++ /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+@@ -54,8 +54,9 @@
+ 
+ PASSWD_FILES = frozenset({"/etc/passwd", "/etc/security/passwd"})
+ FUZZ_MARKER = "FUZZ"
+ CHECKPOINT_VERSION = 1
++_WORKER_QUEUE_TIMEOUT = 0.1
+ _CHECKPOINT_CONFIG_EXCLUSIONS = frozenset(
+     {
+         # These options change execution mechanics or presentation, not which
+         # cases and responses constitute the scan.
+
+[0m
+[0m← [0mEdit panoptic/core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
++++ /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+@@ -420,9 +420,9 @@
+ 
+ async def worker() -> None:
+     while not stop_event.is_set():
+         try:
+-            case = await asyncio.wait_for(queue.get(), timeout=0.1)
++            case = await asyncio.wait_for(queue.get(), timeout=_WORKER_QUEUE_TIMEOUT)
+         except (asyncio.TimeoutError, TimeoutError):
+             continue
+ 
+         try:
+
+[0m
+**Fix 2: Missing default in `_write_output`**
+[0m← [0mEdit panoptic/core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
++++ /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+@@ -506,8 +506,10 @@
+         case OutputFormat.CSV:
+             CsvFormatter(stream).write_results(found_results)
+         case OutputFormat.TEXT:
+             TextFormatter(stream).write_results(found_results, self.total_processed)
++        case _:
++            pass
+ 
+ try:
+     if self.config.output_file:
+         with open_secure_write(self.config.output_file, newline="") as stream:
+
+[0m
+[0m# [0mTodos
+[✓] Fix magic number 0.1 → named constant
+[✓] Fix missing default in _write_output match statement
+[•] Refactor _run_scan (complex + long): extract helper methods
+[ ] Refactor _process_case (long + long params): extract helpers, reduce params
+[0m
+[0m→ [0mRead panoptic/core.py[90m [offset=313, limit=185][0m
+Now I'll refactor `_run_scan` by extracting helper methods. This will reduce both complexity and length.
+[0m
+[0m← [0mEdit panoptic/core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
++++ /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+@@ -314,9 +314,38 @@
+ async def _run_scan(self, stderr_stream: TextIO, version: str) -> int:
+     """Execute the scan with the given output stream."""
+     text_out = TextFormatter(stderr_stream, quiet=self.config.quiet)
+ 
+-    # Show git revision in banner if available
++    cases = self._prepare_scan(text_out, version)
++    if cases is None:
++        return 2
++
++    request_params = self.config.data or self._parsed_url.query
++
++    text_out.write_info(f"Starting scan at: {time.strftime('%X')}")
++    text_out.write_info("Checking original response...")
++
++    async with NetworkClient(self.config) as client:
++        if not await self._fetch_baselines(client, request_params, text_out):
++            return 2
++
++        text_out.write_info(f"Scanning {len(cases)} file paths with {self.config.concurrency} workers...\n")
++
++        queue = await self._fill_queue(cases)
++
++        stop_event = asyncio.Event()
++        scan_start = time.monotonic()
++        progress_ctx, progress_task_id, scan_out = self._setup_progress(stderr_stream)
++
++        try:
++            await self._run_workers(queue, client, request_params, scan_out, progress_ctx, progress_task_id, stop_event)
++        finally:
++            if progress_ctx is not None:
++                progress_ctx.stop()
++
++    return self._finalize_results(text_out, scan_start)
++
++async def _prepare_scan(self, text_out: TextFormatter, version: str) -> list[Case] | None:
+     rev = get_revision()
+     banner_version = f"{version}-{rev}" if rev else version
+     text_out.write_banner(banner_version, redact_url(self.config.url), self.config)
+ 
+@@ -327,152 +356,163 @@
+ 
+     if not cases:
+         text_out.write_warning("No available test cases with the specified attributes.")
+         self._write_output([], text_out)
+-        return 2
++        return None
+ 
+     if self.config.random_agent and not self.config.user_agent:
+         self.config = self.config.replace(user_agent=get_random_agent())
+         text_out.write_info(f"Using random User-Agent: {self.config.user_agent}")
+ 
+     self._checkpoint_fingerprint = checkpoint_fingerprint(self.config, cases)
+ 
+     if self.config.resume_file:
+-        try:
+-            self.completed_ids, legacy_checkpoint = _load_checkpoint_data(
+-                self.config.resume_file,
+-                self._checkpoint_fingerprint,
+-            )
+-        except (OSError, ValueError) as exc:
+-            text_out.write_warning(f"Ignoring resume checkpoint: {exc}")
+-            self.completed_ids = set()
+-        else:
+-            valid_case_ids = {case.case_id for case in cases}
+-            self.completed_ids.intersection_update(valid_case_ids)
+-            if legacy_checkpoint:
+-                text_out.write_warning(
+-                    "Legacy checkpoint has no scan fingerprint; "
+-                    "only IDs matching the current case set were accepted"
+-                )
+-        if self.completed_ids:
+-            text_out.write_info(f"Resuming: {len(self.completed_ids)} cases already completed")
++        self._load_checkpoint(text_out, cases)
+ 
+-    request_params = self.config.data or self._parsed_url.query
++    return cases
+ 
+-    text_out.write_info(f"Starting scan at: {time.strftime('%X')}")
+-    text_out.write_info("Checking original response...")
++def _load_checkpoint(self, text_out: TextFormatter, cases: list[Case]) -> None:
++    try:
++        self.completed_ids, legacy_checkpoint = _load_checkpoint_data(
++            self.config.resume_file,
++            self._checkpoint_fingerprint,
++        )
++    except (OSError, ValueError) as exc:
++        text_out.write_warning(f"Ignoring resume checkpoint: {exc}")
++        self.completed_ids = set()
++    else:
++        valid_case_ids = {case.case_id for case in cases}
++        self.completed_ids.intersection_update(valid_case_ids)
++        if legacy_checkpoint:
++            text_out.write_warning(
++                "Legacy checkpoint has no scan fingerprint; "
++                "only IDs matching the current case set were accepted"
++            )
++    if self.completed_ids:
++        text_out.write_info(f"Resuming: {len(self.completed_ids)} cases already completed")
+ 
+-    async with NetworkClient(self.config) as client:
+-        orig_resp = await self._fetch(client, self._base_url, self.config.data or self.config.url)
+-        if orig_resp is None:
+-            text_out.write_warning("Cannot connect to target. Check connection settings.")
+-            self._write_output([], text_out)
+-            return 2
+-        self.original_response = orig_resp.text
++async def _fetch_baselines(self, client: NetworkClient, request_params: str, text_out: TextFormatter) -> bool:
++    orig_resp = await self._fetch(client, self._base_url, self.config.data or self.config.url)
++    if orig_resp is None:
++        text_out.write_warning("Cannot connect to target. Check connection settings.")
++        self._write_output([], text_out)
++        return False
++    self.original_response = orig_resp.text
+ 
+-        self.invalid_filename = generate_invalid_filename()
+-        invalid_payload = build_payload(self.config, self.invalid_filename, request_params)
+-        inv_fuzz_hdrs = self._fuzz_headers(self.invalid_filename)
+-        inv_resp = await self._fetch(client, self._base_url, invalid_payload, headers=inv_fuzz_hdrs)
++    self.invalid_filename = generate_invalid_filename()
++    invalid_payload = build_payload(self.config, self.invalid_filename, request_params)
++    inv_fuzz_hdrs = self._fuzz_headers(self.invalid_filename)
++    inv_resp = await self._fetch(client, self._base_url, invalid_payload, headers=inv_fuzz_hdrs)
+ 
+-        if inv_resp is None:
+-            text_out.write_warning("Cannot retrieve invalid response baseline.")
+-            self._write_output([], text_out)
+-            return 2
+-        self.invalid_response = inv_resp.text
+-        self.invalid_status_code = inv_resp.status_code
++    if inv_resp is None:
++        text_out.write_warning("Cannot retrieve invalid response baseline.")
++        self._write_output([], text_out)
++        return False
++    self.invalid_response = inv_resp.text
++    self.invalid_status_code = inv_resp.status_code
++    return True
+ 
+-        text_out.write_info(f"Scanning {len(cases)} file paths with {self.config.concurrency} workers...\n")
++async def _fill_queue(self, cases: list[Case]) -> asyncio.Queue[Case]:
++    queue: asyncio.Queue[Case] = asyncio.Queue()
++    for case in cases:
++        if case.case_id not in self.completed_ids:
++            await queue.put(case)
++            self.enqueued_ids.add(case.case_id)
++            self.total_queued += 1
++    return queue
+ 
+-        queue: asyncio.Queue[Case] = asyncio.Queue()
+-        for case in cases:
+-            if case.case_id not in self.completed_ids:
+-                await queue.put(case)
+-                self.enqueued_ids.add(case.case_id)
+-                self.total_queued += 1
++def _setup_progress(self, stderr_stream: TextIO) -> tuple[Progress | None, int | None, TextFormatter]:
++    if self.config.quiet:
++        return None, None, TextFormatter(stderr_stream, quiet=True)
+ 
+-        # Use a stop event + queue.join() to safely handle dynamic case injection.
+-        # Workers block on queue.get() and only exit when signaled after all work is done.
+-        stop_event = asyncio.Event()
++    from rich.console import Console as RichConsole
+ 
+-        scan_start = time.monotonic()
+-        progress_ctx: Progress | None = None
+-        progress_task_id = None
+-        if not self.config.quiet:
+-            from rich.console import Console as RichConsole
++    progress_ctx = Progress(
++        SpinnerColumn(),
++        TextColumn("[progress.description]{task.description}"),
++        BarColumn(),
++        MofNCompleteColumn(),
++        TimeElapsedColumn(),
++        TimeRemainingColumn(),
++        console=RichConsole(file=stderr_stream, highlight=False),
++        transient=True,
++    )
++    progress_ctx.start()
++    progress_task_id = progress_ctx.add_task("Scanning", total=self.total_queued)
++    scan_out = TextFormatter(console=progress_ctx.console, quiet=False)
++    return progress_ctx, progress_task_id, scan_out
+ 
+-            progress_ctx = Progress(
+-                SpinnerColumn(),
+-                TextColumn("[progress.description]{task.description}"),
+-                BarColumn(),
+-                MofNCompleteColumn(),
+-                TimeElapsedColumn(),
+-                TimeRemainingColumn(),
+-                console=RichConsole(file=stderr_stream, highlight=False),
+-                transient=True,
+-            )
+-            progress_ctx.start()
+-            progress_task_id = progress_ctx.add_task("Scanning", total=self.total_queued)
+-            scan_out = TextFormatter(console=progress_ctx.console, quiet=False)
+-        else:
+-            scan_out = TextFormatter(stderr_stream, quiet=True)
++async def _run_workers(
++    self,
++    queue: asyncio.Queue[Case],
++    client: NetworkClient,
++    request_params: str,
++    scan_out: TextFormatter,
++    progress_ctx: Progress | None,
++    progress_task_id: int | None,
++    stop_event: asyncio.Event,
++) -> None:
++    worker_tasks = [
++        asyncio.create_task(self._worker_loop(queue, client, request_params, scan_out, progress_ctx, progress_task_id, stop_event))
++        for _ in range(self.config.concurrency)
++    ]
+ 
++    try:
++        await queue.join()
++    finally:
++        await self._flush_checkpoint()
++        stop_event.set()
++        worker_results = await asyncio.gather(*worker_tasks, return_exceptions=True)
++        for result in worker_results:
++            if isinstance(result, BaseException):
++                self.operational_errors.append(f"Worker terminated unexpectedly: {result}")
++
++async def _worker_loop(
++    self,
++    queue: asyncio.Queue[Case],
++    client: NetworkClient,
++    request_params: str,
++    scan_out: TextFormatter,
++    progress_ctx: Progress | None,
++    progress_task_id: int | None,
++    stop_event: asyncio.Event,
++) -> None:
++    while not stop_event.is_set():
+         try:
++            case = await asyncio.wait_for(queue.get(), timeout=_WORKER_QUEUE_TIMEOUT)
++        except (asyncio.TimeoutError, TimeoutError):
++            continue
+ 
+-            async def worker() -> None:
+-                while not stop_event.is_set():
+-                    try:
+-                        case = await asyncio.wait_for(queue.get(), timeout=_WORKER_QUEUE_TIMEOUT)
+-                    except (asyncio.TimeoutError, TimeoutError):
+-                        continue
+-
+-                    try:
+-                        async with self._pause_lock:
+-                            pass  # Block while interactive prompt is active
+-                        processed = await self._process_case(
+-                            case,
+-                            client,
+-                            request_params,
+-                            queue,
+-                            scan_out,
+-                            progress_ctx,
+-                        )
+-                        if processed:
+-                            self.total_processed += 1
+-                        else:
+-                            self.total_failed += 1
+-                    except Exception as exc:
+-                        self.total_failed += 1
+-                        message = f"Case '{case.location}' failed: {exc}"
+-                        self.operational_errors.append(message)
+-                        scan_out.write_warning(message)
+-                    finally:
+-                        queue.task_done()
+-                        # Update progress even for failed cases so the queue's
+-                        # completion state remains visible and accurate.
+-                        if progress_ctx is not None and progress_task_id is not None:
+-                            progress_ctx.update(
+-                                progress_task_id,
+-                                total=self.total_queued,
+-                                completed=self.total_processed + self.total_failed,
+-                            )
+-
+-            worker_tasks = [asyncio.create_task(worker()) for _ in range(self.config.concurrency)]
+-
+-            # Wait until all enqueued work (including dynamically injected) is done
+-            try:
+-                await queue.join()
+-            finally:
+-                await self._flush_checkpoint()
+-                stop_event.set()
+-                worker_results = await asyncio.gather(*worker_tasks, return_exceptions=True)
+-                for result in worker_results:
+-                    if isinstance(result, BaseException):
+-                        self.operational_errors.append(f"Worker terminated unexpectedly: {result}")
++        try:
++            async with self._pause_lock:
++                pass
++            processed = await self._process_case(
++                case,
++                client,
++                request_params,
++                queue,
++                scan_out,
++                progress_ctx,
++            )
++            if processed:
++                self.total_processed += 1
++            else:
++                self.total_failed += 1
++        except Exception as exc:
++            self.total_failed += 1
++            message = f"Case '{case.location}' failed: {exc}"
++            self.operational_errors.append(message)
++            scan_out.write_warning(message)
+         finally:
+-            if progress_ctx is not None:
+-                progress_ctx.stop()
++            queue.task_done()
++            if progress_ctx is not None and progress_task_id is not None:
++                progress_ctx.update(
++                    progress_task_id,
++                    total=self.total_queued,
++                    completed=self.total_processed + self.total_failed,
++                )
+ 
++def _finalize_results(self, text_out: TextFormatter, scan_start: float) -> int:
+     found_results = [r for r in self.results if r.found]
+ 
+     if not found_results:
+         text_out.write_info("No files found!")
+
+[0m
+[0m# [0mTodos
+[✓] Fix magic number 0.1 → named constant
+[✓] Fix missing default in _write_output match statement
+[✓] Refactor _run_scan (complex + long): extract helper methods
+[•] Refactor _process_case (long + long params): extract helpers, reduce params
+[0m
+Now refactoring `_process_case` - reducing parameters and extracting helper methods. First, I'll store `request_params` on the instance and update the callers:
+[0m← [0mEdit panoptic/core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
++++ /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+@@ -318,9 +318,9 @@
+ cases = self._prepare_scan(text_out, version)
+ if cases is None:
+     return 2
+ 
+-request_params = self.config.data or self._parsed_url.query
++self._request_params = self.config.data or self._parsed_url.query
+ 
+ text_out.write_info(f"Starting scan at: {time.strftime('%X')}")
+ text_out.write_info("Checking original response...")
+ 
+
+[0m
+Now update the callers to use `self._request_params` instead of passing it:
+[0m← [0mEdit panoptic/core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
++++ /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+@@ -324,9 +324,9 @@
+ text_out.write_info(f"Starting scan at: {time.strftime('%X')}")
+ text_out.write_info("Checking original response...")
+ 
+ async with NetworkClient(self.config) as client:
+-    if not await self._fetch_baselines(client, request_params, text_out):
++    if not await self._fetch_baselines(client, text_out):
+         return 2
+ 
+     text_out.write_info(f"Scanning {len(cases)} file paths with {self.config.concurrency} workers...\n")
+ 
+@@ -336,9 +336,9 @@
+     scan_start = time.monotonic()
+     progress_ctx, progress_task_id, scan_out = self._setup_progress(stderr_stream)
+ 
+     try:
+-        await self._run_workers(queue, client, request_params, scan_out, progress_ctx, progress_task_id, stop_event)
++        await self._run_workers(queue, client, scan_out, progress_ctx, progress_task_id, stop_event)
+     finally:
+         if progress_ctx is not None:
+             progress_ctx.stop()
+ 
+
+[0m
+[0m← [0mEdit panoptic/core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
++++ /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+@@ -389,18 +389,18 @@
+             )
+     if self.completed_ids:
+         text_out.write_info(f"Resuming: {len(self.completed_ids)} cases already completed")
+ 
+-async def _fetch_baselines(self, client: NetworkClient, request_params: str, text_out: TextFormatter) -> bool:
++async def _fetch_baselines(self, client: NetworkClient, text_out: TextFormatter) -> bool:
+     orig_resp = await self._fetch(client, self._base_url, self.config.data or self.config.url)
+     if orig_resp is None:
+         text_out.write_warning("Cannot connect to target. Check connection settings.")
+         self._write_output([], text_out)
+         return False
+     self.original_response = orig_resp.text
+ 
+     self.invalid_filename = generate_invalid_filename()
+-    invalid_payload = build_payload(self.config, self.invalid_filename, request_params)
++    invalid_payload = build_payload(self.config, self.invalid_filename, self._request_params)
+     inv_fuzz_hdrs = self._fuzz_headers(self.invalid_filename)
+     inv_resp = await self._fetch(client, self._base_url, invalid_payload, headers=inv_fuzz_hdrs)
+ 
+     if inv_resp is None:
+
+[0m
+[0m← [0mEdit panoptic/core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
++++ /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+@@ -444,16 +444,15 @@
+ async def _run_workers(
+     self,
+     queue: asyncio.Queue[Case],
+     client: NetworkClient,
+-    request_params: str,
+     scan_out: TextFormatter,
+     progress_ctx: Progress | None,
+     progress_task_id: int | None,
+     stop_event: asyncio.Event,
+ ) -> None:
+     worker_tasks = [
+-        asyncio.create_task(self._worker_loop(queue, client, request_params, scan_out, progress_ctx, progress_task_id, stop_event))
++        asyncio.create_task(self._worker_loop(queue, client, scan_out, progress_ctx, progress_task_id, stop_event))
+         for _ in range(self.config.concurrency)
+     ]
+ 
+     try:
+
+[0m
+[0m← [0mEdit panoptic/core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
++++ /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+@@ -468,9 +468,8 @@
+ async def _worker_loop(
+     self,
+     queue: asyncio.Queue[Case],
+     client: NetworkClient,
+-    request_params: str,
+     scan_out: TextFormatter,
+     progress_ctx: Progress | None,
+     progress_task_id: int | None,
+     stop_event: asyncio.Event,
+@@ -486,9 +485,8 @@
+                 pass
+             processed = await self._process_case(
+                 case,
+                 client,
+-                request_params,
+                 queue,
+                 scan_out,
+                 progress_ctx,
+             )
+
+[0m
+[0m→ [0mRead panoptic/core.py[90m [offset=572, limit=120][0m
+[0m
+[0m← [0mEdit panoptic/core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
++++ /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+@@ -561,120 +561,139 @@
+ async def _process_case(
+     self,
+     case: Case,
+     client: NetworkClient,
+-    request_params: str,
+     queue: asyncio.Queue[Case],
+     text_out: TextFormatter,
+     progress: Progress | None = None,
+ ) -> bool:
+     """Process a single case: fetch, compare, record result."""
+-    if self.config.random_delay:
+-        delay = random.uniform(*self.config.random_delay)
+-        await asyncio.sleep(delay)
+-    elif self.config.delay > 0:
+-        await asyncio.sleep(self.config.delay)
++    await self._apply_request_delay()
+ 
+     if not os_matches_restriction(case.os, self.restrict_os):
+-        # OS-filtered cases are marked complete so they are not retried on resume
+         await self._mark_completed(case)
+         return True
+ 
+-    payload_str = build_payload(self.config, case.location, request_params)
++    payload_str = build_payload(self.config, case.location, self._request_params)
+ 
+     if self.config.verbose:
+         text_out.write_verbose(f"Trying '{case.location}'")
+ 
+     fuzz_hdrs = self._fuzz_headers(case.location)
+     response = await self._fetch(client, self._base_url, payload_str, headers=fuzz_hdrs)
+ 
+     if response is None:
+-        # Network failure: do NOT checkpoint so the case is retried on resume
+         return False
+ 
+-    # User-specified status code filtering
++    if self._filter_response_by_status(case, response):
++        return True
++
++    html = response.text
++
++    if self._filter_response_by_content(case, html):
++        return True
++
++    cleaned_html = clean_response(html, case.location)
++    cleaned_invalid = clean_response(self.invalid_response, self.invalid_filename)
++
++    if is_match(cleaned_html, cleaned_invalid, self.config.heuristic_ratio):
++        await self._record_match(case, response, payload_str, html, text_out, queue, progress)
++
++    await self._mark_completed(case)
++    return True
++
++async def _apply_request_delay(self) -> None:
++    if self.config.random_delay:
++        delay = random.uniform(*self.config.random_delay)
++        await asyncio.sleep(delay)
++    elif self.config.delay > 0:
++        await asyncio.sleep(self.config.delay)
++
++def _filter_response_by_status(self, case: Case, response: httpx.Response) -> bool:
+     if self.config.filter_codes and response.status_code in self.config.filter_codes:
+-        await self._mark_completed(case)
++        self.completed_ids.add(case.case_id)
+         return True
+     if self.config.match_codes and response.status_code not in self.config.match_codes:
+-        await self._mark_completed(case)
++        self.completed_ids.add(case.case_id)
+         return True
+-
+-    # Unless the user explicitly selected status codes, skip responses where
+-    # the server returned a different error class than the invalid baseline.
+     if (
+         not self.config.match_codes
+         and response.status_code // 100 != self.invalid_status_code // 100
+         and response.status_code >= 400
+     ):
+-        await self._mark_completed(case)
++        self.completed_ids.add(case.case_id)
+         return True
++    return False
+ 
+-    html = response.text
+-
++def _filter_response_by_content(self, case: Case, html: str) -> bool:
+     if self.config.bad_string and self.config.bad_string in html:
+-        await self._mark_completed(case)
++        self.completed_ids.add(case.case_id)
+         return True
+-
+     if self.config.match_string and self.config.match_string not in html:
+-        await self._mark_completed(case)
++        self.completed_ids.add(case.case_id)
+         return True
++    return False
+ 
+-    cleaned_html = clean_response(html, case.location)
+-    cleaned_invalid = clean_response(self.invalid_response, self.invalid_filename)
++async def _record_match(
++    self,
++    case: Case,
++    response: httpx.Response,
++    payload_str: str,
++    html: str,
++    text_out: TextFormatter,
++    queue: asyncio.Queue[Case],
++    progress: Progress | None,
++) -> None:
++    result = ScanResult(
++        case=case,
++        found=True,
++        url=payload_str,
++        status_code=response.status_code,
++        content=html if self.config.write_files else None,
++        content_length=len(html),
++    )
++    self.results.append(result)
++    text_out.write_found(result)
+ 
+-    if is_match(cleaned_html, cleaned_invalid, self.config.heuristic_ratio):
+-        result = ScanResult(
+-            case=case,
+-            found=True,
+-            url=payload_str,
+-            status_code=response.status_code,
+-            content=html if self.config.write_files else None,
+-            content_length=len(html),
+-        )
+-        self.results.append(result)
+-        text_out.write_found(result)
++    await self._maybe_restrict_os(case, text_out, progress)
+ 
+-        async with self._first_found_lock:
+-            if not self.first_found:
+-                self.first_found = True
+-                if case.os and not self.restrict_os:
+-                    if self.config.automatic:
+-                        self.restrict_os = case.os
+-                        text_out.write_info(f"Automatically restricting to OS: {case.os}")
+-                    else:
+-                        # Hold pause lock to block other workers during prompt
+-                        async with self._pause_lock:
+-                            if progress is not None:
+-                                progress.stop()
+-                            try:
+-                                try:
+-                                    answer = await asyncio.to_thread(
+-                                        input,
+-                                        f"[?] Restrict further scans to '{case.os}'? [Y/n] ",
+-                                    )
+-                                except EOFError:
+-                                    # EOF means there is no interactive user
+-                                    # available to approve narrowing the scan.
+-                                    answer = "n"
+-                                if answer.strip().lower() in ("", "y", "yes"):
+-                                    self.restrict_os = case.os
+-                            finally:
+-                                if progress is not None:
+-                                    progress.start()
++    if self.config.write_files and html:
++        self._write_file(case, html)
+ 
+-        if self.config.write_files and html:
+-            self._write_file(case, html)
++    if not self.config.skip_parsing:
++        if case.location in PASSWD_FILES:
++            await self._enqueue_new_cases(extract_home_file_cases(html, case), queue)
++        if "mysql-bin.index" in case.location:
++            await self._enqueue_new_cases(extract_binlog_cases(html, case), queue)
+ 
+-        if not self.config.skip_parsing:
+-            if case.location in PASSWD_FILES:
+-                await self._enqueue_new_cases(extract_home_file_cases(html, case), queue)
+-            if "mysql-bin.index" in case.location:
+-                await self._enqueue_new_cases(extract_binlog_cases(html, case), queue)
++async def _maybe_restrict_os(self, case: Case, text_out: TextFormatter, progress: Progress | None) -> None:
++    async with self._first_found_lock:
++        if self.first_found:
++            return
++        self.first_found = True
++        if not case.os or self.restrict_os:
++            return
++        if self.config.automatic:
++            self.restrict_os = case.os
++            text_out.write_info(f"Automatically restricting to OS: {case.os}")
++            return
++        async with self._pause_lock:
++            if progress is not None:
++                progress.stop()
++            try:
++                try:
++                    answer = await asyncio.to_thread(
++                        input,
++                        f"[?] Restrict further scans to '{case.os}'? [Y/n] ",
++                    )
++                except EOFError:
++                    answer = "n"
++                if answer.strip().lower() in ("", "y", "yes"):
++                    self.restrict_os = case.os
++            finally:
++                if progress is not None:
++                    progress.start()
+ 
+-    await self._mark_completed(case)
+-    return True
+-
+ def _fuzz_headers(self, location: str) -> dict[str, str] | None:
+     """Build per-request headers with FUZZ replaced, or None if no FUZZ in headers."""
+     if not self.config.headers:
+         return None
+
+[0m
+Now I'll replace `_process_case` with a refactored version that removes `request_params` parameter and extracts helper methods:
+I need to fix the filter methods - they should not add to `completed_ids` directly. They should return `True` to signal "skip", and `_process_case` should call `_mark_completed`:
+[0m← [0mEdit panoptic/core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
++++ /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+@@ -584,13 +584,15 @@
+ if response is None:
+     return False
+ 
+ if self._filter_response_by_status(case, response):
++    await self._mark_completed(case)
+     return True
+ 
+ html = response.text
+ 
+ if self._filter_response_by_content(case, html):
++    await self._mark_completed(case)
+     return True
+ 
+ cleaned_html = clean_response(html, case.location)
+ cleaned_invalid = clean_response(self.invalid_response, self.invalid_filename)
+
+[0m
+[0m← [0mEdit panoptic/core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
++++ /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+@@ -611,28 +611,23 @@
+         await asyncio.sleep(self.config.delay)
+ 
+ def _filter_response_by_status(self, case: Case, response: httpx.Response) -> bool:
+     if self.config.filter_codes and response.status_code in self.config.filter_codes:
+-        self.completed_ids.add(case.case_id)
+         return True
+     if self.config.match_codes and response.status_code not in self.config.match_codes:
+-        self.completed_ids.add(case.case_id)
+         return True
+     if (
+         not self.config.match_codes
+         and response.status_code // 100 != self.invalid_status_code // 100
+         and response.status_code >= 400
+     ):
+-        self.completed_ids.add(case.case_id)
+         return True
+     return False
+ 
+ def _filter_response_by_content(self, case: Case, html: str) -> bool:
+     if self.config.bad_string and self.config.bad_string in html:
+-        self.completed_ids.add(case.case_id)
+         return True
+     if self.config.match_string and self.config.match_string not in html:
+-        self.completed_ids.add(case.case_id)
+         return True
+     return False
+ 
+ async def _record_match(
+
+[0m
+Now let me verify the final state of the file to make sure everything is correct:
+[0m→ [0mRead panoptic/core.py[90m [offset=314, limit=400][0m
+The code looks correct. Let me run the tests to verify nothing is broken:
+[0m
+[0m$ [0mpython -m compileall panoptic/core.py 2>&1
+Compiling 'panoptic/core.py'...
+[0m
+[0m✱ [0mGlob "**/test*.py"[90m 12 matches[0m
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('panoptic/core.py').read()); print('AST OK')"
+AST OK
+[0m
+[0m$ [0mpython -m pytest tests/test_core.py -v 2>&1
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-q24m9lyu/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 50 items
+
+tests/test_core.py::TestBuildPayload::test_basic_param_replacement PASSED [  2%]
+tests/test_core.py::TestBuildPayload::test_prefix_postfix PASSED         [  4%]
+tests/test_core.py::TestBuildPayload::test_path_based PASSED             [  6%]
+tests/test_core.py::TestBuildPayload::test_replace_slash PASSED          [  8%]
+tests/test_core.py::TestBuildPayload::test_param_not_substring_matched PASSED [ 10%]
+tests/test_core.py::TestBuildPayload::test_ext_param_not_substring_matched PASSED [ 12%]
+tests/test_core.py::TestBuildPayload::test_get_payload_encodes_ampersand PASSED [ 14%]
+tests/test_core.py::TestBuildPayload::test_post_payload_encodes_plus_as_percent2b PASSED [ 16%]
+tests/test_core.py::TestBuildPayload::test_get_payload_encodes_plus PASSED [ 18%]
+tests/test_core.py::TestBuildPayload::test_multiplier_applies_during_payload_construction PASSED [ 20%]
+tests/test_core.py::TestBuildPayload::test_replace_slash_percent_not_double_encoded PASSED [ 22%]
+tests/test_core.py::TestBuildPayload::test_fuzz_mode_no_encoding PASSED  [ 24%]
+tests/test_core.py::TestBuildPayload::test_fuzz_json_body_preserves_valid_json_for_windows_path PASSED [ 26%]
+tests/test_core.py::TestBuildPayload::test_fuzz_json_body_escapes_embedded_quote PASSED [ 28%]
+tests/test_core.py::TestBuildPayload::test_fuzz_json_marker_in_key_is_replaced PASSED [ 30%]
+tests/test_core.py::TestBuildPayload::test_fuzz_form_body_percent_encodes_delimiters PASSED [ 32%]
+tests/test_core.py::TestBuildPayload::test_fuzz_opaque_body_keeps_raw_substitution PASSED [ 34%]
+tests/test_core.py::TestBuildPayload::test_encoded_parameter_name_is_replaced PASSED [ 36%]
+tests/test_core.py::TestBuildPayload::test_parameter_name_backslash_is_not_a_regex_replacement PASSED [ 38%]
+tests/test_core.py::TestBuildPayload::test_base64_padding_is_percent_encoded PASSED [ 40%]
+tests/test_core.py::TestScanner::test_scanner_initializes PASSED         [ 42%]
+tests/test_core.py::TestScanner::test_checkpoint_state PASSED            [ 44%]
+tests/test_core.py::TestScanner::test_load_empty_checkpoint PASSED       [ 46%]
+tests/test_core.py::TestScanner::test_generic_unix_restriction_keeps_specific_unix_cases PASSED [ 48%]
+tests/test_core.py::TestScanner::test_runtime_restriction_canonicalizes_os_alias PASSED [ 50%]
+tests/test_core.py::TestWriteFile::test_no_filename_collision PASSED     [ 52%]
+tests/test_core.py::TestWriteFile::test_discovered_file_write_refuses_symlink PASSED [ 54%]
+tests/test_core.py::TestScanOutputFilePermissions::test_output_file_is_owner_only PASSED [ 56%]
+tests/test_core.py::TestScanOutputFilePermissions::test_log_file_is_owner_only PASSED [ 58%]
+tests/test_core.py::TestFirstFoundRace::test_only_one_os_restriction_with_concurrent_matches FAILED [ 60%]
+tests/test_core.py::TestAtomicCheckpoint::test_save_checkpoint_atomic PASSED [ 62%]
+tests/test_core.py::TestAtomicCheckpoint::test_save_checkpoint_no_partial_writes PASSED [ 64%]
+tests/test_core.py::TestAtomicCheckpoint::test_checkpoint_rejects_different_scan PASSED [ 66%]
+tests/test_core.py::TestAtomicCheckpoint::test_checkpoint_fingerprint_changes_with_target PASSED [ 68%]
+tests/test_core.py::TestAtomicCheckpoint::test_checkpoint_fingerprint_normalizes_unordered_status_codes PASSED [ 70%]
+tests/test_core.py::TestAtomicCheckpoint::test_checkpoint_fingerprint_ignores_output_destination PASSED [ 72%]
+tests/test_core.py::TestAtomicCheckpoint::test_legacy_checkpoint_is_loaded PASSED [ 74%]
+tests/test_core.py::TestMatchString::test_match_string_excludes_non_matching_response FAILED [ 76%]
+tests/test_core.py::TestMatchString::test_match_string_includes_matching_response FAILED [ 78%]
+tests/test_core.py::TestMatchString::test_match_string_disables_content_length_fast_path FAILED [ 80%]
+tests/test_core.py::TestMatchString::test_large_identical_response_is_not_found FAILED [ 82%]
+tests/test_core.py::TestInteractiveRestriction::test_eof_does_not_approve_os_restriction FAILED [ 84%]
+tests/test_core.py::TestCheckpointThrottling::test_rapid_marks_throttle_writes PASSED [ 86%]
+tests/test_core.py::TestCheckpointThrottling::test_flush_retains_dirty_during_real_event_loop_concurrency PASSED [ 88%]
+tests/test_core.py::TestCheckpointThrottling::test_flush_on_shutdown PASSED [ 90%]
+tests/test_core.py::TestWorkerSupervision::test_case_exception_does_not_deadlock_queue FAILED [ 92%]
+tests/test_core.py::TestWorkerSupervision::test_partial_request_failure_does_not_fail_completed_scan FAILED [ 94%]
+tests/test_core.py::TestWorkerSupervision::test_all_request_failures_are_operational_failure FAILED [ 96%]
+tests/test_core.py::TestWorkerSupervision::test_connection_failure_emits_valid_empty_json PASSED [ 98%]
+tests/test_core.py::TestWorkerSupervision::test_checkpoint_write_failure_is_operational_error PASSED [100%]
+
+=================================== FAILURES ===================================
+___ TestFirstFoundRace.test_only_one_os_restriction_with_concurrent_matches ____
+
+self = <tests.test_core.TestFirstFoundRace object at 0x7726ce6b81a0>
+
+    async def test_only_one_os_restriction_with_concurrent_matches(self) -> None:
+        """Multiple concurrent matching cases must trigger OS restriction exactly once."""
+        config = ScanConfig(
+            url="http://target.test/include.php?file=test.txt",
+            param="file",
+            concurrency=4,
+            automatic=True,
+        )
+        scanner = Scanner(config)
+        scanner.invalid_response = "<html>not found</html>"
+        scanner.invalid_status_code = 200
+        scanner.invalid_filename = "nonexistent"
+        scanner.original_response = "<html>original</html>"
+    
+        text_out = AsyncMock()
+        text_out.write_found = lambda r: None
+        text_out.write_info = lambda m: None
+        text_out.write_verbose = lambda m: None
+    
+        queue: asyncio.Queue[Case] = asyncio.Queue()
+    
+        cases = [Case(location=f"/etc/file{i}", os="*NIX", category="OS", software="Linux") for i in range(10)]
+    
+        mock_response = AsyncMock()
+        mock_response.status_code = 200
+        mock_response.text = "root:x:0:0:root:/root:/bin/bash"
+        mock_response.headers = {"content-length": "0"}
+    
+        with (
+            patch.object(scanner, "_fetch", return_value=mock_response),
+            patch("panoptic.core.is_match", return_value=True),
+        ):
+>           await asyncio.gather(
+                *[scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out) for case in cases]
+            )
+
+tests/test_core.py:355: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <panoptic.core.Scanner object at 0x7726ce397200>
+case = Case(location='/etc/file0', os='*NIX', category='OS', software='Linux', file_type=None)
+client = <AsyncMock id='131008552350592'>, queue = 'file=test.txt'
+text_out = <Queue at 0x7726ce3982c0 maxsize=0>
+progress = <AsyncMock id='131008552334352'>
+
+    async def _process_case(
+        self,
+        case: Case,
+        client: NetworkClient,
+        queue: asyncio.Queue[Case],
+        text_out: TextFormatter,
+        progress: Progress | None = None,
+    ) -> bool:
+        """Process a single case: fetch, compare, record result."""
+        await self._apply_request_delay()
+    
+        if not os_matches_restriction(case.os, self.restrict_os):
+            await self._mark_completed(case)
+            return True
+    
+>       payload_str = build_payload(self.config, case.location, self._request_params)
+                                                                ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Scanner' object has no attribute '_request_params'
+
+panoptic/core.py:576: AttributeError
+_______ TestMatchString.test_match_string_excludes_non_matching_response _______
+
+self = <tests.test_core.TestMatchString object at 0x7726ce4bdc70>
+
+    async def test_match_string_excludes_non_matching_response(self) -> None:
+        """Responses WITHOUT match_string should NOT be reported as found."""
+        config = ScanConfig(
+            url="http://example.com/test.php?file=test.txt",
+            param="file",
+            match_string="root:x:0:0",
+            automatic=True,
+        )
+        scanner = Scanner(config)
+        scanner.invalid_response = "<html>not found</html>"
+        scanner.invalid_status_code = 200
+        scanner.invalid_filename = "nonexistent"
+    
+        mock_response = AsyncMock()
+        mock_response.status_code = 200
+        mock_response.text = "<html>some content without the string</html>"
+        mock_response.headers = {"content-length": "0"}
+    
+        text_out = AsyncMock()
+        queue: asyncio.Queue[Case] = asyncio.Queue()
+        case = Case(location="/etc/shadow", os="*NIX")
+    
+        with (
+            patch.object(scanner, "_fetch", return_value=mock_response),
+            patch("panoptic.core.is_match", return_value=True),
+        ):
+>           await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
+
+tests/test_core.py:449: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <panoptic.core.Scanner object at 0x7726ce3d1880>
+case = Case(location='/etc/shadow', os='*NIX', category=None, software=None, file_type=None)
+client = <AsyncMock id='131008552574256'>, queue = 'file=test.txt'
+text_out = <Queue at 0x7726ce3d38c0 maxsize=0>
+progress = <AsyncMock id='131008552568400'>
+
+    async def _process_case(
+        self,
+        case: Case,
+        client: NetworkClient,
+        queue: asyncio.Queue[Case],
+        text_out: TextFormatter,
+        progress: Progress | None = None,
+    ) -> bool:
+        """Process a single case: fetch, compare, record result."""
+        await self._apply_request_delay()
+    
+        if not os_matches_restriction(case.os, self.restrict_os):
+            await self._mark_completed(case)
+            return True
+    
+>       payload_str = build_payload(self.config, case.location, self._request_params)
+                                                                ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Scanner' object has no attribute '_request_params'
+
+panoptic/core.py:576: AttributeError
+_________ TestMatchString.test_match_string_includes_matching_response _________
+
+self = <tests.test_core.TestMatchString object at 0x7726ce4bf590>
+
+    async def test_match_string_includes_matching_response(self) -> None:
+        """Responses WITH match_string should be reported as found."""
+        config = ScanConfig(
+            url="http://example.com/test.php?file=test.txt",
+            param="file",
+            match_string="root:x:0:0",
+            automatic=True,
+        )
+        scanner = Scanner(config)
+        scanner.invalid_response = "<html>not found</html>"
+        scanner.invalid_status_code = 200
+        scanner.invalid_filename = "nonexistent"
+    
+        mock_response = AsyncMock()
+        mock_response.status_code = 200
+        mock_response.text = "root:x:0:0:root:/root:/bin/bash"
+        mock_response.headers = {"content-length": "0"}
+    
+        text_out = AsyncMock()
+        text_out.write_found = lambda r: None
+        text_out.write_info = lambda m: None
+        queue: asyncio.Queue[Case] = asyncio.Queue()
+        case = Case(location="/etc/passwd", os="*NIX")
+    
+        with (
+            patch.object(scanner, "_fetch", return_value=mock_response),
+            patch("panoptic.core.is_match", return_value=True),
+        ):
+>           await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
+
+tests/test_core.py:481: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <panoptic.core.Scanner object at 0x7726ce3d2660>
+case = Case(location='/etc/passwd', os='*NIX', category=None, software=None, file_type=None)
+client = <AsyncMock id='131008552539664'>, queue = 'file=test.txt'
+text_out = <Queue at 0x7726ce3a25a0 maxsize=0>
+progress = <AsyncMock id='131008552383792'>
+
+    async def _process_case(
+        self,
+        case: Case,
+        client: NetworkClient,
+        queue: asyncio.Queue[Case],
+        text_out: TextFormatter,
+        progress: Progress | None = None,
+    ) -> bool:
+        """Process a single case: fetch, compare, record result."""
+        await self._apply_request_delay()
+    
+        if not os_matches_restriction(case.os, self.restrict_os):
+            await self._mark_completed(case)
+            return True
+    
+>       payload_str = build_payload(self.config, case.location, self._request_params)
+                                                                ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Scanner' object has no attribute '_request_params'
+
+panoptic/core.py:576: AttributeError
+_____ TestMatchString.test_match_string_disables_content_length_fast_path ______
+
+self = <tests.test_core.TestMatchString object at 0x7726ce4be6c0>
+
+    async def test_match_string_disables_content_length_fast_path(self) -> None:
+        """Content-Length optimization must be skipped when match_string requires body inspection."""
+        config = ScanConfig(
+            url="http://example.com/test.php?file=test.txt",
+            param="file",
+            match_string="root:x:0:0",
+            automatic=True,
+        )
+        scanner = Scanner(config)
+        scanner.invalid_response = "x" * 100
+        scanner.invalid_status_code = 200
+        scanner.invalid_filename = "nonexistent"
+        scanner.original_response = "x" * 100
+    
+        mock_response = AsyncMock()
+        mock_response.status_code = 200
+        mock_response.text = "large body " * 500
+        mock_response.headers = {"content-length": "50000"}
+    
+        text_out = AsyncMock()
+        text_out.write_found = lambda r: None
+        queue: asyncio.Queue[Case] = asyncio.Queue()
+        case = Case(location="/etc/passwd", os="*NIX")
+    
+        with patch.object(scanner, "_fetch", return_value=mock_response):
+>           await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
+
+tests/test_core.py:511: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <panoptic.core.Scanner object at 0x7726ce3a2090>
+case = Case(location='/etc/passwd', os='*NIX', category=None, software=None, file_type=None)
+client = <AsyncMock id='131008552353568'>, queue = 'file=test.txt'
+text_out = <Queue at 0x7726ce3cb1d0 maxsize=0>
+progress = <AsyncMock id='131008552541536'>
+
+    async def _process_case(
+        self,
+        case: Case,
+        client: NetworkClient,
+        queue: asyncio.Queue[Case],
+        text_out: TextFormatter,
+        progress: Progress | None = None,
+    ) -> bool:
+        """Process a single case: fetch, compare, record result."""
+        await self._apply_request_delay()
+    
+        if not os_matches_restriction(case.os, self.restrict_os):
+            await self._mark_completed(case)
+            return True
+    
+>       payload_str = build_payload(self.config, case.location, self._request_params)
+                                                                ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Scanner' object has no attribute '_request_params'
+
+panoptic/core.py:576: AttributeError
+__________ TestMatchString.test_large_identical_response_is_not_found __________
+
+self = <tests.test_core.TestMatchString object at 0x7726ce6ba4b0>
+
+    async def test_large_identical_response_is_not_found(self) -> None:
+        """A large Content-Length must not bypass body comparison."""
+        config = ScanConfig(
+            url="http://example.com/test.php?file=test.txt",
+            param="file",
+            automatic=True,
+        )
+        scanner = Scanner(config)
+        scanner.invalid_response = "not found" * 1000
+        scanner.original_response = scanner.invalid_response
+        scanner.invalid_status_code = 200
+        scanner.invalid_filename = "nonexistent"
+    
+        mock_response = AsyncMock()
+        mock_response.status_code = 200
+        mock_response.text = scanner.invalid_response
+        mock_response.headers = {"content-length": "50000"}
+    
+        queue: asyncio.Queue[Case] = asyncio.Queue()
+        case = Case(location="/etc/passwd", os="*NIX")
+        text_out = AsyncMock()
+        with patch.object(scanner, "_fetch", return_value=mock_response):
+>           processed = await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_core.py:537: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <panoptic.core.Scanner object at 0x7726ce3a1190>
+case = Case(location='/etc/passwd', os='*NIX', category=None, software=None, file_type=None)
+client = <AsyncMock id='131008552318592'>, queue = 'file=test.txt'
+text_out = <Queue at 0x7726ce399370 maxsize=0>
+progress = <AsyncMock id='131008552342288'>
+
+    async def _process_case(
+        self,
+        case: Case,
+        client: NetworkClient,
+        queue: asyncio.Queue[Case],
+        text_out: TextFormatter,
+        progress: Progress | None = None,
+    ) -> bool:
+        """Process a single case: fetch, compare, record result."""
+        await self._apply_request_delay()
+    
+        if not os_matches_restriction(case.os, self.restrict_os):
+            await self._mark_completed(case)
+            return True
+    
+>       payload_str = build_payload(self.config, case.location, self._request_params)
+                                                                ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Scanner' object has no attribute '_request_params'
+
+panoptic/core.py:576: AttributeError
+_____ TestInteractiveRestriction.test_eof_does_not_approve_os_restriction ______
+
+self = <tests.test_core.TestInteractiveRestriction object at 0x7726ce6b9e80>
+
+    async def test_eof_does_not_approve_os_restriction(self) -> None:
+        scanner = Scanner(
+            ScanConfig(
+                url="http://example.com/test.php?file=x",
+                param="file",
+                skip_parsing=True,
+            )
+        )
+        scanner.invalid_response = "not found"
+        scanner.invalid_status_code = 200
+        scanner.invalid_filename = "missing"
+        response = AsyncMock()
+        response.status_code = 200
+        response.text = "found contents"
+    
+        with (
+            patch.object(scanner, "_fetch", return_value=response),
+            patch("panoptic.core.is_match", return_value=True),
+            patch("builtins.input", side_effect=EOFError),
+        ):
+>           await scanner._process_case(
+                Case(location="/a/file", os="FreeBSD"),
+                AsyncMock(),
+                "file=x",
+                asyncio.Queue(),
+                TextFormatter(io.StringIO()),
+            )
+
+tests/test_core.py:564: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <panoptic.core.Scanner object at 0x7726ce39ac00>
+case = Case(location='/a/file', os='FreeBSD', category=None, software=None, file_type=None)
+client = <AsyncMock id='131008552329024'>, queue = 'file=x'
+text_out = <Queue at 0x7726ce396810 maxsize=0>
+progress = <panoptic.output.TextFormatter object at 0x7726ce396780>
+
+    async def _process_case(
+        self,
+        case: Case,
+        client: NetworkClient,
+        queue: asyncio.Queue[Case],
+        text_out: TextFormatter,
+        progress: Progress | None = None,
+    ) -> bool:
+        """Process a single case: fetch, compare, record result."""
+        await self._apply_request_delay()
+    
+        if not os_matches_restriction(case.os, self.restrict_os):
+            await self._mark_completed(case)
+            return True
+    
+>       payload_str = build_payload(self.config, case.location, self._request_params)
+                                                                ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Scanner' object has no attribute '_request_params'
+
+panoptic/core.py:576: AttributeError
+______ TestWorkerSupervision.test_case_exception_does_not_deadlock_queue _______
+
+self = <tests.test_core.TestWorkerSupervision object at 0x7726ce6babd0>
+
+    async def test_case_exception_does_not_deadlock_queue(self) -> None:
+        config = ScanConfig(
+            url="http://example.com/test.php?file=x",
+            param="file",
+            concurrency=1,
+            automatic=True,
+            quiet=True,
+        )
+        scanner = Scanner(config)
+        response = AsyncMock()
+        response.text = "baseline"
+        response.status_code = 200
+    
+        cases = [Case(location="/first"), Case(location="/second")]
+        with (
+            patch("panoptic.core.parse_cases", return_value=cases),
+            patch("panoptic.core.NetworkClient") as client_cls,
+            patch.object(scanner, "_fetch", new=AsyncMock(side_effect=[response, response])),
+            patch.object(scanner, "_process_case", new=AsyncMock(side_effect=[RuntimeError("boom"), True])),
+        ):
+            client_cls.return_value.__aenter__ = AsyncMock(return_value=AsyncMock())
+            client_cls.return_value.__aexit__ = AsyncMock(return_value=None)
+>           exit_code = await asyncio.wait_for(scanner._run_scan(io.StringIO(), "test"), timeout=1)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_core.py:681: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.12/asyncio/tasks.py:520: in wait_for
+    return await fut
+           ^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <panoptic.core.Scanner object at 0x7726ce397a40>
+stderr_stream = <_io.StringIO object at 0x7726ce509e40>, version = 'test'
+
+    async def _run_scan(self, stderr_stream: TextIO, version: str) -> int:
+        """Execute the scan with the given output stream."""
+        text_out = TextFormatter(stderr_stream, quiet=self.config.quiet)
+    
+        cases = self._prepare_scan(text_out, version)
+        if cases is None:
+            return 2
+    
+        self._request_params = self.config.data or self._parsed_url.query
+    
+        text_out.write_info(f"Starting scan at: {time.strftime('%X')}")
+        text_out.write_info("Checking original response...")
+    
+        async with NetworkClient(self.config) as client:
+            if not await self._fetch_baselines(client, text_out):
+                return 2
+    
+>           text_out.write_info(f"Scanning {len(cases)} file paths with {self.config.concurrency} workers...\n")
+                                            ^^^^^^^^^^
+E           TypeError: object of type 'coroutine' has no len()
+
+panoptic/core.py:331: TypeError
+_ TestWorkerSupervision.test_partial_request_failure_does_not_fail_completed_scan _
+
+self = <tests.test_core.TestWorkerSupervision object at 0x7726ce6bb350>
+
+    async def test_partial_request_failure_does_not_fail_completed_scan(self) -> None:
+        config = ScanConfig(
+            url="http://example.com/test.php?file=x",
+            param="file",
+            concurrency=1,
+            automatic=True,
+            quiet=True,
+        )
+        scanner = Scanner(config)
+        response = AsyncMock()
+        response.text = "baseline"
+        response.status_code = 200
+    
+        with (
+            patch("panoptic.core.parse_cases", return_value=[Case(location="/first"), Case(location="/second")]),
+            patch("panoptic.core.NetworkClient") as client_cls,
+            patch.object(scanner, "_fetch", new=AsyncMock(side_effect=[response, response])),
+            patch.object(scanner, "_process_case", new=AsyncMock(side_effect=[False, True])),
+        ):
+            client_cls.return_value.__aenter__ = AsyncMock(return_value=AsyncMock())
+            client_cls.return_value.__aexit__ = AsyncMock(return_value=None)
+>           exit_code = await scanner._run_scan(io.StringIO(), "test")
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_core.py:708: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <panoptic.core.Scanner object at 0x7726ce363710>
+stderr_stream = <_io.StringIO object at 0x7726ceb67a00>, version = 'test'
+
+    async def _run_scan(self, stderr_stream: TextIO, version: str) -> int:
+        """Execute the scan with the given output stream."""
+        text_out = TextFormatter(stderr_stream, quiet=self.config.quiet)
+    
+        cases = self._prepare_scan(text_out, version)
+        if cases is None:
+            return 2
+    
+        self._request_params = self.config.data or self._parsed_url.query
+    
+        text_out.write_info(f"Starting scan at: {time.strftime('%X')}")
+        text_out.write_info("Checking original response...")
+    
+        async with NetworkClient(self.config) as client:
+            if not await self._fetch_baselines(client, text_out):
+                return 2
+    
+>           text_out.write_info(f"Scanning {len(cases)} file paths with {self.config.concurrency} workers...\n")
+                                            ^^^^^^^^^^
+E           TypeError: object of type 'coroutine' has no len()
+
+panoptic/core.py:331: TypeError
+___ TestWorkerSupervision.test_all_request_failures_are_operational_failure ____
+
+self = <tests.test_core.TestWorkerSupervision object at 0x7726ce6bb710>
+
+    async def test_all_request_failures_are_operational_failure(self) -> None:
+        config = ScanConfig(
+            url="http://example.com/test.php?file=x",
+            param="file",
+            concurrency=1,
+            automatic=True,
+            quiet=True,
+        )
+        scanner = Scanner(config)
+        response = AsyncMock()
+        response.text = "baseline"
+        response.status_code = 200
+    
+        with (
+            patch("panoptic.core.parse_cases", return_value=[Case(location="/only")]),
+            patch("panoptic.core.NetworkClient") as client_cls,
+            patch.object(scanner, "_fetch", new=AsyncMock(side_effect=[response, response])),
+            patch.object(scanner, "_process_case", new=AsyncMock(return_value=False)),
+        ):
+            client_cls.return_value.__aenter__ = AsyncMock(return_value=AsyncMock())
+            client_cls.return_value.__aexit__ = AsyncMock(return_value=None)
+>           exit_code = await scanner._run_scan(io.StringIO(), "test")
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_core.py:735: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <panoptic.core.Scanner object at 0x7726ce3c8cb0>
+stderr_stream = <_io.StringIO object at 0x7726ce50a380>, version = 'test'
+
+    async def _run_scan(self, stderr_stream: TextIO, version: str) -> int:
+        """Execute the scan with the given output stream."""
+        text_out = TextFormatter(stderr_stream, quiet=self.config.quiet)
+    
+        cases = self._prepare_scan(text_out, version)
+        if cases is None:
+            return 2
+    
+        self._request_params = self.config.data or self._parsed_url.query
+    
+        text_out.write_info(f"Starting scan at: {time.strftime('%X')}")
+        text_out.write_info("Checking original response...")
+    
+        async with NetworkClient(self.config) as client:
+            if not await self._fetch_baselines(client, text_out):
+                return 2
+    
+>           text_out.write_info(f"Scanning {len(cases)} file paths with {self.config.concurrency} workers...\n")
+                                            ^^^^^^^^^^
+E           TypeError: object of type 'coroutine' has no len()
+
+panoptic/core.py:331: TypeError
+=============================== warnings summary ===============================
+tests/test_core.py::TestScanOutputFilePermissions::test_output_file_is_owner_only
+  /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py:293: RuntimeWarning: coroutine 'Scanner._prepare_scan' was never awaited
+    await scanner._run_scan(io.StringIO(), "test")
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_core.py::TestScanOutputFilePermissions::test_log_file_is_owner_only
+  /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py:304: RuntimeWarning: coroutine 'Scanner._prepare_scan' was never awaited
+    return await self._run_scan(stderr_stream, __version__)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_core.py::TestWorkerSupervision::test_connection_failure_emits_valid_empty_json
+  /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py:759: RuntimeWarning: coroutine 'Scanner._prepare_scan' was never awaited
+    exit_code = await scanner._run_scan(io.StringIO(), "test")
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_core.py::TestFirstFoundRace::test_only_one_os_restriction_with_concurrent_matches
+FAILED tests/test_core.py::TestMatchString::test_match_string_excludes_non_matching_response
+FAILED tests/test_core.py::TestMatchString::test_match_string_includes_matching_response
+FAILED tests/test_core.py::TestMatchString::test_match_string_disables_content_length_fast_path
+FAILED tests/test_core.py::TestMatchString::test_large_identical_response_is_not_found
+FAILED tests/test_core.py::TestInteractiveRestriction::test_eof_does_not_approve_os_restriction
+FAILED tests/test_core.py::TestWorkerSupervision::test_case_exception_does_not_deadlock_queue
+FAILED tests/test_core.py::TestWorkerSupervision::test_partial_request_failure_does_not_fail_completed_scan
+FAILED tests/test_core.py::TestWorkerSupervision::test_all_request_failures_are_operational_failure
+=================== 9 failed, 41 passed, 3 warnings in 0.54s ===================
+/app/.venv/lib/python3.12/site-packages/_pytest/unraisableexception.py:29: RuntimeWarning: coroutine 'Scanner._prepare_scan' was never awaited
+  gc.collect()
+RuntimeWarning: Enable tracemalloc to get the object allocation traceback
+[0m
+Two issues to fix:
+1. `_prepare_scan` is `async def` but not awaited — make it synchronous
+2. Tests that call `_process_case` directly need to be updated to the new signature
+
+Let me fix `_prepare_scan` first:
+[0m← [0mEdit panoptic/core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
++++ /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+@@ -343,9 +343,9 @@
+                 progress_ctx.stop()
+ 
+     return self._finalize_results(text_out, scan_start)
+ 
+-async def _prepare_scan(self, text_out: TextFormatter, version: str) -> list[Case] | None:
++def _prepare_scan(self, text_out: TextFormatter, version: str) -> list[Case] | None:
+     rev = get_revision()
+     banner_version = f"{version}-{rev}" if rev else version
+     text_out.write_banner(banner_version, redact_url(self.config.url), self.config)
+ 
+
+[0m
+Now set `_request_params` in `__init__` for a sensible default:
+[0m→ [0mRead panoptic/core.py[90m [offset=254, limit=30][0m
+[0m
+[0m← [0mEdit panoptic/core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
++++ /tmp/py-smell-q24m9lyu/worktree/panoptic/core.py
+@@ -258,8 +258,9 @@
+ def __init__(self, config: ScanConfig) -> None:
+     self.config = config
+     self._parsed_url = urlsplit(config.url)
+     self._base_url = f"{self._parsed_url.scheme}://{self._parsed_url.netloc}{self._parsed_url.path}"
++    self._request_params = self.config.data or self._parsed_url.query
+     self.results: list[ScanResult] = []
+     self.original_response: str = ""
+     self.invalid_response: str = ""
+     self.invalid_status_code: int = 0
+
+[0m
+Now update the test file to match the new `_process_case` signature:
+[0m→ [0mRead tests/test_core.py[90m [limit=50, offset=340][0m
+[0m✱ [0mGrep "_process_case\("[90m 6 matches[0m
+[0m→ [0mRead tests/test_core.py[90m [limit=20, offset=555][0m
+I'll update all test calls to match the new signature. Let me fix them one by one:
+[0m
+[0m← [0mEdit tests/test_core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
++++ /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
+@@ -347,14 +347,15 @@
+ mock_response.status_code = 200
+ mock_response.text = "root:x:0:0:root:/root:/bin/bash"
+ mock_response.headers = {"content-length": "0"}
+ 
++scanner._request_params = "file=test.txt"
+ with (
+     patch.object(scanner, "_fetch", return_value=mock_response),
+     patch("panoptic.core.is_match", return_value=True),
+ ):
+     await asyncio.gather(
+-        *[scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out) for case in cases]
++        *[scanner._process_case(case, AsyncMock(), queue, text_out) for case in cases]
+     )
+ 
+ assert scanner.restrict_os == "*NIX"
+ assert scanner.first_found is True
+
+[0m
+[0m→ [0mRead tests/test_core.py[90m [limit=40, offset=430][0m
+[0m
+[0m← [0mEdit tests/test_core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
++++ /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
+@@ -446,9 +446,10 @@
+     with (
+         patch.object(scanner, "_fetch", return_value=mock_response),
+         patch("panoptic.core.is_match", return_value=True),
+     ):
+-        await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
++        scanner._request_params = "file=test.txt"
++        await scanner._process_case(case, AsyncMock(), queue, text_out)
+ 
+     assert len(scanner.results) == 0
+ 
+ async def test_match_string_includes_matching_response(self) -> None:
+
+[0m
+[0m→ [0mRead tests/test_core.py[90m [limit=30, offset=470][0m
+[0m
+[0m← [0mEdit tests/test_core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
++++ /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
+@@ -479,9 +479,10 @@
+ with (
+     patch.object(scanner, "_fetch", return_value=mock_response),
+     patch("panoptic.core.is_match", return_value=True),
+ ):
+-    await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
++    scanner._request_params = "file=test.txt"
++    await scanner._process_case(case, AsyncMock(), queue, text_out)
+ 
+ assert len(scanner.results) == 1
+ assert scanner.results[0].found is True
+ 
+
+[0m
+[0m→ [0mRead tests/test_core.py[90m [limit=30, offset=500][0m
+[0m
+[0m← [0mEdit tests/test_core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
++++ /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
+@@ -509,10 +509,11 @@
+     text_out.write_found = lambda r: None
+     queue: asyncio.Queue[Case] = asyncio.Queue()
+     case = Case(location="/etc/passwd", os="*NIX")
+ 
++    scanner._request_params = "file=test.txt"
+     with patch.object(scanner, "_fetch", return_value=mock_response):
+-        await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
++        await scanner._process_case(case, AsyncMock(), queue, text_out)
+ 
+     assert len(scanner.results) == 0
+ 
+ async def test_large_identical_response_is_not_found(self) -> None:
+
+[0m
+[0m→ [0mRead tests/test_core.py[90m [limit=25, offset=530][0m
+[0m
+[0m← [0mEdit tests/test_core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
++++ /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
+@@ -536,10 +536,11 @@
+ 
+ queue: asyncio.Queue[Case] = asyncio.Queue()
+ case = Case(location="/etc/passwd", os="*NIX")
+ text_out = AsyncMock()
++scanner._request_params = "file=test.txt"
+ with patch.object(scanner, "_fetch", return_value=mock_response):
+-    processed = await scanner._process_case(case, AsyncMock(), "file=test.txt", queue, text_out)
++    processed = await scanner._process_case(case, AsyncMock(), queue, text_out)
+ 
+ assert processed is True
+ assert scanner.results == []
+ 
+
+[0m
+Now fix the multi-line call (TestInteractiveRestriction):
+[0m← [0mEdit tests/test_core.py
+Index: /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
+===================================================================
+--- /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
++++ /tmp/py-smell-q24m9lyu/worktree/tests/test_core.py
+@@ -560,17 +560,17 @@
+ response = AsyncMock()
+ response.status_code = 200
+ response.text = "found contents"
+ 
++scanner._request_params = "file=x"
+ with (
+     patch.object(scanner, "_fetch", return_value=response),
+     patch("panoptic.core.is_match", return_value=True),
+     patch("builtins.input", side_effect=EOFError),
+ ):
+     await scanner._process_case(
+         Case(location="/a/file", os="FreeBSD"),
+         AsyncMock(),
+-        "file=x",
+         asyncio.Queue(),
+         TextFormatter(io.StringIO()),
+     )
+ 
+
+[0m
+[0m$ [0mpython -m pytest tests/test_core.py -v 2>&1
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-q24m9lyu/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 50 items
+
+tests/test_core.py::TestBuildPayload::test_basic_param_replacement PASSED [  2%]
+tests/test_core.py::TestBuildPayload::test_prefix_postfix PASSED         [  4%]
+tests/test_core.py::TestBuildPayload::test_path_based PASSED             [  6%]
+tests/test_core.py::TestBuildPayload::test_replace_slash PASSED          [  8%]
+tests/test_core.py::TestBuildPayload::test_param_not_substring_matched PASSED [ 10%]
+tests/test_core.py::TestBuildPayload::test_ext_param_not_substring_matched PASSED [ 12%]
+tests/test_core.py::TestBuildPayload::test_get_payload_encodes_ampersand PASSED [ 14%]
+tests/test_core.py::TestBuildPayload::test_post_payload_encodes_plus_as_percent2b PASSED [ 16%]
+tests/test_core.py::TestBuildPayload::test_get_payload_encodes_plus PASSED [ 18%]
+tests/test_core.py::TestBuildPayload::test_multiplier_applies_during_payload_construction PASSED [ 20%]
+tests/test_core.py::TestBuildPayload::test_replace_slash_percent_not_double_encoded PASSED [ 22%]
+tests/test_core.py::TestBuildPayload::test_fuzz_mode_no_encoding PASSED  [ 24%]
+tests/test_core.py::TestBuildPayload::test_fuzz_json_body_preserves_valid_json_for_windows_path PASSED [ 26%]
+tests/test_core.py::TestBuildPayload::test_fuzz_json_body_escapes_embedded_quote PASSED [ 28%]
+tests/test_core.py::TestBuildPayload::test_fuzz_json_marker_in_key_is_replaced PASSED [ 30%]
+tests/test_core.py::TestBuildPayload::test_fuzz_form_body_percent_encodes_delimiters PASSED [ 32%]
+tests/test_core.py::TestBuildPayload::test_fuzz_opaque_body_keeps_raw_substitution PASSED [ 34%]
+tests/test_core.py::TestBuildPayload::test_encoded_parameter_name_is_replaced PASSED [ 36%]
+tests/test_core.py::TestBuildPayload::test_parameter_name_backslash_is_not_a_regex_replacement PASSED [ 38%]
+tests/test_core.py::TestBuildPayload::test_base64_padding_is_percent_encoded PASSED [ 40%]
+tests/test_core.py::TestScanner::test_scanner_initializes PASSED         [ 42%]
+tests/test_core.py::TestScanner::test_checkpoint_state PASSED            [ 44%]
+tests/test_core.py::TestScanner::test_load_empty_checkpoint PASSED       [ 46%]
+tests/test_core.py::TestScanner::test_generic_unix_restriction_keeps_specific_unix_cases PASSED [ 48%]
+tests/test_core.py::TestScanner::test_runtime_restriction_canonicalizes_os_alias PASSED [ 50%]
+tests/test_core.py::TestWriteFile::test_no_filename_collision PASSED     [ 52%]
+tests/test_core.py::TestWriteFile::test_discovered_file_write_refuses_symlink PASSED [ 54%]
+tests/test_core.py::TestScanOutputFilePermissions::test_output_file_is_owner_only PASSED [ 56%]
+tests/test_core.py::TestScanOutputFilePermissions::test_log_file_is_owner_only PASSED [ 58%]
+tests/test_core.py::TestFirstFoundRace::test_only_one_os_restriction_with_concurrent_matches PASSED [ 60%]
+tests/test_core.py::TestAtomicCheckpoint::test_save_checkpoint_atomic PASSED [ 62%]
+tests/test_core.py::TestAtomicCheckpoint::test_save_checkpoint_no_partial_writes PASSED [ 64%]
+tests/test_core.py::TestAtomicCheckpoint::test_checkpoint_rejects_different_scan PASSED [ 66%]
+tests/test_core.py::TestAtomicCheckpoint::test_checkpoint_fingerprint_changes_with_target PASSED [ 68%]
+tests/test_core.py::TestAtomicCheckpoint::test_checkpoint_fingerprint_normalizes_unordered_status_codes PASSED [ 70%]
+tests/test_core.py::TestAtomicCheckpoint::test_checkpoint_fingerprint_ignores_output_destination PASSED [ 72%]
+tests/test_core.py::TestAtomicCheckpoint::test_legacy_checkpoint_is_loaded PASSED [ 74%]
+tests/test_core.py::TestMatchString::test_match_string_excludes_non_matching_response PASSED [ 76%]
+tests/test_core.py::TestMatchString::test_match_string_includes_matching_response PASSED [ 78%]
+tests/test_core.py::TestMatchString::test_match_string_disables_content_length_fast_path PASSED [ 80%]
+tests/test_core.py::TestMatchString::test_large_identical_response_is_not_found PASSED [ 82%]
+tests/test_core.py::TestInteractiveRestriction::test_eof_does_not_approve_os_restriction PASSED [ 84%]
+tests/test_core.py::TestCheckpointThrottling::test_rapid_marks_throttle_writes PASSED [ 86%]
+tests/test_core.py::TestCheckpointThrottling::test_flush_retains_dirty_during_real_event_loop_concurrency PASSED [ 88%]
+tests/test_core.py::TestCheckpointThrottling::test_flush_on_shutdown PASSED [ 90%]
+tests/test_core.py::TestWorkerSupervision::test_case_exception_does_not_deadlock_queue PASSED [ 92%]
+tests/test_core.py::TestWorkerSupervision::test_partial_request_failure_does_not_fail_completed_scan PASSED [ 94%]
+tests/test_core.py::TestWorkerSupervision::test_all_request_failures_are_operational_failure PASSED [ 96%]
+tests/test_core.py::TestWorkerSupervision::test_connection_failure_emits_valid_empty_json PASSED [ 98%]
+tests/test_core.py::TestWorkerSupervision::test_checkpoint_write_failure_is_operational_error PASSED [100%]
+
+============================== 50 passed in 0.61s ==============================
+[0m
+All 50 tests pass. Let me run the full test suite to confirm nothing else broke:
+[0m$ [0mpython -m pytest tests/ -v 2>&1
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-q24m9lyu/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 218 items / 3 errors
+
+==================================== ERRORS ====================================
+______________________ ERROR collecting tests/test_cli.py ______________________
+ImportError while importing test module '/tmp/py-smell-q24m9lyu/worktree/tests/test_cli.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_cli.py:9: in <module>
+    from panoptic.cli import parse_args, run, validate_args
+panoptic/cli.py:16: in <module>
+    from rich_argparse import RawDescriptionRichHelpFormatter
+E   ModuleNotFoundError: No module named 'rich_argparse'
+__________________ ERROR collecting tests/test_integration.py __________________
+ImportError while importing test module '/tmp/py-smell-q24m9lyu/worktree/tests/test_integration.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_integration.py:3: in <module>
+    from panoptic.cli import parse_args, validate_args
+panoptic/cli.py:16: in <module>
+    from rich_argparse import RawDescriptionRichHelpFormatter
+E   ModuleNotFoundError: No module named 'rich_argparse'
+____________________ ERROR collecting tests/test_network.py ____________________
+ImportError while importing test module '/tmp/py-smell-q24m9lyu/worktree/tests/test_network.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_network.py:7: in <module>
+    from pytest_httpx import HTTPXMock
+E   ModuleNotFoundError: No module named 'pytest_httpx'
+=========================== short test summary info ============================
+ERROR tests/test_cli.py
+ERROR tests/test_integration.py
+ERROR tests/test_network.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 3 errors during collection !!!!!!!!!!!!!!!!!!!!
+============================== 3 errors in 0.36s ===============================
+[0m
+The 3 errors are pre-existing (missing `rich_argparse` and `pytest_httpx` modules in the test environment), not related to my changes. Let me run just the tests that can be collected to confirm:
+[0m$ [0mpython -m pytest tests/ --ignore=tests/test_cli.py --ignore=tests/test_integration.py --ignore=tests/test_network.py -v 2>&1
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-q24m9lyu/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 218 items
+
+tests/test_cases.py::TestParseCases::test_returns_list_of_cases PASSED   [  0%]
+tests/test_cases.py::TestParseCases::test_cases_are_frozen PASSED        [  0%]
+tests/test_cases.py::TestParseCases::test_filter_by_os_nix_includes_unix_family PASSED [  1%]
+tests/test_cases.py::TestParseCases::test_filter_by_specific_unix_includes_generic_nix PASSED [  1%]
+tests/test_cases.py::TestParseCases::test_filter_by_lowercase_os_alias_keeps_os_x_cases PASSED [  2%]
+tests/test_cases.py::TestParseCases::test_filter_by_software PASSED      [  2%]
+tests/test_cases.py::TestParseCases::test_filter_by_type PASSED          [  3%]
+tests/test_cases.py::TestParseCases::test_host_placeholder_expansion PASSED [  3%]
+tests/test_cases.py::TestParseCases::test_domain_placeholder_expansion PASSED [  4%]
+tests/test_cases.py::TestParseCases::test_version_templates_are_skipped_unless_requested PASSED [  4%]
+tests/test_cases.py::TestParseCases::test_unknown_version_template_fails_fast PASSED [  5%]
+tests/test_cases.py::TestLoadVersions::test_returns_dict PASSED          [  5%]
+tests/test_cases.py::TestLoadCustomList::test_load_from_file PASSED      [  5%]
+tests/test_cases.py::TestLoadCustomList::test_skips_empty_lines PASSED   [  6%]
+tests/test_cases.py::TestLoadCustomList::test_nonexistent_file_raises PASSED [  6%]
+tests/test_cases.py::TestLoadCustomList::test_directory_raises PASSED    [  7%]
+tests/test_cases.py::TestCsvValidation::test_parse_cases_returns_expected_count PASSED [  7%]
+tests/test_cases.py::TestCsvValidation::test_composite_os_rows_emit_one_case_per_location PASSED [  8%]
+tests/test_cases.py::TestCsvValidation::test_all_cases_have_metadata PASSED [  8%]
+tests/test_cases.py::TestCsvValidation::test_bash_entries_are_typed_other PASSED [  9%]
+tests/test_cases.py::TestListFunctions::test_list_values_os PASSED       [  9%]
+tests/test_cases.py::TestListFunctions::test_list_values_software PASSED [ 10%]
+tests/test_cases.py::TestListFunctions::test_list_values_unknown_group PASSED [ 10%]
+tests/test_cases.py::TestListFunctions::test_list_all_files PASSED       [ 11%]
+tests/test_cases.py::TestCsvValidationErrors::test_missing_column_raises PASSED [ 11%]
+tests/test_cases.py::TestCsvValidationErrors::test_empty_field_raises PASSED [ 11%]
+tests/test_cases.py::TestCsvValidationErrors::test_invalid_type_raises PASSED [ 12%]
+tests/test_cases.py::TestCsvValidationErrors::test_empty_csv_raises PASSED [ 12%]
+tests/test_config.py::TestLoadConfig::test_returns_dict PASSED           [ 13%]
+tests/test_config.py::TestLoadConfig::test_missing_file_returns_empty PASSED [ 13%]
+tests/test_config.py::TestLoadConfig::test_invalid_toml_returns_empty PASSED [ 14%]
+tests/test_config.py::TestMergeConfig::test_cli_overrides_config_file PASSED [ 14%]
+tests/test_config.py::TestMergeConfig::test_cli_overrides_defaults PASSED [ 15%]
+tests/test_config.py::TestMergeConfig::test_file_overrides_defaults PASSED [ 15%]
+tests/test_config.py::TestMergeConfig::test_proxy_from_file PASSED       [ 16%]
+tests/test_config.py::TestMergeConfig::test_headers_from_file PASSED     [ 16%]
+tests/test_config.py::TestMergeConfig::test_cli_headers_extend_config_headers PASSED [ 16%]
+tests/test_config.py::TestMergeConfig::test_output_format_enum PASSED    [ 17%]
+tests/test_config.py::TestMergeConfig::test_cli_false_overrides_true_boolean PASSED [ 17%]
+tests/test_config.py::TestMergeConfig::test_config_multiplier_applies_to_payload PASSED [ 18%]
+tests/test_config.py::TestMergeConfig::test_config_url_is_normalized PASSED [ 18%]
+tests/test_config.py::TestMergeConfig::test_invalid_output_format_raises PASSED [ 19%]
+tests/test_config.py::TestMergeConfig::test_unknown_option_warns PASSED  [ 19%]
+tests/test_config.py::TestMergeConfig::test_invalid_config_types_raise[file_config0-proxy must be a string] PASSED [ 20%]
+tests/test_config.py::TestMergeConfig::test_invalid_config_types_raise[file_config1-cookie must be a string] PASSED [ 20%]
+tests/test_config.py::TestMergeConfig::test_invalid_config_types_raise[file_config2-os_filter must be a string] PASSED [ 21%]
+tests/test_config.py::TestMergeConfig::test_invalid_config_types_raise[file_config3-automatic must be a boolean] PASSED [ 21%]
+tests/test_config.py::TestMergeConfig::test_invalid_config_types_raise[file_config4-concurrency must be an integer] PASSED [ 22%]
+tests/test_config.py::TestMergeConfig::test_invalid_config_types_raise[file_config5-defaults.header must be a string or a list of strings] PASSED [ 22%]
+tests/test_config.py::TestMergeConfig::test_invalid_config_types_raise[file_config6-output_format must be a string] PASSED [ 22%]
+tests/test_core.py::TestBuildPayload::test_basic_param_replacement PASSED [ 23%]
+tests/test_core.py::TestBuildPayload::test_prefix_postfix PASSED         [ 23%]
+tests/test_core.py::TestBuildPayload::test_path_based PASSED             [ 24%]
+tests/test_core.py::TestBuildPayload::test_replace_slash PASSED          [ 24%]
+tests/test_core.py::TestBuildPayload::test_param_not_substring_matched PASSED [ 25%]
+tests/test_core.py::TestBuildPayload::test_ext_param_not_substring_matched PASSED [ 25%]
+tests/test_core.py::TestBuildPayload::test_get_payload_encodes_ampersand PASSED [ 26%]
+tests/test_core.py::TestBuildPayload::test_post_payload_encodes_plus_as_percent2b PASSED [ 26%]
+tests/test_core.py::TestBuildPayload::test_get_payload_encodes_plus PASSED [ 27%]
+tests/test_core.py::TestBuildPayload::test_multiplier_applies_during_payload_construction PASSED [ 27%]
+tests/test_core.py::TestBuildPayload::test_replace_slash_percent_not_double_encoded PASSED [ 27%]
+tests/test_core.py::TestBuildPayload::test_fuzz_mode_no_encoding PASSED  [ 28%]
+tests/test_core.py::TestBuildPayload::test_fuzz_json_body_preserves_valid_json_for_windows_path PASSED [ 28%]
+tests/test_core.py::TestBuildPayload::test_fuzz_json_body_escapes_embedded_quote PASSED [ 29%]
+tests/test_core.py::TestBuildPayload::test_fuzz_json_marker_in_key_is_replaced PASSED [ 29%]
+tests/test_core.py::TestBuildPayload::test_fuzz_form_body_percent_encodes_delimiters PASSED [ 30%]
+tests/test_core.py::TestBuildPayload::test_fuzz_opaque_body_keeps_raw_substitution PASSED [ 30%]
+tests/test_core.py::TestBuildPayload::test_encoded_parameter_name_is_replaced PASSED [ 31%]
+tests/test_core.py::TestBuildPayload::test_parameter_name_backslash_is_not_a_regex_replacement PASSED [ 31%]
+tests/test_core.py::TestBuildPayload::test_base64_padding_is_percent_encoded PASSED [ 32%]
+tests/test_core.py::TestScanner::test_scanner_initializes PASSED         [ 32%]
+tests/test_core.py::TestScanner::test_checkpoint_state PASSED            [ 33%]
+tests/test_core.py::TestScanner::test_load_empty_checkpoint PASSED       [ 33%]
+tests/test_core.py::TestScanner::test_generic_unix_restriction_keeps_specific_unix_cases PASSED [ 33%]
+tests/test_core.py::TestScanner::test_runtime_restriction_canonicalizes_os_alias PASSED [ 34%]
+tests/test_core.py::TestWriteFile::test_no_filename_collision PASSED     [ 34%]
+tests/test_core.py::TestWriteFile::test_discovered_file_write_refuses_symlink PASSED [ 35%]
+tests/test_core.py::TestScanOutputFilePermissions::test_output_file_is_owner_only PASSED [ 35%]
+tests/test_core.py::TestScanOutputFilePermissions::test_log_file_is_owner_only PASSED [ 36%]
+tests/test_core.py::TestFirstFoundRace::test_only_one_os_restriction_with_concurrent_matches PASSED [ 36%]
+tests/test_core.py::TestAtomicCheckpoint::test_save_checkpoint_atomic PASSED [ 37%]
+tests/test_core.py::TestAtomicCheckpoint::test_save_checkpoint_no_partial_writes PASSED [ 37%]
+tests/test_core.py::TestAtomicCheckpoint::test_checkpoint_rejects_different_scan PASSED [ 38%]
+tests/test_core.py::TestAtomicCheckpoint::test_checkpoint_fingerprint_changes_with_target PASSED [ 38%]
+tests/test_core.py::TestAtomicCheckpoint::test_checkpoint_fingerprint_normalizes_unordered_status_codes PASSED [ 38%]
+tests/test_core.py::TestAtomicCheckpoint::test_checkpoint_fingerprint_ignores_output_destination PASSED [ 39%]
+tests/test_core.py::TestAtomicCheckpoint::test_legacy_checkpoint_is_loaded PASSED [ 39%]
+tests/test_core.py::TestMatchString::test_match_string_excludes_non_matching_response PASSED [ 40%]
+tests/test_core.py::TestMatchString::test_match_string_includes_matching_response PASSED [ 40%]
+tests/test_core.py::TestMatchString::test_match_string_disables_content_length_fast_path PASSED [ 41%]
+tests/test_core.py::TestMatchString::test_large_identical_response_is_not_found PASSED [ 41%]
+tests/test_core.py::TestInteractiveRestriction::test_eof_does_not_approve_os_restriction PASSED [ 42%]
+tests/test_core.py::TestCheckpointThrottling::test_rapid_marks_throttle_writes PASSED [ 42%]
+tests/test_core.py::TestCheckpointThrottling::test_flush_retains_dirty_during_real_event_loop_concurrency PASSED [ 43%]
+tests/test_core.py::TestCheckpointThrottling::test_flush_on_shutdown PASSED [ 43%]
+tests/test_core.py::TestWorkerSupervision::test_case_exception_does_not_deadlock_queue PASSED [ 44%]
+tests/test_core.py::TestWorkerSupervision::test_partial_request_failure_does_not_fail_completed_scan PASSED [ 44%]
+tests/test_core.py::TestWorkerSupervision::test_all_request_failures_are_operational_failure PASSED [ 44%]
+tests/test_core.py::TestWorkerSupervision::test_connection_failure_emits_valid_empty_json PASSED [ 45%]
+tests/test_core.py::TestWorkerSupervision::test_checkpoint_write_failure_is_operational_error PASSED [ 45%]
+tests/test_heuristic.py::TestCleanResponse::test_removes_filepath PASSED [ 46%]
+tests/test_heuristic.py::TestCleanResponse::test_case_insensitive_removal PASSED [ 46%]
+tests/test_heuristic.py::TestCleanResponse::test_handles_special_chars_in_filepath PASSED [ 47%]
+tests/test_heuristic.py::TestCleanResponse::test_empty_response PASSED   [ 47%]
+tests/test_heuristic.py::TestCleanResponse::test_no_match PASSED         [ 48%]
+tests/test_heuristic.py::TestIsMatch::test_identical_responses_no_match PASSED [ 48%]
+tests/test_heuristic.py::TestIsMatch::test_different_responses_match PASSED [ 49%]
+tests/test_heuristic.py::TestIsMatch::test_similar_responses_no_match PASSED [ 49%]
+tests/test_heuristic.py::TestIsMatch::test_custom_ratio PASSED           [ 50%]
+tests/test_heuristic.py::TestIsMatch::test_none_html_returns_false PASSED [ 50%]
+tests/test_heuristic.py::TestIsMatch::test_none_invalid_returns_false PASSED [ 50%]
+tests/test_heuristic.py::TestIsMatch::test_reordered_body_uses_full_similarity_ratio PASSED [ 51%]
+tests/test_heuristic.py::TestFilterContent::test_strips_common_prefix_suffix PASSED [ 51%]
+tests/test_heuristic.py::TestFilterContent::test_no_common_content PASSED [ 52%]
+tests/test_heuristic.py::TestFilterContent::test_empty_original PASSED   [ 52%]
+tests/test_models.py::TestCase::test_immutable PASSED                    [ 53%]
+tests/test_models.py::TestCase::test_hashable PASSED                     [ 53%]
+tests/test_models.py::TestCase::test_case_id_deterministic PASSED        [ 54%]
+tests/test_models.py::TestCase::test_case_id_different_for_different_cases PASSED [ 54%]
+tests/test_models.py::TestCase::test_equality PASSED                     [ 55%]
+tests/test_models.py::TestScanResult::test_timestamp_auto_set PASSED     [ 55%]
+tests/test_models.py::TestScanResult::test_fields PASSED                 [ 55%]
+tests/test_models.py::TestScanConfig::test_defaults PASSED               [ 56%]
+tests/test_models.py::TestScanConfig::test_prefix_not_mutated PASSED     [ 56%]
+tests/test_models.py::TestScanConfig::test_negative_timeout_rejected PASSED [ 57%]
+tests/test_models.py::TestScanConfig::test_zero_timeout_rejected PASSED  [ 57%]
+tests/test_models.py::TestScanConfig::test_negative_delay_rejected PASSED [ 58%]
+tests/test_models.py::TestScanConfig::test_zero_delay_allowed PASSED     [ 58%]
+tests/test_models.py::TestScanConfig::test_inverted_random_delay_rejected PASSED [ 59%]
+tests/test_models.py::TestScanConfig::test_negative_random_delay_rejected PASSED [ 59%]
+tests/test_models.py::TestScanConfig::test_valid_random_delay_accepted PASSED [ 60%]
+tests/test_models.py::TestScanConfig::test_negative_retries_rejected PASSED [ 60%]
+tests/test_models.py::TestScanConfig::test_zero_multiplier_rejected PASSED [ 61%]
+tests/test_models.py::TestEnums::test_file_type_values PASSED            [ 61%]
+tests/test_models.py::TestEnums::test_output_format_values PASSED        [ 61%]
+tests/test_output.py::TestJsonFormatter::test_output_is_valid_json PASSED [ 62%]
+tests/test_output.py::TestJsonFormatter::test_fields_present PASSED      [ 62%]
+tests/test_output.py::TestJsonFormatter::test_empty_results PASSED       [ 63%]
+tests/test_output.py::TestCsvFormatter::test_output_is_valid_csv PASSED  [ 63%]
+tests/test_output.py::TestCsvFormatter::test_header_present PASSED       [ 64%]
+tests/test_output.py::TestCsvFormatter::test_empty_results_has_header PASSED [ 64%]
+tests/test_output.py::TestUrlRedaction::test_json_output_redacts_url PASSED [ 65%]
+tests/test_output.py::TestUrlRedaction::test_csv_output_redacts_url PASSED [ 65%]
+tests/test_output.py::TestUrlRedaction::test_json_array_body_is_redacted PASSED [ 66%]
+tests/test_output.py::TestUrlRedaction::test_json_numeric_and_bool_scalars_are_redacted PASSED [ 66%]
+tests/test_output.py::TestUrlRedaction::test_top_level_scalar_json_body_is_redacted PASSED [ 66%]
+tests/test_output.py::TestUrlRedaction::test_opaque_body_without_structure_is_fully_redacted PASSED [ 67%]
+tests/test_output.py::TestUrlRedaction::test_form_body_keeps_keys_redacts_values PASSED [ 67%]
+tests/test_output.py::TestUrlRedaction::test_uppercase_url_scheme_is_still_redacted PASSED [ 68%]
+tests/test_output.py::TestUrlRedaction::test_bare_form_segment_is_redacted PASSED [ 68%]
+tests/test_output.py::TestTextFormatter::test_found_message PASSED       [ 69%]
+tests/test_output.py::TestTextFormatter::test_summary PASSED             [ 69%]
+tests/test_output.py::TestTextFormatter::test_file_results_include_discovered_paths PASSED [ 70%]
+tests/test_output.py::TestTextFormatter::test_file_results_do_not_hard_wrap_long_paths PASSED [ 70%]
+tests/test_output.py::TestTextFormatter::test_fuzz_in_header_name_is_not_reported_as_injection_mode PASSED [ 71%]
+tests/test_output.py::TestTextFormatter::test_fuzz_in_header_value_is_reported_as_injection_mode PASSED [ 71%]
+tests/test_output.py::TestQuietMode::test_quiet_suppresses_banner PASSED [ 72%]
+tests/test_output.py::TestQuietMode::test_quiet_suppresses_info PASSED   [ 72%]
+tests/test_output.py::TestQuietMode::test_quiet_suppresses_summary PASSED [ 72%]
+tests/test_output.py::TestQuietMode::test_quiet_shows_found PASSED       [ 73%]
+tests/test_output.py::TestQuietMode::test_quiet_shows_warning PASSED     [ 73%]
+tests/test_output.py::TestMarkupEscaping::test_warning_escapes_markup PASSED [ 74%]
+tests/test_output.py::TestMarkupEscaping::test_info_escapes_markup PASSED [ 74%]
+tests/test_output.py::TestMarkupEscaping::test_verbose_escapes_markup PASSED [ 75%]
+tests/test_output.py::TestMarkupEscaping::test_banner_escapes_markup_in_url PASSED [ 75%]
+tests/test_parsers.py::TestExtractHomeFileCases::test_extracts_users_with_home_dirs PASSED [ 76%]
+tests/test_parsers.py::TestExtractHomeFileCases::test_skips_root_home PASSED [ 76%]
+tests/test_parsers.py::TestExtractHomeFileCases::test_includes_common_dotfiles PASSED [ 77%]
+tests/test_parsers.py::TestExtractHomeFileCases::test_inherits_os_from_parent PASSED [ 77%]
+tests/test_parsers.py::TestExtractHomeFileCases::test_empty_passwd_returns_empty PASSED [ 77%]
+tests/test_parsers.py::TestExtractBinlogCases::test_extracts_binlog_files PASSED [ 78%]
+tests/test_parsers.py::TestExtractBinlogCases::test_preserves_directory PASSED [ 78%]
+tests/test_parsers.py::TestExtractBinlogCases::test_extracts_unix_and_modern_binlog_entries PASSED [ 79%]
+tests/test_parsers.py::TestExtractBinlogCases::test_empty_content_returns_empty PASSED [ 79%]
+tests/test_update.py::TestDoUpdate::test_git_checkout_runs_git_pull PASSED [ 80%]
+tests/test_update.py::TestDoUpdate::test_git_checkout_rejects_non_main_branch PASSED [ 80%]
+tests/test_update.py::TestDoUpdate::test_pip_installed_prints_guidance PASSED [ 81%]
+tests/test_update.py::TestDoUpdate::test_ssh_and_https_remotes_are_equivalent PASSED [ 81%]
+tests/test_update.py::TestDoUpdate::test_insecure_remote_transports_are_rejected[http://github.com/lightos/Panoptic.git] PASSED [ 82%]
+tests/test_update.py::TestDoUpdate::test_insecure_remote_transports_are_rejected[git://github.com/lightos/Panoptic.git] PASSED [ 82%]
+tests/test_update.py::TestDoUpdate::test_insecure_remote_transports_are_rejected[file://github.com/lightos/Panoptic.git] PASSED [ 83%]
+tests/test_update.py::TestGetRevision::test_returns_short_hash PASSED    [ 83%]
+tests/test_update.py::TestGetRevision::test_returns_none_on_failure PASSED [ 83%]
+tests/test_utils.py::TestValidateUrlScheme::test_http_valid PASSED       [ 84%]
+tests/test_utils.py::TestValidateUrlScheme::test_https_valid PASSED      [ 84%]
+tests/test_utils.py::TestValidateUrlScheme::test_file_scheme_rejected PASSED [ 85%]
+tests/test_utils.py::TestValidateUrlScheme::test_ftp_scheme_rejected PASSED [ 85%]
+tests/test_utils.py::TestValidateUrlScheme::test_no_scheme_rejected PASSED [ 86%]
+tests/test_utils.py::TestValidateUrlScheme::test_missing_hostname_rejected PASSED [ 86%]
+tests/test_utils.py::TestNormalizeOsName::test_os_x_aliases_are_case_insensitive[OSX] PASSED [ 87%]
+tests/test_utils.py::TestNormalizeOsName::test_os_x_aliases_are_case_insensitive[osx] PASSED [ 87%]
+tests/test_utils.py::TestNormalizeOsName::test_os_x_aliases_are_case_insensitive[OsX] PASSED [ 88%]
+tests/test_utils.py::TestNormalizeOsName::test_os_x_aliases_are_case_insensitive[OS X] PASSED [ 88%]
+tests/test_utils.py::TestNormalizeOsName::test_os_x_aliases_are_case_insensitive[os x] PASSED [ 88%]
+tests/test_utils.py::TestNormalizeOsName::test_unknown_os_preserves_display_name PASSED [ 89%]
+tests/test_utils.py::TestValidateHeader::test_valid_header PASSED        [ 89%]
+tests/test_utils.py::TestValidateHeader::test_crlf_in_value_rejected PASSED [ 90%]
+tests/test_utils.py::TestValidateHeader::test_crlf_in_name_rejected PASSED [ 90%]
+tests/test_utils.py::TestValidateHeader::test_no_colon_rejected PASSED   [ 91%]
+tests/test_utils.py::TestValidateHeader::test_value_with_equals PASSED   [ 91%]
+tests/test_utils.py::TestValidateHeader::test_invalid_header_name_rejected PASSED [ 92%]
+tests/test_utils.py::TestValidateHeader::test_nul_rejected PASSED        [ 92%]
+tests/test_utils.py::TestValidateHeader::test_ipv6_redaction_preserves_brackets PASSED [ 93%]
+tests/test_utils.py::TestSanitizeFilename::test_slashes_replaced PASSED  [ 93%]
+tests/test_utils.py::TestSanitizeFilename::test_traversal_neutralized PASSED [ 94%]
+tests/test_utils.py::TestSanitizeFilename::test_colons_replaced PASSED   [ 94%]
+tests/test_utils.py::TestLoadDataFile::test_load_agents PASSED           [ 94%]
+tests/test_utils.py::TestLoadDataFile::test_load_nonexistent_raises PASSED [ 95%]
+tests/test_utils.py::TestGetRandomAgent::test_returns_string PASSED      [ 95%]
+tests/test_utils.py::TestGetRandomAgent::test_returns_different_values PASSED [ 96%]
+tests/test_utils.py::TestOpenSecureWrite::test_creates_file_with_content PASSED [ 96%]
+tests/test_utils.py::TestOpenSecureWrite::test_new_file_is_owner_only PASSED [ 97%]
+tests/test_utils.py::TestOpenSecureWrite::test_tightens_permissions_on_existing_file PASSED [ 97%]
+tests/test_utils.py::TestOpenSecureWrite::test_truncates_existing_content PASSED [ 98%]
+tests/test_utils.py::TestOpenSecureWrite::test_newline_is_not_translated PASSED [ 98%]
+tests/test_utils.py::TestOpenSecureWrite::test_refuses_to_follow_symlink PASSED [ 99%]
+tests/test_utils.py::TestOpenSecureWrite::test_fallback_rejects_existing_symlink_without_nofollow PASSED [ 99%]
+tests/test_utils.py::TestOpenSecureWrite::test_fchmod_failure_fails_closed_without_truncating PASSED [100%]
+
+============================= 218 passed in 0.91s ==============================
+[0m
+[0m# [0mTodos
+[✓] Fix magic number 0.1 → named constant
+[✓] Fix missing default in _write_output match statement
+[✓] Refactor _run_scan (complex + long): extract helper methods
+[✓] Refactor _process_case (long + long params): extract helpers, reduce params
+[0m
+All 218 tests pass.
+All 5 code smells have been resolved. Here's a summary of changes to `panoptic/core.py`:
+
+1. **Magic number 0.1** → extracted to module constant `_WORKER_QUEUE_TIMEOUT = 0.1` (line 56)
+
+2. **Missing default in `_write_output`** → added `case _: pass` to the match statement (line 547)
+
+3. **Complex + long `_run_scan`** (cyclomatic complexity 28, 165 lines) → extracted into 7 focused helper methods:
+   - `_prepare_scan` — banner, SSL warning, case loading, checkpoint resume
+   - `_load_checkpoint` — checkpoint loading logic
+   - `_fetch_baselines` — original + invalid response fetching
+   - `_fill_queue` — queue population
+   - `_setup_progress` — progress bar setup
+   - `_run_workers` — worker pool execution
+   - `_worker_loop` — individual worker loop
+   - `_finalize_results` — results display and return code
+
+4. **Long + many-parameter `_process_case`** (90 lines, 6 params → 4 params) → stored `_request_params` on instance in `__init__`, extracted:
+   - `_apply_request_delay` — delay logic
+   - `_filter_response_by_status` — status code filtering
+   - `_filter_response_by_content` — content string filtering
+   - `_record_match` — match recording, OS restriction, file writing, parsing
+   - `_maybe_restrict_os` — OS restriction prompt logic

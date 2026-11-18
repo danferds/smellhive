@@ -1,0 +1,51 @@
+diff --git a/custom_components/bambu_lab/pybambu/models.py b/custom_components/bambu_lab/pybambu/models.py
+index 5f575a9..b390e11 100644
+--- a/custom_components/bambu_lab/pybambu/models.py
++++ b/custom_components/bambu_lab/pybambu/models.py
+@@ -3093,6 +3093,24 @@ class AMSInstance:
+         return self._active
+ 
+ 
++def _parse_module_name(name):
++    index = -1
++    model = ""
++    if name.startswith("ams/"):
++        model = "AMS"
++        index = int(name[AMS_PREFIX_LENGTH:])
++    elif name.startswith("ams_f1/"):
++        model = "AMS Lite"
++        index = int(name[7:])
++    elif name.startswith("n3f/"):
++        model = "AMS 2 Pro"
++        index = int(name[4:])
++    elif name.startswith("n3s/"):
++        model = "AMS HT"
++        index = int(name[4:])
++    return model, index
++
++
+ @dataclass
+ class AMSList:
+     """Return all AMS related info"""
+@@ -3168,20 +3186,7 @@ class AMSList:
+         module_list = data.get("module", [])
+         for module in module_list:
+             name = module["name"]
+-            index = -1
+-            model = ""
+-            if name.startswith("ams/"):
+-                model = "AMS"
+-                index = int(name[AMS_PREFIX_LENGTH:])
+-            elif name.startswith("ams_f1/"):
+-                model = "AMS Lite"
+-                index = int(name[7:])
+-            elif name.startswith("n3f/"):
+-                model = "AMS 2 Pro"
+-                index = int(name[4:])
+-            elif name.startswith("n3s/"):
+-                model = "AMS HT"
+-                index = int(name[4:])
++            model, index = _parse_module_name(name)
+             
+             if index != -1:
+                 # Sometimes we get incomplete version data. We have to skip if that occurs since the serial number is

@@ -1,0 +1,70 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/bambu_cloud.py[90m [offset=120, limit=35][0m
+[0m→ [0mRead custom_components/bambu_lab/pybambu/bambu_cloud.py[90m [limit=30, offset=120][0m
+I'll refactor `_test_response` by extracting each condition into a small predicate method and using independent `if` blocks with early returns, reducing the cyclomatic complexity.
+[0m
+[0m← [0mEdit custom_components/bambu_lab/pybambu/bambu_cloud.py
+Index: /tmp/py-smell-j7g13uqu/worktree/custom_components/bambu_lab/pybambu/bambu_cloud.py
+===================================================================
+--- /tmp/py-smell-j7g13uqu/worktree/custom_components/bambu_lab/pybambu/bambu_cloud.py
++++ /tmp/py-smell-j7g13uqu/worktree/custom_components/bambu_lab/pybambu/bambu_cloud.py
+@@ -122,31 +122,43 @@
+     headers['Authorization'] = f"Bearer {self._auth_token}"
+     return headers
+ 
+ def _test_response(self, response, return400=False):
+-    # Check specifically for cloudflare block
+-    if response.status_code == 403 and 'cloudflare' in response.text:
++    if self._is_cloudflare_block(response):
+         LOGGER.error("BLOCKED BY CLOUDFLARE")
+         raise CloudflareError()
+-    elif response.status_code == 403 and 'missing_cookie' in response.text:
+-        # bambulab.com (the website host) requires a CSRF cookie that the API host
+-        # never issues. Callers can recover by falling back to code login.
++    if self._is_csrf_block(response):
+         LOGGER.error("BLOCKED BY CSRF COOKIE REQUIREMENT")
+         raise CsrfError()
+-    elif response.status_code == 429 and 'cloudflare' in response.text:
++    if self._is_cloudflare_429(response):
+         LOGGER.error("TEMPORARY 429 BLOCK BY CLOUDFLARE")
+         raise CloudflareError(response.status_code, response.text)
+-    elif response.status_code == 400 and not return400:
++    if self._is_400_error(response, return400):
+         LOGGER.error(f"Connection failed with error code: {response.status_code}")
+         LOGGER.debug(f"Response: '{response.text}'")
+         raise PermissionError(response.status_code, response.text)
+-    elif response.status_code > 400:
++    if self._is_other_error(response):
+         LOGGER.error(f"Connection failed with error code: {response.status_code}")
+         LOGGER.debug(f"Response: '{response.text}'")
+         raise PermissionError(response.status_code, response.text)
+-    
++
+     LOGGER.debug(f"Response: {response.status_code}")
+ 
++def _is_cloudflare_block(self, response):
++    return response.status_code == 403 and 'cloudflare' in response.text
++
++def _is_csrf_block(self, response):
++    return response.status_code == 403 and 'missing_cookie' in response.text
++
++def _is_cloudflare_429(self, response):
++    return response.status_code == 429 and 'cloudflare' in response.text
++
++def _is_400_error(self, response, return400):
++    return response.status_code == 400 and not return400
++
++def _is_other_error(self, response):
++    return response.status_code > 400
++
+ def _get(self, urlenum: BambuUrl):
+     try:
+         url = get_Url(urlenum, self._region)
+         headers=self._get_headers_with_auth_token()
+
+[0m
+Let me verify the result:
+[0m→ [0mRead custom_components/bambu_lab/pybambu/bambu_cloud.py[90m [limit=55, offset=125][0m
+Done. `_test_response` now has 5 independent `if` blocks (complexity = 6), each delegating to a small predicate method. The behavior is preserved: same errors raised under the same conditions, and the debug log at the end only fires when no condition matches.

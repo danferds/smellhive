@@ -1,0 +1,28 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead panoptic/utils.py[90m [offset=145, limit=30][0m
+The issue is the method chain on line 158. I'll break it up to eliminate the long chain.
+[0m
+[0m← [0mEdit panoptic/utils.py
+Index: /tmp/py-smell-ebjpbxgo/worktree/panoptic/utils.py
+===================================================================
+--- /tmp/py-smell-ebjpbxgo/worktree/panoptic/utils.py
++++ /tmp/py-smell-ebjpbxgo/worktree/panoptic/utils.py
+@@ -154,9 +154,11 @@
+ Replaces directory separators and dangerous characters to prevent
+ path traversal in output file writes.
+ """
+ # Replace path separators and colons first (prevents traversal bypasses)
+-sanitized = path.replace("/", "_").replace("\\", "_").replace(":", "_")
++sanitized = path
++for ch in ("/", "\\", ":"):
++    sanitized = sanitized.replace(ch, "_")
+ # Remove traversal sequences (loop until stable to prevent bypass via "....//")
+ while ".." in sanitized:
+     sanitized = sanitized.replace("..", "")
+ # Remove leading dots and underscores
+
+[0m
+[0m→ [0mRead panoptic/utils.py[90m [offset=151, limit=20][0m
+The chain on line 158 has been refactored into a loop, eliminating the long method chain while preserving identical behavior.

@@ -1,0 +1,179 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead panoptic/models.py
+[0m
+[0m← [0mEdit panoptic/models.py
+Index: /tmp/py-smell-02vnc301/worktree/panoptic/models.py
+===================================================================
+--- /tmp/py-smell-02vnc301/worktree/panoptic/models.py
++++ /tmp/py-smell-02vnc301/worktree/panoptic/models.py
+@@ -64,26 +64,36 @@
+ class ScanConfig:
+     """All configuration for a scan. Replaces global args + kb."""
+ 
+     def __post_init__(self) -> None:
++        self._validate_counts()
++        self._validate_ratios()
++        self._validate_random_delay()
++
++    def _validate_counts(self) -> None:
+         if self.concurrency < 1:
+             raise ValueError(f"concurrency must be >= 1, got {self.concurrency}")
+         if self.retries < 0:
+             raise ValueError(f"retries must be >= 0, got {self.retries}")
+         if self.multiplier < 1:
+             raise ValueError(f"multiplier must be >= 1, got {self.multiplier}")
++
++    def _validate_ratios(self) -> None:
+         if not (0.0 < self.heuristic_ratio < 1.0):
+             raise ValueError(f"heuristic_ratio must be between 0 and 1 (exclusive), got {self.heuristic_ratio}")
+         if self.timeout <= 0:
+             raise ValueError(f"timeout must be > 0, got {self.timeout}")
+         if self.delay < 0:
+             raise ValueError(f"delay must be >= 0, got {self.delay}")
+-        if self.random_delay is not None:
+-            if self.random_delay[0] < 0 or self.random_delay[1] < 0:
+-                raise ValueError("random_delay values must be non-negative")
+-            if self.random_delay[0] >= self.random_delay[1]:
+-                raise ValueError("random_delay min must be < max")
+ 
++    def _validate_random_delay(self) -> None:
++        if self.random_delay is None:
++            return
++        if self.random_delay[0] < 0 or self.random_delay[1] < 0:
++            raise ValueError("random_delay values must be non-negative")
++        if self.random_delay[0] >= self.random_delay[1]:
++            raise ValueError("random_delay min must be < max")
++
+     def replace(self, **overrides: Any) -> ScanConfig:
+         """Return a copy of this config with the given fields overridden."""
+         return _dc_replace(self, **overrides)
+ 
+
+[0m
+[0m→ [0mRead panoptic/models.py
+[0m
+[0m$ [0mpython -c "from panoptic.models import ScanConfig, Case, ScanResult, FileType, OutputFormat; print('Import OK')"
+Import OK
+[0m
+[0m$ [0mpython -c "
+from panoptic.models import ScanConfig
+
+# Test valid config
+c = ScanConfig(url='http://test.com')
+print('Valid config OK')
+
+# Test concurrency validation
+try:
+    ScanConfig(url='http://test.com', concurrency=0)
+    print('FAIL: concurrency=0 should raise')
+except ValueError:
+    print('concurrency=0 OK')
+
+# Test retries validation
+try:
+    ScanConfig(url='http://test.com', retries=-1)
+    print('FAIL: retries=-1 should raise')
+except ValueError:
+    print('retries=-1 OK')
+
+# Test multiplier validation
+try:
+    ScanConfig(url='http://test.com', multiplier=0)
+    print('FAIL: multiplier=0 should raise')
+except ValueError:
+    print('multiplier=0 OK')
+
+# Test heuristic_ratio validation
+try:
+    ScanConfig(url='http://test.com', heuristic_ratio=1.0)
+    print('FAIL: heuristic_ratio=1.0 should raise')
+except ValueError:
+    print('heuristic_ratio=1.0 OK')
+
+# Test timeout validation
+try:
+    ScanConfig(url='http://test.com', timeout=0)
+    print('FAIL: timeout=0 should raise')
+except ValueError:
+    print('timeout=0 OK')
+
+# Test delay validation
+try:
+    ScanConfig(url='http://test.com', delay=-1)
+    print('FAIL: delay=-1 should raise')
+except ValueError:
+    print('delay=-1 OK')
+
+# Test random_delay validation
+try:
+    ScanConfig(url='http://test.com', random_delay=(-1, 5))
+    print('FAIL: random_delay negative should raise')
+except ValueError:
+    print('random_delay negative OK')
+
+try:
+    ScanConfig(url='http://test.com', random_delay=(5, 3))
+    print('FAIL: random_delay min>=max should raise')
+except ValueError:
+    print('random_delay min>=max OK')
+
+# Test valid random_delay
+c = ScanConfig(url='http://test.com', random_delay=(1, 5))
+print('random_delay valid OK')
+
+# Test None random_delay
+c = ScanConfig(url='http://test.com', random_delay=None)
+print('random_delay=None OK')
+"
+Valid config OK
+concurrency=0 OK
+retries=-1 OK
+multiplier=0 OK
+heuristic_ratio=1.0 OK
+timeout=0 OK
+delay=-1 OK
+random_delay negative OK
+random_delay min>=max OK
+random_delay valid OK
+random_delay=None OK
+[0m
+[0m✱ [0mGlob "**/test*"[90m 12 matches[0m
+[0m
+[0m$ [0mpython -m pytest tests/test_models.py -v 2>&1 | tail -30
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-02vnc301/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 20 items
+
+tests/test_models.py::TestCase::test_immutable PASSED                    [  5%]
+tests/test_models.py::TestCase::test_hashable PASSED                     [ 10%]
+tests/test_models.py::TestCase::test_case_id_deterministic PASSED        [ 15%]
+tests/test_models.py::TestCase::test_case_id_different_for_different_cases PASSED [ 20%]
+tests/test_models.py::TestCase::test_equality PASSED                     [ 25%]
+tests/test_models.py::TestScanResult::test_timestamp_auto_set PASSED     [ 30%]
+tests/test_models.py::TestScanResult::test_fields PASSED                 [ 35%]
+tests/test_models.py::TestScanConfig::test_defaults PASSED               [ 40%]
+tests/test_models.py::TestScanConfig::test_prefix_not_mutated PASSED     [ 45%]
+tests/test_models.py::TestScanConfig::test_negative_timeout_rejected PASSED [ 50%]
+tests/test_models.py::TestScanConfig::test_zero_timeout_rejected PASSED  [ 55%]
+tests/test_models.py::TestScanConfig::test_negative_delay_rejected PASSED [ 60%]
+tests/test_models.py::TestScanConfig::test_zero_delay_allowed PASSED     [ 65%]
+tests/test_models.py::TestScanConfig::test_inverted_random_delay_rejected PASSED [ 70%]
+tests/test_models.py::TestScanConfig::test_negative_random_delay_rejected PASSED [ 75%]
+tests/test_models.py::TestScanConfig::test_valid_random_delay_accepted PASSED [ 80%]
+tests/test_models.py::TestScanConfig::test_negative_retries_rejected PASSED [ 85%]
+tests/test_models.py::TestScanConfig::test_zero_multiplier_rejected PASSED [ 90%]
+tests/test_models.py::TestEnums::test_file_type_values PASSED            [ 95%]
+tests/test_models.py::TestEnums::test_output_format_values PASSED        [100%]
+
+============================== 20 passed in 0.03s ==============================
+[0m
+All 20 tests pass. The refactoring is complete:
+
+- `__post_init__` cyclomatic complexity reduced from 11 to 1 (just 3 method calls)
+- Validation logic extracted into three private methods: `_validate_counts`, `_validate_ratios`, and `_validate_random_delay`

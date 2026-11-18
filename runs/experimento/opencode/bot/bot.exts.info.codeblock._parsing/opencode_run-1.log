@@ -1,0 +1,62 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead bot/exts/info/codeblock/_parsing.py
+I'll refactor both complex conditionals by extracting them into well-named helper variables.
+[0m
+[0m← [0mEdit bot/exts/info/codeblock/_parsing.py
+Index: /tmp/py-smell-tz19qqph/worktree/bot/exts/info/codeblock/_parsing.py
+===================================================================
+--- /tmp/py-smell-tz19qqph/worktree/bot/exts/info/codeblock/_parsing.py
++++ /tmp/py-smell-tz19qqph/worktree/bot/exts/info/codeblock/_parsing.py
+@@ -95,9 +95,15 @@
+ # Used to ensure non-matched groups have an empty string as the default value.
+ groups = match.groupdict("")
+ language = groups["lang"].strip()  # Strip the whitespace cause it's included in the group.
+ 
+-if groups["tick"] == BACKTICK and len(groups["ticks"]) == 3 and language and ("\n" in groups["lang"]):
++is_valid_code_block = (
++    groups["tick"] == BACKTICK
++    and len(groups["ticks"]) == 3
++    and language
++    and ("\n" in groups["lang"])
++)
++if is_valid_code_block:
+     log.trace("Message has a valid code block with a language; returning None.")
+     return None
+ 
+ if not has_lines(groups["code"], constants.CodeBlock.minimum_lines):
+
+[0m
+[0m← [0mEdit bot/exts/info/codeblock/_parsing.py
+Index: /tmp/py-smell-tz19qqph/worktree/bot/exts/info/codeblock/_parsing.py
+===================================================================
+--- /tmp/py-smell-tz19qqph/worktree/bot/exts/info/codeblock/_parsing.py
++++ /tmp/py-smell-tz19qqph/worktree/bot/exts/info/codeblock/_parsing.py
+@@ -110,11 +110,12 @@
+     log.trace("Skipped a code block shorter than 4 lines.")
+     continue
+ 
+ is_python = is_python_code(groups["code"])
+-if (groups["tick"] == BACKTICK
+-        or (language in PY_LANG_CODES and is_python)
+-        or len(groups["ticks"]) >= 2):
++is_backtick = groups["tick"] == BACKTICK
++is_python_lang_and_code = language in PY_LANG_CODES and is_python
++has_multiple_ticks = len(groups["ticks"]) >= 2
++if is_backtick or is_python_lang_and_code or has_multiple_ticks:
+     log.trace("Message has an invalid code block.")
+     code_block = CodeBlock(groups["code"], language, groups["ticks"], groups["tick"], is_python)
+     code_blocks.append(code_block)
+ else:
+
+[0m
+Let me verify the result:
+[0m→ [0mRead bot/exts/info/codeblock/_parsing.py[90m [offset=81, limit=45][0m
+Both conditionals have been refactored by extracting them into named boolean variables:
+
+- **Line 99** (now `is_valid_code_block`): The 4 conditions (`groups["tick"] == BACKTICK`, `len(groups["ticks"]) == 3`, `language`, `"\n" in groups["lang"]`) are now assigned to a single variable with each `and` on its own line.
+
+- **Line 108** (now `is_backtick`, `is_python_lang_and_code`, `has_multiple_ticks`): The 3 conditions in the `or` chain are now separate named booleans.
+
+Behavior is preserved — the same logic is evaluated with the same short-circuit semantics.

@@ -1,0 +1,70 @@
+diff --git a/bot/exts/info/information.py b/bot/exts/info/information.py
+index 6d8b4f87..4fbca083 100644
+--- a/bot/exts/info/information.py
++++ b/bot/exts/info/information.py
+@@ -262,12 +262,9 @@ class Information(Cog):
+             embed = await self.create_user_embed(ctx, user, passed_as_message)
+             await ctx.send(embed=embed)
+ 
+-    async def create_user_embed(self, ctx: Context, user: MemberOrUser, passed_as_message: bool) -> Embed:
+-        """Creates an embed containing information on the `user`."""
+-        on_server = bool(await get_or_fetch_member(ctx.guild, user.id))
+-
+-        created = time.format_relative(user.created_at)
+-
++    @staticmethod
++    def _build_name(on_server: bool, user: MemberOrUser, passed_as_message: bool) -> str:
++        """Build the display name for the user embed, including nick, message flag and bot badges."""
+         name = str(user)
+         if on_server and user.nick:
+             name = f"{user.nick} ({name})"
+@@ -281,12 +278,22 @@ class Information(Cog):
+         elif user.bot:
+             name += f" {constants.Emojis.bot}"
+ 
++        return name
++
++    @staticmethod
++    def _build_badges(user: MemberOrUser) -> list:
++        """Collect emoji badges from the user's public flags."""
+         badges = []
+ 
+         for badge, is_set in user.public_flags:
+             if is_set and (emoji := getattr(constants.Emojis, f"badge_{badge}", None)):
+                 badges.append(emoji)
+ 
++        return badges
++
++    @staticmethod
++    def _build_membership(on_server: bool, user: MemberOrUser, channel) -> str:
++        """Build the membership info string for the user embed."""
+         if on_server:
+             if user.joined_at:
+                 joined = time.format_relative(user.joined_at)
+@@ -297,13 +304,25 @@ class Information(Cog):
+             # and the -1 is for reversing the order of the roles to highest to lowest in hierarchy.
+             roles = ", ".join(role.mention for role in user.roles[:0:-1])
+             membership = {"Joined": joined, "Verified": not user.pending, "Roles": roles or None}
+-            if not is_mod_channel(ctx.channel):
++            if not is_mod_channel(channel):
+                 membership.pop("Verified")
+ 
+             membership = textwrap.dedent("\n".join([f"{key}: {value}" for key, value in membership.items()]))
+         else:
+             membership = "The user is not a member of the server"
+ 
++        return membership
++
++    async def create_user_embed(self, ctx: Context, user: MemberOrUser, passed_as_message: bool) -> Embed:
++        """Creates an embed containing information on the `user`."""
++        on_server = bool(await get_or_fetch_member(ctx.guild, user.id))
++
++        created = time.format_relative(user.created_at)
++
++        name = self._build_name(on_server, user, passed_as_message)
++        badges = self._build_badges(user)
++        membership = self._build_membership(on_server, user, ctx.channel)
++
+         fields = [
+             (
+                 "User information",

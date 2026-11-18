@@ -1,0 +1,34 @@
+diff --git a/custom_components/bambu_lab/pybambu/models.py b/custom_components/bambu_lab/pybambu/models.py
+index a13ca34..929d3e4 100644
+--- a/custom_components/bambu_lab/pybambu/models.py
++++ b/custom_components/bambu_lab/pybambu/models.py
+@@ -540,7 +540,9 @@ class Temperature:
+         #     },
+         #     "bed_temp": 6553700,
+             
+-        bed_temp = data.get("device", {}).get("bed", {}).get("info", {}).get("temp", None)
++        device = data.get("device", {})
++        bed_info = device.get("bed", {}).get("info", {})
++        bed_temp = bed_info.get("temp", None)
+         if bed_temp is not None:
+             self.bed_temp = bed_temp & 0xFFFF
+             self.target_bed_temp = (bed_temp >> 16) & 0xFFFF
+@@ -557,7 +559,8 @@ class Temperature:
+         #       },
+         #       "state": 0
+         #     },
+-        chamber_temp = data.get("device", {}).get("ctc", {}).get("info", {}).get("temp", None)
++        ctc_info = device.get("ctc", {}).get("info", {})
++        chamber_temp = ctc_info.get("temp", None)
+         if chamber_temp is not None:
+             self.chamber_temp = chamber_temp & 0xFFFF
+             self.target_chamber_temp = (chamber_temp >> 16) & 0xFFFF
+@@ -582,7 +585,7 @@ class Temperature:
+         #   ],
+         #   "state": 2 // low 4 bits is count of extruders; active extruder is next 4 bits
+         # },
+-        extruder_data = data.get("device", {}).get("extruder", {}).get("info")
++        extruder_data = device.get("extruder", {}).get("info")
+         if extruder_data is not None:
+             for entry in extruder_data:
+                 if entry.get("id") in (0, 1):

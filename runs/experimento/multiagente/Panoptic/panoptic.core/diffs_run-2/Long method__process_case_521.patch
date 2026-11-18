@@ -1,0 +1,174 @@
+diff --git a/panoptic/core.py b/panoptic/core.py
+index 75078f8..f4213b9 100644
+--- a/panoptic/core.py
++++ b/panoptic/core.py
+@@ -534,6 +534,87 @@ class Scanner:
+             return False
+         return True
+ 
++    async def _check_skip_status_code(
++        self, response: httpx.Response, case: Case
++    ) -> bool:
++        """Check if the response status code should cause this case to be skipped."""
++        if self.config.filter_codes and response.status_code in self.config.filter_codes:
++            await self._mark_completed(case)
++            return True
++        if self.config.match_codes and response.status_code not in self.config.match_codes:
++            await self._mark_completed(case)
++            return True
++        if (
++            not self.config.match_codes
++            and response.status_code // 100 != self.invalid_status_code // 100
++            and response.status_code >= 400
++        ):
++            await self._mark_completed(case)
++            return True
++        return False
++
++    async def _check_skip_content(self, html: str, case: Case) -> bool:
++        """Check if the response content should cause this case to be skipped."""
++        if self.config.bad_string and self.config.bad_string in html:
++            await self._mark_completed(case)
++            return True
++        if self.config.match_string and self.config.match_string not in html:
++            await self._mark_completed(case)
++            return True
++        return False
++
++    async def _handle_first_found(
++        self, case: Case, ctx: _ProcessContext
++    ) -> None:
++        """Handle first found match: optionally restrict OS automatically or via prompt."""
++        async with self._first_found_lock:
++            if not self.first_found:
++                self.first_found = True
++                if case.os and not self.restrict_os:
++                    if self.config.automatic:
++                        self.restrict_os = case.os
++                        ctx.text_out.write_info(f"Automatically restricting to OS: {case.os}")
++                    else:
++                        # Hold pause lock to block other workers during prompt
++                        async with self._pause_lock:
++                            if ctx.progress is not None:
++                                ctx.progress.stop()
++                            try:
++                                try:
++                                    answer = await asyncio.to_thread(
++                                        input,
++                                        f"[?] Restrict further scans to '{case.os}'? [Y/n] ",
++                                    )
++                                except EOFError:
++                                    # EOF means there is no interactive user
++                                    # available to approve narrowing the scan.
++                                    answer = "n"
++                                if answer.strip().lower() in ("", "y", "yes"):
++                                    self.restrict_os = case.os
++                            finally:
++                                if ctx.progress is not None:
++                                    ctx.progress.start()
++
++    async def _record_match_result(
++        self,
++        case: Case,
++        payload_str: str,
++        html: str,
++        status_code: int,
++        ctx: _ProcessContext,
++    ) -> None:
++        """Create and record a ScanResult for a matched case."""
++        result = ScanResult(
++            case=case,
++            found=True,
++            url=payload_str,
++            status_code=status_code,
++            content=html if self.config.write_files else None,
++            content_length=len(html),
++        )
++        self.results.append(result)
++        ctx.text_out.write_found(result)
++
+     async def _process_case(
+         self,
+         case: Case,
+@@ -564,76 +645,21 @@ class Scanner:
+             # Network failure: do NOT checkpoint so the case is retried on resume
+             return False
+ 
+-        # User-specified status code filtering
+-        if self.config.filter_codes and response.status_code in self.config.filter_codes:
+-            await self._mark_completed(case)
+-            return True
+-        if self.config.match_codes and response.status_code not in self.config.match_codes:
+-            await self._mark_completed(case)
+-            return True
+-
+-        # Unless the user explicitly selected status codes, skip responses where
+-        # the server returned a different error class than the invalid baseline.
+-        if (
+-            not self.config.match_codes
+-            and response.status_code // 100 != self.invalid_status_code // 100
+-            and response.status_code >= 400
+-        ):
+-            await self._mark_completed(case)
++        if await self._check_skip_status_code(response, case):
+             return True
+ 
+         html = response.text
+ 
+-        if self.config.bad_string and self.config.bad_string in html:
+-            await self._mark_completed(case)
+-            return True
+-
+-        if self.config.match_string and self.config.match_string not in html:
+-            await self._mark_completed(case)
++        if await self._check_skip_content(html, case):
+             return True
+ 
+         cleaned_html = clean_response(html, case.location)
+         cleaned_invalid = clean_response(self.invalid_response, self.invalid_filename)
+ 
+         if is_match(cleaned_html, cleaned_invalid, self.config.heuristic_ratio):
+-            result = ScanResult(
+-                case=case,
+-                found=True,
+-                url=payload_str,
+-                status_code=response.status_code,
+-                content=html if self.config.write_files else None,
+-                content_length=len(html),
+-            )
+-            self.results.append(result)
+-            ctx.text_out.write_found(result)
+-
+-            async with self._first_found_lock:
+-                if not self.first_found:
+-                    self.first_found = True
+-                    if case.os and not self.restrict_os:
+-                        if self.config.automatic:
+-                            self.restrict_os = case.os
+-                            ctx.text_out.write_info(f"Automatically restricting to OS: {case.os}")
+-                        else:
+-                            # Hold pause lock to block other workers during prompt
+-                            async with self._pause_lock:
+-                                if ctx.progress is not None:
+-                                    ctx.progress.stop()
+-                                try:
+-                                    try:
+-                                        answer = await asyncio.to_thread(
+-                                            input,
+-                                            f"[?] Restrict further scans to '{case.os}'? [Y/n] ",
+-                                        )
+-                                    except EOFError:
+-                                        # EOF means there is no interactive user
+-                                        # available to approve narrowing the scan.
+-                                        answer = "n"
+-                                    if answer.strip().lower() in ("", "y", "yes"):
+-                                        self.restrict_os = case.os
+-                                finally:
+-                                    if ctx.progress is not None:
+-                                        ctx.progress.start()
++            await self._record_match_result(case, payload_str, html, response.status_code, ctx)
++
++            await self._handle_first_found(case, ctx)
+ 
+             if self.config.write_files and html:
+                 self._write_file(case, html)

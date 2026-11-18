@@ -1,0 +1,121 @@
+diff --git a/panoptic/cases.py b/panoptic/cases.py
+index 04a81b6..6ac1e7b 100644
+--- a/panoptic/cases.py
++++ b/panoptic/cases.py
+@@ -59,6 +59,58 @@ def load_versions() -> dict[str, list[str]]:
+     return versions
+ 
+ 
++def _process_row(
++    row: dict[str, str],
++    config: ScanConfig,
++    replacements: dict[str, str],
++    versions: dict[str, list[str]],
++) -> list[Case]:
++    """Process one CSV row: apply filters, expand placeholders and versions.
++
++    Returns a list of Case objects (possibly empty when filters skip the row).
++    """
++    os_values = _expand_os_values(row["os"])
++    software_val = row["software"]
++    category_val = row["category"]
++    file_type = FileType(row["type"])
++    location = row["path"]
++
++    # Apply filters
++    normalized_filter = normalize_os_name(config.os_filter)
++    has_matching_os = any(os_matches_restriction(os_val, normalized_filter) for os_val in os_values)
++    if normalized_filter and not has_matching_os:
++        return []
++    if config.software_filter and software_val.lower() != config.software_filter.lower():
++        return []
++    if config.category_filter and category_val.lower() != config.category_filter.lower():
++        return []
++    if config.type_filter and file_type.value.lower() != config.type_filter.lower():
++        return []
++
++    # Placeholder expansion ({HOST}, etc.)
++    for variable in re.findall(r"\{[^}]+\}", location):
++        key = variable[1:-1]
++        if key in replacements:
++            location = location.replace(variable, replacements[key])
++
++    # Version expansion ([SECTION] patterns)
++    match = re.search(r"\[([^\]]+)\]", location)
++    if match and config.all_versions:
++        if match.group(1) not in versions:
++            raise ValueError(f"cases.csv references unknown version section '{match.group(1)}'")
++        locations = [location.replace(match.group(0), v) for v in versions[match.group(1)]]
++    elif match:
++        return []
++    else:
++        locations = [location]
++
++    case_os = ", ".join(os_values)
++    return [
++        Case(location=loc, os=case_os, category=category_val, software=software_val, file_type=file_type)
++        for loc in locations
++    ]
++
++
+ def parse_cases(config: ScanConfig) -> list[Case]:
+     """Parse cases.csv and return test cases filtered by config.
+ 
+@@ -78,56 +130,8 @@ def parse_cases(config: ScanConfig) -> list[Case]:
+     versions = load_versions() if config.all_versions else {}
+ 
+     cases: list[Case] = []
+-
+     for row in rows:
+-        os_values = _expand_os_values(row["os"])
+-        software_val = row["software"]
+-        category_val = row["category"]
+-        file_type = FileType(row["type"])
+-        location = row["path"]
+-
+-        # Apply filters. The OS prefilter uses the same Unix-family hierarchy as
+-        # the runtime restriction (os_matches_restriction) so a "*NIX" filter
+-        # keeps FreeBSD/OS X/... cases and a specific Unix filter still keeps the
+-        # generic "*NIX" cases — otherwise the list would silently drop cases the
+-        # scan would actually test.
+-        normalized_filter = normalize_os_name(config.os_filter)
+-        has_matching_os = any(os_matches_restriction(os_val, normalized_filter) for os_val in os_values)
+-        if normalized_filter and not has_matching_os:
+-            continue
+-        if config.software_filter and software_val.lower() != config.software_filter.lower():
+-            continue
+-        if config.category_filter and category_val.lower() != config.category_filter.lower():
+-            continue
+-        if config.type_filter and file_type.value.lower() != config.type_filter.lower():
+-            continue
+-
+-        # Placeholder expansion ({HOST}, etc.)
+-        for variable in re.findall(r"\{[^}]+\}", location):
+-            key = variable[1:-1]
+-            if key in replacements:
+-                location = location.replace(variable, replacements[key])
+-
+-        # Version expansion ([SECTION] patterns)
+-        match = re.search(r"\[([^\]]+)\]", location)
+-        if match and config.all_versions:
+-            if match.group(1) not in versions:
+-                raise ValueError(f"cases.csv references unknown version section '{match.group(1)}'")
+-            locations = [location.replace(match.group(0), v) for v in versions[match.group(1)]]
+-        elif match:
+-            # Version templates are meaningful only when explicitly expanded.
+-            # Sending the raw "[SECTION]" path can never find a real file.
+-            continue
+-        else:
+-            locations = [location]
+-        # A comma-separated OS field describes one case compatible with any of
+-        # those systems; it must not fan out into duplicate requests.
+-        case_os = ", ".join(os_values)
+-        for loc in locations:
+-            cases.append(
+-                Case(location=loc, os=case_os, category=category_val, software=software_val, file_type=file_type)
+-            )
+-
++        cases.extend(_process_row(row, config, replacements, versions))
+     return cases
+ 
+ 

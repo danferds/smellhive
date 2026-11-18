@@ -1,0 +1,131 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead panoptic/cli.py
+[0m
+[0m# [0mTodos
+[ ] Fix long statement on line 92 (107 chars, >100)
+[ ] Fix long statement on line 111 (106 chars, >100)
+[ ] Replace magic number 2 on line 444 with a named constant
+[ ] Simplify complex conditional on line 471 (3+ conditions)
+[0m
+[0m# [0mTodos
+[•] Fix long statement on line 92 (107 chars, >100)
+[ ] Fix long statement on line 111 (106 chars, >100)
+[ ] Replace magic number 2 on line 444 with a named constant
+[ ] Simplify complex conditional on line 471 (3+ conditions)
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
++++ /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
+@@ -88,9 +88,11 @@
+     choices=["software", "category", "os"],
+     help="Show available values for specified group",
+ )
+ filt.add_argument("-o", "--os", dest="os_filter", help="Only test files for specific OS")
+-filt.add_argument("-s", "--software", dest="software_filter", help="Only test files for specific software")
++filt.add_argument(
++    "-s", "--software", dest="software_filter", help="Only test files for specific software"
++)
+ filt.add_argument("-c", "--category", dest="category_filter", help="Only test files for specific category")
+ 
+ # Scan options
+ scan = parser.add_argument_group("Scan Options")
+
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
++++ /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
+@@ -109,10 +109,12 @@
+ scan.add_argument("-t", "--type", dest="type_filter", help="Filter by type ('conf', 'log', 'other')")
+ scan.add_argument("--prefix", default=None, help="Add prefix to file paths (e.g. '../')")
+ scan.add_argument("--postfix", default=None, help="Add suffix to file paths (e.g. '%%00')")
+ scan.add_argument("--multiplier", type=int, default=None, help="Repeat prefix N times (default: 1)")
+-scan.add_argument("--bad-string", dest="bad_string", help="Skip paths if this string appears in response")
+ scan.add_argument(
++    "--bad-string", dest="bad_string", help="Skip paths if this string appears in response"
++)
++scan.add_argument(
+     "--match-string", dest="match_string", help="Only report findings containing this string in response"
+ )
+ scan.add_argument(
+     "--match-code",
+
+[0m
+[0m→ [0mRead panoptic/cli.py[90m [offset=360, limit=130][0m
+Now I'll fix the remaining issues: magic number 2 and the complex conditional.
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
++++ /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
+@@ -4,8 +4,10 @@
+ """
+ 
+ from __future__ import annotations
+ 
++EXIT_CONFIG_ERROR = 2
++
+ import argparse
+ import csv
+ import json
+ import sys
+
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
++++ /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
+@@ -446,9 +446,9 @@
+ try:
+     config = merge_config(args, file_config)
+ except (TypeError, ValueError) as exc:
+     print(f"[!] Invalid configuration: {exc}", file=sys.stderr)
+-    return 2
++    return EXIT_CONFIG_ERROR
+ 
+ validate_args(vars(config))
+ 
+ # Shared URL parsing for param detection and ext-param validation
+
+[0m
+[0m→ [0mRead panoptic/cli.py[90m [offset=470][0m
+[0m
+[0m← [0mEdit panoptic/cli.py
+Index: /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
+===================================================================
+--- /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
++++ /tmp/py-smell-0xkxnthc/worktree/panoptic/cli.py
+@@ -473,9 +473,11 @@
+         print("[!] No usable GET/POST parameters found.", file=sys.stderr)
+         print("[!] If this is a path-based URL, use --path-based", file=sys.stderr)
+         return 1
+ 
+-if not config.path_based and config.param and not has_fuzz and not has_parameter(params, config.param):
++param_specified = not config.path_based and config.param
++param_missing = param_specified and not has_parameter(params, config.param)
++if param_missing and not has_fuzz:
+     print(f"[!] Parameter '{config.param}' not found in query/POST form data.", file=sys.stderr)
+     if config.data:
+         print("[!] For JSON or opaque POST bodies, place FUZZ at the injection point.", file=sys.stderr)
+     return 1
+
+[0m
+[0m# [0mTodos
+[✓] Fix long statement on line 92 (107 chars, >100)
+[✓] Fix long statement on line 111 (106 chars, >100)
+[✓] Replace magic number 2 on line 444 with a named constant
+[✓] Simplify complex conditional on line 471 (3+ conditions)
+[0m
+All four code smells have been fixed:
+
+1. **Line 92** (long statement) — `filt.add_argument` for `--software` now spans multiple lines.
+2. **Line 111** (long statement) — `scan.add_argument` for `--bad-string` now spans multiple lines.
+3. **Line 444** (magic number `2`) — replaced with the named constant `EXIT_CONFIG_ERROR = 2` defined at module level.
+4. **Line 471** (complex conditional) — extracted `param_specified` and `param_missing` intermediate variables to reduce the `if` from 4 conditions to 2.

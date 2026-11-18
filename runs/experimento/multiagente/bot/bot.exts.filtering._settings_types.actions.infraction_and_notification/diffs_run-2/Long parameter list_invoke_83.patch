@@ -1,0 +1,63 @@
+diff --git a/bot/exts/filtering/_settings_types/actions/infraction_and_notification.py b/bot/exts/filtering/_settings_types/actions/infraction_and_notification.py
+index fe066e85..ec265528 100644
+--- a/bot/exts/filtering/_settings_types/actions/infraction_and_notification.py
++++ b/bot/exts/filtering/_settings_types/actions/infraction_and_notification.py
+@@ -18,6 +18,17 @@ from bot.exts.filtering._utils import CustomIOField, FakeContext
+ from bot.exts.moderation.infraction import _utils as infraction_utils
+ from bot.utils.time import humanize_delta, parse_duration_string, relativedelta_to_timedelta
+ 
++from dataclasses import dataclass
++
++
++@dataclass(frozen=True)
++class InfractionParameters:
++    """Parameters for applying an infraction: where to alert, the duration and the reason."""
++    alerts_channel: discord.TextChannel
++    duration: InfractionDuration
++    reason: str
++
++
+ log = get_logger(__name__)
+ 
+ passive_form = {
+@@ -85,15 +96,13 @@ class Infraction(Enum):
+         user: Member | User,
+         message: discord.Message,
+         channel: discord.abc.GuildChannel | discord.DMChannel,
+-        alerts_channel: discord.TextChannel,
+-        duration: InfractionDuration,
+-        reason: str
++        params: InfractionParameters
+     ) -> str | None:
+         """Invokes the command matching the infraction name."""
+         command_name = self.name.lower()
+         command = bot_module.instance.get_command(command_name)
+         if not command:
+-            await alerts_channel.send(f":warning: Could not apply {command_name} to {user.mention}: command not found.")
++            await params.alerts_channel.send(f":warning: Could not apply {command_name} to {user.mention}: command not found.")
+             log.warning(":warning: Could not apply %s to %s: command not found.", command_name, user.mention)
+             return None
+ 
+@@ -117,10 +126,10 @@ class Infraction(Enum):
+                 return "already banned"
+ 
+         if self.name in ("KICK", "WARNING", "WATCH", "NOTE"):
+-            await command(ctx, user, reason=reason or None)
++            await command(ctx, user, reason=params.reason or None)
+         else:
+-            duration = arrow.utcnow().datetime + duration.value if duration.value else None
+-            await command(ctx, user, duration, reason=reason or None)
++            duration = arrow.utcnow().datetime + params.duration.value if params.duration.value else None
++            await command(ctx, user, duration, reason=params.reason or None)
+         return passive_form[self.name]
+ 
+ 
+@@ -213,7 +222,7 @@ class InfractionAndNotification(ActionEntry):
+                 return
+ 
+             infraction_action = await self.infraction_type.invoke(
+-                ctx.author, ctx.message, channel, alerts_channel, self.infraction_duration, self.infraction_reason
++                ctx.author, ctx.message, channel, InfractionParameters(alerts_channel, self.infraction_duration, self.infraction_reason)
+             )
+             if infraction_action:
+                 ctx.action_descriptions.append(infraction_action)

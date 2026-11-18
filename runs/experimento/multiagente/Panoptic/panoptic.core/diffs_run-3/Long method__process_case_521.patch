@@ -1,0 +1,206 @@
+diff --git a/panoptic/core.py b/panoptic/core.py
+index 90d7e55..7489fcc 100644
+--- a/panoptic/core.py
++++ b/panoptic/core.py
+@@ -582,69 +582,64 @@ class Scanner:
+             return False
+         return True
+ 
+-    async def _process_case(
+-        self,
+-        case: Case,
+-        client: NetworkClient,
+-        request_params: str,
+-        queue: asyncio.Queue[Case],
+-        output: _ProcessOutput,
+-    ) -> bool:
+-        """Process a single case: fetch, compare, record result."""
++    async def _apply_delay(self) -> None:
+         if self.config.random_delay:
+             delay = random.uniform(*self.config.random_delay)
+             await asyncio.sleep(delay)
+         elif self.config.delay > 0:
+             await asyncio.sleep(self.config.delay)
+ 
+-        if not os_matches_restriction(case.os, self.restrict_os):
+-            # OS-filtered cases are marked complete so they are not retried on resume
+-            await self._mark_completed(case)
+-            return True
+-
++    async def _build_and_fetch(
++        self,
++        case: Case,
++        client: NetworkClient,
++        request_params: str,
++        output: _ProcessOutput,
++    ) -> tuple[str, httpx.Response | None]:
+         payload_str = build_payload(self.config, case.location, request_params)
+-
+         if self.config.verbose:
+             output.text_out.write_verbose(f"Trying '{case.location}'")
+-
+         fuzz_hdrs = self._fuzz_headers(case.location)
+         response = await self._fetch(client, self._base_url, payload_str, headers=fuzz_hdrs)
++        return payload_str, response
+ 
+-        if response is None:
+-            # Network failure: do NOT checkpoint so the case is retried on resume
+-            return False
+-
+-        # User-specified status code filtering
++    async def _check_response_filters(
++        self, case: Case, response: httpx.Response
++    ) -> tuple[bool, str]:
++        """Check status-code and string-based filters. Returns (skip, html)."""
+         if self.config.filter_codes and response.status_code in self.config.filter_codes:
+             await self._mark_completed(case)
+-            return True
++            return True, ""
+         if self.config.match_codes and response.status_code not in self.config.match_codes:
+             await self._mark_completed(case)
+-            return True
+-
+-        # Unless the user explicitly selected status codes, skip responses where
+-        # the server returned a different error class than the invalid baseline.
++            return True, ""
+         if (
+             not self.config.match_codes
+             and response.status_code // 100 != self.invalid_status_code // 100
+             and response.status_code >= 400
+         ):
+             await self._mark_completed(case)
+-            return True
+-
++            return True, ""
+         html = response.text
+-
+         if self.config.bad_string and self.config.bad_string in html:
+             await self._mark_completed(case)
+-            return True
+-
++            return True, ""
+         if self.config.match_string and self.config.match_string not in html:
+             await self._mark_completed(case)
+-            return True
++            return True, ""
++        return False, html
+ 
++    async def _compare_and_record(
++        self,
++        case: Case,
++        response: httpx.Response,
++        payload_str: str,
++        html: str,
++        output: _ProcessOutput,
++    ) -> bool:
++        """Clean HTML, compare with invalid response, record result if matched."""
+         cleaned_html = clean_response(html, case.location)
+         cleaned_invalid = clean_response(self.invalid_response, self.invalid_filename)
+-
+         if is_match(cleaned_html, cleaned_invalid, self.config.heuristic_ratio):
+             result = ScanResult(
+                 case=case,
+@@ -656,7 +651,65 @@ class Scanner:
+             )
+             self.results.append(result)
+             output.text_out.write_found(result)
++            return True
++        return False
+ 
++    async def _prompt_restrict_os(self, case: Case, output: _ProcessOutput) -> None:
++        async with self._pause_lock:
++            if output.progress is not None:
++                output.progress.stop()
++            try:
++                try:
++                    answer = await asyncio.to_thread(
++                        input,
++                        f"[?] Restrict further scans to '{case.os}'? [Y/n] ",
++                    )
++                except EOFError:
++                    # EOF means there is no interactive user
++                    # available to approve narrowing the scan.
++                    answer = "n"
++                if answer.strip().lower() in ("", "y", "yes"):
++                    self.restrict_os = case.os
++            finally:
++                if output.progress is not None:
++                    output.progress.start()
++
++    async def _handle_match_actions(self, case: Case, html: str, queue: asyncio.Queue[Case]) -> None:
++        if self.config.write_files and html:
++            self._write_file(case, html)
++        if not self.config.skip_parsing:
++            if case.location in PASSWD_FILES:
++                await self._enqueue_new_cases(extract_home_file_cases(html, case), queue)
++            if "mysql-bin.index" in case.location:
++                await self._enqueue_new_cases(extract_binlog_cases(html, case), queue)
++
++    async def _process_case(
++        self,
++        case: Case,
++        client: NetworkClient,
++        request_params: str,
++        queue: asyncio.Queue[Case],
++        output: _ProcessOutput,
++    ) -> bool:
++        """Process a single case: fetch, compare, record result."""
++        await self._apply_delay()
++
++        if not os_matches_restriction(case.os, self.restrict_os):
++            # OS-filtered cases are marked complete so they are not retried on resume
++            await self._mark_completed(case)
++            return True
++
++        payload_str, response = await self._build_and_fetch(case, client, request_params, output)
++
++        if response is None:
++            # Network failure: do NOT checkpoint so the case is retried on resume
++            return False
++
++        filtered, html = await self._check_response_filters(case, response)
++        if filtered:
++            return True
++
++        if await self._compare_and_record(case, response, payload_str, html, output):
+             async with self._first_found_lock:
+                 if not self.first_found:
+                     self.first_found = True
+@@ -665,34 +718,9 @@ class Scanner:
+                             self.restrict_os = case.os
+                             output.text_out.write_info(f"Automatically restricting to OS: {case.os}")
+                         else:
+-                            # Hold pause lock to block other workers during prompt
+-                            async with self._pause_lock:
+-                                if output.progress is not None:
+-                                    output.progress.stop()
+-                                try:
+-                                    try:
+-                                        answer = await asyncio.to_thread(
+-                                            input,
+-                                            f"[?] Restrict further scans to '{case.os}'? [Y/n] ",
+-                                        )
+-                                    except EOFError:
+-                                        # EOF means there is no interactive user
+-                                        # available to approve narrowing the scan.
+-                                        answer = "n"
+-                                    if answer.strip().lower() in ("", "y", "yes"):
+-                                        self.restrict_os = case.os
+-                                finally:
+-                                    if output.progress is not None:
+-                                        output.progress.start()
+-
+-            if self.config.write_files and html:
+-                self._write_file(case, html)
+-
+-            if not self.config.skip_parsing:
+-                if case.location in PASSWD_FILES:
+-                    await self._enqueue_new_cases(extract_home_file_cases(html, case), queue)
+-                if "mysql-bin.index" in case.location:
+-                    await self._enqueue_new_cases(extract_binlog_cases(html, case), queue)
++                            await self._prompt_restrict_os(case, output)
++
++            await self._handle_match_actions(case, html, queue)
+ 
+         await self._mark_completed(case)
+         return True
