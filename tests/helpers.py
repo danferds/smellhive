@@ -100,6 +100,9 @@ Path(os.environ["FAKE_OPENCODE_LOG"]).write_text(json.dumps({
     "config": config,
     "openrouter": os.environ.get("OPENROUTER_API_KEY"),
     "llm": os.environ.get("LLM_API_KEY"),
+    "output_token_max": os.environ.get("OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX"),
+    "pwd": os.environ.get("PWD"),
+    "cwd": os.getcwd(),
 }), "utf-8")
 
 service = Path("orders/service.py")

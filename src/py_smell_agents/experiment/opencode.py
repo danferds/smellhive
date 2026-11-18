@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from py_smell_agents.agents.prompts import qualified_name
 from py_smell_agents.analysis.smell_detector import MODULE_SCOPE, detect_occurrences
-from py_smell_agents.config import provider_preference
+from py_smell_agents.config import max_output_tokens, provider_preference
 from py_smell_agents.contracts import (
     Occurrence,
     Reason,
@@ -93,6 +93,7 @@ class OpenCodeSummary(BaseModel):
     model: str
     provider: str | None = None
     reasoning_effort: str | None = None
+    max_tokens: int | None = None
     temperature: float
     opencode_version: str
     timeout_s: int
@@ -272,6 +273,7 @@ class OpenCodeRun:
         self.export_session = export_session
         self.provider = pinned_provider(model)
         self.reasoning_effort = reasoning_effort(model)
+        self.max_tokens = max_output_tokens()
 
     def run(self) -> OpenCodeSummary:
         started = time.monotonic()
@@ -289,6 +291,7 @@ class OpenCodeRun:
             model=self.model,
             provider=self.provider,
             reasoning_effort=self.reasoning_effort,
+            max_tokens=self.max_tokens,
             temperature=self.temperature,
             opencode_version=self.version,
             timeout_s=self.timeout,
@@ -428,7 +431,9 @@ class OpenCodeRun:
 
     def _environment(self, tmp: Path) -> dict[str, str]:
         """Configuração própria, sem a configuração global da máquina, e um banco
-        de sessões por execução. Só a chave do OpenRouter passa adiante."""
+        de sessões por execução. Só a chave do OpenRouter passa adiante. O PWD
+        aponta para a cópia de trabalho: o OpenCode cria a sessão no PWD herdado,
+        e não na pasta em que o processo roda."""
         config = tmp / "opencode.json"
         settings = opencode_config(
             self.model, self.temperature, self.provider, self.reasoning_effort
@@ -442,6 +447,8 @@ class OpenCodeRun:
             OPENCODE_DB=str(tmp / "opencode.db"),
             XDG_CONFIG_HOME=str(tmp / "config"),
             OPENROUTER_API_KEY=key,
+            OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX=str(self.max_tokens),
+            PWD=str(self.workspace.path),
         )
         return env
 

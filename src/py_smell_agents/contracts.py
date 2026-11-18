@@ -204,6 +204,7 @@ class RunSummary(BaseModel):
     model: str
     provider: str | None = None
     reasoning_effort: str | None = None
+    max_tokens: int | None = None
     temperature: float
     outcomes: dict[str, int] = {}  # ocorrências por status
     uncollected_tests: list[str] = []  # módulos de teste com erro de coleta no início

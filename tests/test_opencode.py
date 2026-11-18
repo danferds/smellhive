@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from helpers import FAKE_OPENCODE, SERVICE, occurrence
@@ -33,6 +34,7 @@ def opencode(smelly_repo, tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "chave-teste")
     monkeypatch.setenv("LLM_PROVIDER", "mistral")
     monkeypatch.setenv("LLM_REASONING_EFFORT", "high")
+    monkeypatch.setenv("LLM_MAX_TOKENS", "393216")
     output = tmp_path / "saida"
 
     def run(mode, ids=(TEN,), timeout=600, repetitions=1):
@@ -143,10 +145,19 @@ def test_result_is_committed_and_judged_like_the_system(opencode, smelly_repo):
     assert models["qwen/qwen3-coder-next"]["options"]["reasoning"] == {"effort": "high"}
     assert (called["openrouter"], called["llm"]) == ("chave-teste", None)
     assert (summary["provider"], summary["reasoning_effort"]) == ("mistral", "high")
+    assert (called["output_token_max"], summary["max_tokens"]) == ("393216", 393216)
     session = json.loads((directory / "session_run-1.json").read_text("utf-8"))
     assert session["info"]["id"] == "ses_fake"
     assert summary["tokens"] == {"input": 150, "output": 25}
     assert summary["duration_s"] > 0
+
+
+def test_opencode_session_is_created_in_the_working_copy(opencode, monkeypatch):
+    # um shell no meio deixa o PWD do processo pai, e o OpenCode cria a sessão nele
+    monkeypatch.setenv("PWD", "/app")
+    called = opencode("fix")[4]
+    assert Path(called["pwd"]).resolve() == Path(called["cwd"]).resolve()
+    assert "py-smell-" in called["pwd"]
 
 
 def test_session_without_token_counts_has_no_tokens():

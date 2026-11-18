@@ -21,6 +21,7 @@ from py_smell_agents.analysis.structural_analyzer import (
     analyze_structure,
     outline_module,
 )
+from py_smell_agents.config import max_output_tokens
 from py_smell_agents.contracts import (
     MAX_ATTEMPTS,
     Occurrence,
@@ -109,6 +110,7 @@ def preparando(state: RunState, runtime: Ctx) -> dict:
             model=os.getenv("LLM_MODEL") or "unknown",
             provider=os.getenv("LLM_PROVIDER") or None,
             reasoning_effort=os.getenv("LLM_REASONING_EFFORT") or None,
+            max_tokens=max_output_tokens(),
             temperature=config.temperature,
         )
         output.write_summary(summary)

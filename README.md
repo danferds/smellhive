@@ -18,7 +18,7 @@ O LLM é acessado por uma API compatível com a da OpenAI, então qualquer prove
 de modelos open source (OpenRouter, Together, Groq, DeepInfra, Hugging Face...)
 funciona trocando só o `.env`. Veja [src/py_smell_agents/config.py](src/py_smell_agents/config.py).
 `LLM_REASONING_EFFORT` (opcional) define o esforço de raciocínio dos modelos que
-aceitam esse parâmetro. `LLM_MAX_TOKENS` (opcional, padrão 16384) limita cada
+aceitam esse parâmetro. `LLM_MAX_TOKENS` (opcional, padrão 32000; o OpenCode recebe o mesmo valor) limita cada
 resposta do modelo: corta gerações que não terminam e reduz o saldo que provedores
 como o OpenRouter reservam por chamada. Erros temporários do provedor (limite de
 taxa, 5xx) são repetidos com espera crescente.
