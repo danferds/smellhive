@@ -1,0 +1,48 @@
+diff --git a/health_check/contrib/psutil.py b/health_check/contrib/psutil.py
+index be545a7..0f43429 100644
+--- a/health_check/contrib/psutil.py
++++ b/health_check/contrib/psutil.py
+@@ -164,6 +164,21 @@ class Temperature(HealthCheck):
+     max_temperature_celsius: float | None = dataclasses.field(default=None, repr=False)
+     hostname: str = dataclasses.field(default_factory=socket.gethostname, init=False)
+ 
++    def _check_sensor(self, sensor, prefix=""):
++        if sensor.current >= (self.max_temperature_celsius or sensor.high):
++            raise ServiceWarning(
++                f"{prefix}{sensor.label} {sensor.current:.1f}\u202f°C"
++            )
++
++    def _check_device_sensors(self, sensors):
++        for sensor in sensors:
++            self._check_sensor(sensor)
++
++    def _check_all_sensors(self, temperatures):
++        for device, sensors in temperatures.items():
++            for sensor in sensors:
++                self._check_sensor(sensor, f"{device} ")
++
+     def run(self):
+         try:
+             temperatures = psutil.sensors_temperatures()
+@@ -178,19 +193,6 @@ class Temperature(HealthCheck):
+                         f"Sensor {self.device!r} not found"
+                     ) from None
+                 else:
+-                    for sensor in sensors:
+-                        if sensor.current >= (
+-                            self.max_temperature_celsius or sensor.high
+-                        ):
+-                            raise ServiceWarning(
+-                                f"{sensor.label} {sensor.current:.1f}\u202f°C"
+-                            )
++                    self._check_device_sensors(sensors)
+             else:
+-                for device, sensors in temperatures.items():
+-                    for sensor in sensors:
+-                        if sensor.current >= (
+-                            self.max_temperature_celsius or sensor.high
+-                        ):
+-                            raise ServiceWarning(
+-                                f"{device} {sensor.label} {sensor.current:.1f}\u202f°C"
+-                            )
++                self._check_all_sensors(temperatures)

@@ -1,0 +1,1503 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead health_check/contrib/atlassian.py
+[0m
+[0m$ [0mawk 'NR>=55 && NR<=107 {printf "Line %d: %d chars\n", NR, length}' /tmp/py-smell-xr8m2acf/worktree/health_check/contrib/atlassian.py
+Line 55: 37 chars
+Line 56: 56 chars
+Line 57: 59 chars
+Line 58: 0 chars
+Line 59: 49 chars
+Line 60: 16 chars
+Line 61: 44 chars
+Line 62: 28 chars
+Line 63: 81 chars
+Line 64: 57 chars
+Line 65: 42 chars
+Line 66: 17 chars
+Line 67: 47 chars
+Line 68: 72 chars
+Line 69: 43 chars
+Line 70: 76 chars
+Line 71: 0 chars
+Line 72: 16 chars
+Line 73: 43 chars
+Line 74: 46 chars
+Line 75: 41 chars
+Line 76: 88 chars
+Line 77: 24 chars
+Line 78: 0 chars
+Line 79: 16 chars
+Line 80: 38 chars
+Line 81: 35 chars
+Line 82: 80 chars
+Line 83: 0 chars
+Line 84: 26 chars
+Line 85: 75 chars
+Line 86: 16 chars
+Line 87: 54 chars
+Line 88: 33 chars
+Line 89: 54 chars
+Line 90: 61 chars
+Line 91: 24 chars
+Line 92: 12 chars
+Line 93: 46 chars
+Line 94: 83 chars
+Line 95: 38 chars
+Line 96: 87 chars
+Line 97: 18 chars
+Line 98: 27 chars
+Line 99: 71 chars
+Line 100: 56 chars
+Line 101: 73 chars
+Line 102: 26 chars
+Line 103: 21 chars
+Line 104: 29 chars
+Line 105: 50 chars
+Line 106: 51 chars
+Line 107: 20 chars
+[0m
+[0m$ [0mawk '{if(length>100) printf "Line %d: %d chars\n", NR, length}' /tmp/py-smell-xr8m2acf/worktree/health_check/contrib/atlassian.py
+Line 39: 109 chars
+Line 189: 113 chars
+[0m
+[0m# [0mTodos
+[•] Refactor _fetch_incidents: extract HTTP request logic into _fetch_summary_data helper method
+[ ] Verify no long lines remain in _fetch_incidents
+[0m
+[0m← [0mEdit health_check/contrib/atlassian.py
+Index: /tmp/py-smell-xr8m2acf/worktree/health_check/contrib/atlassian.py
+===================================================================
+--- /tmp/py-smell-xr8m2acf/worktree/health_check/contrib/atlassian.py
++++ /tmp/py-smell-xr8m2acf/worktree/health_check/contrib/atlassian.py
+@@ -51,9 +51,9 @@
+             timestamp=max(ts for _, ts in incidents),
+         )
+     logger.debug("No incidents found")
+ 
+-async def _fetch_incidents(self):
++async def _fetch_summary_data(self):
+     api_url = f"{self.base_url}/api/v2/summary.json"
+     logger.debug("Fetching incidents from %r", api_url)
+ 
+     async with httpx.AsyncClient() as client:
+@@ -88,8 +88,13 @@
+         except KeyError as e:
+             raise ServiceReturnedUnexpectedResult(
+                 f"Component {self.component!r} not found"
+             ) from e
++
++    return data
++
++async def _fetch_incidents(self):
++    data = await self._fetch_summary_data()
+     try:
+         for incident in data["incidents"]:
+             if (incident.get("status") not in ("resolved", "postmortem")) and (
+                 not self.component
+
+[0m
+I'll extract the HTTP request and data validation logic into a `_fetch_summary_data` helper, shortening `_fetch_incidents` significantly.
+[0m# [0mTodos
+[✓] Refactor _fetch_incidents: extract HTTP request logic into _fetch_summary_data helper method
+[•] Verify no long lines remain in _fetch_incidents
+[0m
+[0m$ [0mawk 'NR>=47 && NR<=100 {printf "Line %d (%d chars): %s\n", NR, length, $0}' /tmp/py-smell-xr8m2acf/worktree/health_check/contrib/atlassian.py
+Line 47 (24 chars):     async def run(self):
+Line 48 (67 chars):         if incidents := [i async for i in self._fetch_incidents()]:
+Line 49 (36 chars):             raise StatusPageWarning(
+Line 50 (55 chars):                 "\n".join(msg for msg, _ in incidents),
+Line 51 (57 chars):                 timestamp=max(ts for _, ts in incidents),
+Line 52 (13 chars):             )
+Line 53 (42 chars):         logger.debug("No incidents found")
+Line 54 (0 chars): 
+Line 55 (40 chars):     async def _fetch_summary_data(self):
+Line 56 (56 chars):         api_url = f"{self.base_url}/api/v2/summary.json"
+Line 57 (59 chars):         logger.debug("Fetching incidents from %r", api_url)
+Line 58 (0 chars): 
+Line 59 (49 chars):         async with httpx.AsyncClient() as client:
+Line 60 (16 chars):             try:
+Line 61 (44 chars):                 response = await client.get(
+Line 62 (28 chars):                     api_url,
+Line 63 (81 chars):                     headers={"User-Agent": f"django-health-check@{__version__}"},
+Line 64 (57 chars):                     timeout=self.timeout.total_seconds(),
+Line 65 (42 chars):                     follow_redirects=True,
+Line 66 (17 chars):                 )
+Line 67 (47 chars):             except httpx.TimeoutException as e:
+Line 68 (72 chars):                 raise ServiceUnavailable("API request timed out") from e
+Line 69 (43 chars):             except httpx.RequestError as e:
+Line 70 (76 chars):                 raise ServiceUnavailable(f"Failed to fetch API: {e}") from e
+Line 71 (0 chars): 
+Line 72 (16 chars):             try:
+Line 73 (43 chars):                 response.raise_for_status()
+Line 74 (46 chars):             except httpx.HTTPStatusError as e:
+Line 75 (41 chars):                 raise ServiceUnavailable(
+Line 76 (88 chars):                     f"HTTP error {e.response.status_code} fetching API from {api_url!r}"
+Line 77 (24 chars):                 ) from e
+Line 78 (0 chars): 
+Line 79 (16 chars):             try:
+Line 80 (38 chars):                 data = response.json()
+Line 81 (35 chars):             except ValueError as e:
+Line 82 (80 chars):                 raise ServiceUnavailable("Failed to parse JSON response") from e
+Line 83 (0 chars): 
+Line 84 (26 chars):         if self.component:
+Line 85 (75 chars):             components_by_name = {c["name"]: c for c in data["components"]}
+Line 86 (16 chars):             try:
+Line 87 (54 chars):                 _ = components_by_name[self.component]
+Line 88 (33 chars):             except KeyError as e:
+Line 89 (54 chars):                 raise ServiceReturnedUnexpectedResult(
+Line 90 (61 chars):                     f"Component {self.component!r} not found"
+Line 91 (24 chars):                 ) from e
+Line 92 (0 chars): 
+Line 93 (19 chars):         return data
+Line 94 (0 chars): 
+Line 95 (37 chars):     async def _fetch_incidents(self):
+Line 96 (47 chars):         data = await self._fetch_summary_data()
+Line 97 (12 chars):         try:
+Line 98 (46 chars):             for incident in data["incidents"]:
+Line 99 (83 chars):                 if (incident.get("status") not in ("resolved", "postmortem")) and (
+Line 100 (38 chars):                     not self.component
+[0m
+[0m→ [0mRead health_check/contrib/atlassian.py[90m [offset=47, limit=50][0m
+[0m→ [0mRead health_check/contrib/atlassian.py[90m [limit=20, offset=95][0m
+[0m
+[0m$ [0mawk 'NR>=95 && NR<=112 {printf "Line %d: %d chars\n", NR, length}' /tmp/py-smell-xr8m2acf/worktree/health_check/contrib/atlassian.py
+Line 95: 37 chars
+Line 96: 47 chars
+Line 97: 12 chars
+Line 98: 46 chars
+Line 99: 83 chars
+Line 100: 38 chars
+Line 101: 87 chars
+Line 102: 18 chars
+Line 103: 27 chars
+Line 104: 71 chars
+Line 105: 56 chars
+Line 106: 73 chars
+Line 107: 26 chars
+Line 108: 21 chars
+Line 109: 29 chars
+Line 110: 50 chars
+Line 111: 51 chars
+Line 112: 20 chars
+[0m
+All lines in `_fetch_incidents` are under 100 chars (max 87). Let me do a final check on the full file and run the tests.
+[0m$ [0mawk '{if(length>100) printf "Line %d: %d chars\n", NR, length}' /tmp/py-smell-xr8m2acf/worktree/health_check/contrib/atlassian.py
+Line 39: 109 chars
+Line 194: 113 chars
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('health_check/contrib/atlassian.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+[0m✱ [0mGlob "**/test*atlassian*"[90m 1 match[0m
+[0m✱ [0mGrep "atlassian"[90m 22 matches[0m
+[0m
+[0m$ [0mpython -m pytest tests/contrib/test_atlassian.py -v 2>&1 | tail -40
+ImportError while loading conftest '/tmp/py-smell-xr8m2acf/worktree/tests/conftest.py'.
+tests/conftest.py:4: in <module>
+    from django.test import AsyncRequestFactory
+E   ModuleNotFoundError: No module named 'django'
+[0m
+[0m$ [0mpip install -e ".[test]" 2>&1 | tail -5
+Successfully installed Django-6.1.3 asgiref-3.13.0 django-health-check-4.5.2.dev1+g086ee3d72.d20261119 dnspython-2.9.2 sqlparse-0.6.1
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mpython -m pytest tests/contrib/test_atlassian.py -v 2>&1
+ImportError while loading conftest '/tmp/py-smell-xr8m2acf/worktree/tests/conftest.py'.
+tests/conftest.py:4: in <module>
+    from django.test import AsyncRequestFactory
+E   ModuleNotFoundError: No module named 'django'
+[0m
+[0m→ [0mRead tests/conftest.py
+[0m
+[0m$ [0mpython -c "import django; print(django.__version__)"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'django'
+[0m
+[0m$ [0mpip install django 2>&1 | tail -5
+Requirement already satisfied: sqlparse>=0.5.0 in /usr/local/lib/python3.12/site-packages (from django) (0.6.1)
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mpython -c "import django; print(django.__version__)" && DJANGO_SETTINGS_MODULE=tests.settings python -m django check 2>&1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'django'
+[0m
+[0m$ [0mwhich python && python -c "import sys; print(sys.path)" && pip list 2>/dev/null | grep -i django
+/app/.venv/bin/python
+['', '/usr/local/lib/python312.zip', '/usr/local/lib/python3.12', '/usr/local/lib/python3.12/lib-dynload', '/app/.venv/lib/python3.12/site-packages', '/app/src']
+Django                        6.1.3
+django-health-check           4.5.2.dev1+g086ee3d72.d20261119 /tmp/py-smell-xr8m2acf/worktree
+[0m
+[0m$ [0mpip install --force-reinstall django 2>&1 | tail -5
+Successfully installed asgiref-3.13.0 django-6.1.3 sqlparse-0.6.1
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mpython -c "import django; print(django.__version__)"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'django'
+[0m
+[0m$ [0mpython -m pip show django 2>&1
+/app/.venv/bin/python: No module named pip
+[0m
+[0m$ [0mwhich pip && which python && /usr/local/bin/python3 -c "import django; print(django.__version__)" 2>&1
+/usr/local/bin/pip
+/app/.venv/bin/python
+6.1.3
+[0m
+[0m$ [0m/usr/local/bin/python3 -m pytest tests/contrib/test_atlassian.py -v 2>&1
+ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]
+python -m pytest: error: unrecognized arguments: --cov --cov-report=xml --cov-report=term
+  inifile: /tmp/py-smell-xr8m2acf/worktree/pyproject.toml
+  rootdir: /tmp/py-smell-xr8m2acf/worktree
+[0m
+[0m$ [0m/usr/local/bin/python3 -m pytest tests/contrib/test_atlassian.py -v -o "addopts=" 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python3
+cachedir: .pytest_cache
+hypothesis profile 'default'
+rootdir: /tmp/py-smell-xr8m2acf/worktree
+configfile: pyproject.toml
+plugins: platformdirs-4.14.7, twisted-1.14.3, hypothesis-6.170.15
+collecting ... collected 0 items / 1 skipped
+
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.12/site-packages/_pytest/config/__init__.py:1636
+  /usr/local/lib/python3.12/site-packages/_pytest/config/__init__.py:1636: PytestConfigWarning: Unknown config option: DJANGO_SETTINGS_MODULE
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 1 skipped, 1 warning in 0.58s =========================
+[0m
+[0m$ [0m/usr/local/bin/python3 -m pytest tests/contrib/test_atlassian.py -v -o "addopts=" -rs 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python3
+cachedir: .pytest_cache
+hypothesis profile 'default'
+rootdir: /tmp/py-smell-xr8m2acf/worktree
+configfile: pyproject.toml
+plugins: platformdirs-4.14.7, twisted-1.14.3, hypothesis-6.170.15
+collecting ... collected 0 items / 1 skipped
+
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.12/site-packages/_pytest/config/__init__.py:1636
+  /usr/local/lib/python3.12/site-packages/_pytest/config/__init__.py:1636: PytestConfigWarning: Unknown config option: DJANGO_SETTINGS_MODULE
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/contrib/test_atlassian.py:6: could not import 'httpx': No module named 'httpx'
+======================== 1 skipped, 1 warning in 0.10s =========================
+[0m
+[0m$ [0m/usr/local/bin/python3 -m pip install httpx pytest-django 2>&1 | tail -5
+Successfully installed anyio-4.16.0 certifi-2026.10.23 h11-0.16.0 httpcore-1.0.9 httpx-0.28.1 pytest-django-4.14.0
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mDJANGO_SETTINGS_MODULE=tests.settings /usr/local/bin/python3 -m pytest tests/contrib/test_atlassian.py -v -o "addopts=" 2>&1
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/usr/local/lib/python3.12/site-packages/pytest/__main__.py", line 9, in <module>
+    raise SystemExit(_console_main())
+                     ^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/_pytest/config/__init__.py", line 286, in _console_main
+    code = _main(prog=_get_prog_name(sys.argv))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/_pytest/config/__init__.py", line 253, in _main
+    config = _prepareconfig(new_args, plugins, prog=prog)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/_pytest/config/__init__.py", line 443, in _prepareconfig
+    config: Config = pluginmanager.hook.pytest_cmdline_parse(
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/pluggy/_caller.py", line 197, in __call__
+    return self._hookexec(
+           ^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/pluggy/_manager.py", line 183, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/pluggy/_execution.py", line 195, in _multicall
+    raise exception
+  File "/usr/local/lib/python3.12/site-packages/pluggy/_execution.py", line 167, in _multicall
+    teardown.throw(exception)
+  File "/usr/local/lib/python3.12/site-packages/_pytest/helpconfig.py", line 126, in pytest_cmdline_parse
+    config = yield
+             ^^^^^
+  File "/usr/local/lib/python3.12/site-packages/pluggy/_execution.py", line 147, in _multicall
+    res = hook_impl.function(*args)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/_pytest/config/__init__.py", line 1397, in pytest_cmdline_parse
+    self.parse(args)
+  File "/usr/local/lib/python3.12/site-packages/_pytest/config/__init__.py", line 1791, in parse
+    self.hook.pytest_load_initial_conftests(
+  File "/usr/local/lib/python3.12/site-packages/pluggy/_caller.py", line 197, in __call__
+    return self._hookexec(
+           ^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/pluggy/_manager.py", line 183, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/pluggy/_execution.py", line 195, in _multicall
+    raise exception
+  File "/usr/local/lib/python3.12/site-packages/pluggy/_execution.py", line 167, in _multicall
+    teardown.throw(exception)
+  File "/usr/local/lib/python3.12/site-packages/_pytest/warnings.py", line 114, in pytest_load_initial_conftests
+    return (yield)
+            ^^^^^
+  File "/usr/local/lib/python3.12/site-packages/pluggy/_execution.py", line 167, in _multicall
+    teardown.throw(exception)
+  File "/usr/local/lib/python3.12/site-packages/_pytest/capture.py", line 173, in pytest_load_initial_conftests
+    yield
+  File "/usr/local/lib/python3.12/site-packages/pluggy/_execution.py", line 147, in _multicall
+    res = hook_impl.function(*args)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/site-packages/pytest_django/plugin.py", line 325, in pytest_load_initial_conftests
+    _initialize_django(early_config, options, args, report_header)
+  File "/usr/local/lib/python3.12/site-packages/pytest_django/plugin.py", line 393, in _initialize_django
+    with _handle_import_error(_django_project_scan_outcome):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/contextlib.py", line 158, in __exit__
+    self.gen.throw(value)
+  File "/usr/local/lib/python3.12/site-packages/pytest_django/plugin.py", line 193, in _handle_import_error
+    raise ImportError(msg) from None
+ImportError: No module named 'tests.settings'
+
+pytest-django could not find a Django project (no manage.py file could be found). You must explicitly add your Django project to the Python path to have it picked up.
+[0m
+[0m→ [0mRead tests/contrib/test_atlassian.py[90m [limit=20][0m
+[0m
+[0m$ [0m/usr/local/bin/python3 -m pytest tests/contrib/test_atlassian.py -v -o "addopts=" --noconftest 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python3
+cachedir: .pytest_cache
+django: version: 6.1.3, settings: tests.testapp.settings (from ini)
+hypothesis profile 'default'
+rootdir: /tmp/py-smell-xr8m2acf/worktree
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.7, django-4.14.0, twisted-1.14.3, hypothesis-6.170.15
+collecting ... collected 30 items
+
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__ok FAILED [  3%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__raise_service_warning FAILED [  6%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__multiple_incidents FAILED [ 10%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__incident_carries_source_timestamp FAILED [ 13%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__resolved_incidents_are_filtered FAILED [ 16%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__http_error FAILED [ 20%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__json_parse_error FAILED [ 23%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_base_url_format PASSED  [ 26%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__timeout FAILED [ 30%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__request_error FAILED [ 33%]
+tests/contrib/test_atlassian.py::TestGitHub::test_check_status__live_summary_endpoint FAILED [ 36%]
+tests/contrib/test_atlassian.py::TestGitHub::test_check_status__ok FAILED [ 40%]
+tests/contrib/test_atlassian.py::TestGitHub::test_check_status__missing_expected_key FAILED [ 43%]
+tests/contrib/test_atlassian.py::TestGitHub::test_base_url_format PASSED [ 46%]
+tests/contrib/test_atlassian.py::TestGitHub::test_check_status__component_filter_match FAILED [ 50%]
+tests/contrib/test_atlassian.py::TestGitHub::test_check_status__component_filter_no_match FAILED [ 53%]
+tests/contrib/test_atlassian.py::TestGitHub::test_check_status__component_not_found FAILED [ 56%]
+tests/contrib/test_atlassian.py::TestGitHub::test_check_status__no_component_filter FAILED [ 60%]
+tests/contrib/test_atlassian.py::TestCloudflare::test_check_status__ok FAILED [ 63%]
+tests/contrib/test_atlassian.py::TestCloudflare::test_base_url_format PASSED [ 66%]
+tests/contrib/test_atlassian.py::TestPlatformSh::test_check_status__ok FAILED [ 70%]
+tests/contrib/test_atlassian.py::TestPlatformSh::test_base_url_format PASSED [ 73%]
+tests/contrib/test_atlassian.py::TestDigitalOcean::test_check_status__ok FAILED [ 76%]
+tests/contrib/test_atlassian.py::TestDigitalOcean::test_base_url_format PASSED [ 80%]
+tests/contrib/test_atlassian.py::TestRender::test_check_status__ok FAILED [ 83%]
+tests/contrib/test_atlassian.py::TestRender::test_base_url_format PASSED [ 86%]
+tests/contrib/test_atlassian.py::TestSentry::test_check_status__ok FAILED [ 90%]
+tests/contrib/test_atlassian.py::TestSentry::test_base_url_format PASSED [ 93%]
+tests/contrib/test_atlassian.py::TestVercel::test_check_status__ok FAILED [ 96%]
+tests/contrib/test_atlassian.py::TestVercel::test_base_url_format PASSED [100%]
+
+=================================== FAILURES ===================================
+_______________________ TestFlyIo.test_check_status__ok ________________________
+
+self = <tests.contrib.test_atlassian.TestFlyIo object at 0x7be35516aea0>
+
+    @pytest.mark.asyncio
+    async def test_check_status__ok(self):
+        """Pass when there are no open incidents."""
+        api_response = _make_response(
+            [_component("Networking"), _component("Compute")],
+        )
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = FlyIo()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:79: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlyIo(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+______________ TestFlyIo.test_check_status__raise_service_warning ______________
+
+self = <tests.contrib.test_atlassian.TestFlyIo object at 0x7be35516b110>
+
+    @pytest.mark.asyncio
+    async def test_check_status__raise_service_warning(self):
+        """Raise ServiceWarning when an open incident is found."""
+        api_response = _make_response(
+            [_component("Networking", status="partial_outage")],
+            incidents=[
+                _incident(
+                    "Networking degraded performance",
+                    "https://stspg.io/abc123",
+                    components=["Networking"],
+                )
+            ],
+        )
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = FlyIo()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:115: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlyIo(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+_______________ TestFlyIo.test_check_status__multiple_incidents ________________
+
+self = <tests.contrib.test_atlassian.TestFlyIo object at 0x7be35516aed0>
+
+    @pytest.mark.asyncio
+    async def test_check_status__multiple_incidents(self):
+        """Report all open incidents."""
+        api_response = _make_response(
+            [
+                _component("Networking", status="partial_outage"),
+                _component("Compute", status="major_outage"),
+            ],
+            incidents=[
+                _incident(
+                    "Networking issues",
+                    "https://stspg.io/abc123",
+                    components=["Networking"],
+                ),
+                _incident(
+                    "Compute outage",
+                    "https://stspg.io/def456",
+                    components=["Compute"],
+                ),
+            ],
+        )
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = FlyIo()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:157: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlyIo(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+________ TestFlyIo.test_check_status__incident_carries_source_timestamp ________
+
+self = <tests.contrib.test_atlassian.TestFlyIo object at 0x7be35516b290>
+
+    @pytest.mark.asyncio
+    async def test_check_status__incident_carries_source_timestamp(self):
+        """StatusPageWarning carries the most recent incident updated_at as its timestamp."""
+        api_response = _make_response(
+            [
+                _component("Networking", status="degraded_performance"),
+                _component("Compute", status="partial_outage"),
+            ],
+            incidents=[
+                _incident(
+                    "Older incident",
+                    "https://stspg.io/older",
+                    updated_at="2024-01-01T00:00:00.000Z",
+                ),
+                _incident(
+                    "Newer incident",
+                    "https://stspg.io/newer",
+                    updated_at="2024-01-01T06:00:00.000Z",
+                ),
+            ],
+        )
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = FlyIo()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:199: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlyIo(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+_________ TestFlyIo.test_check_status__resolved_incidents_are_filtered _________
+
+self = <tests.contrib.test_atlassian.TestFlyIo object at 0x7be35516b500>
+
+    @pytest.mark.asyncio
+    async def test_check_status__resolved_incidents_are_filtered(self):
+        """Resolved and postmortem incidents do not produce warnings."""
+        api_response = _make_response(
+            [_component("Networking")],
+            incidents=[
+                _incident(
+                    "Resolved incident",
+                    "https://stspg.io/resolved",
+                    status="resolved",
+                ),
+                _incident(
+                    "Postmortem incident",
+                    "https://stspg.io/postmortem",
+                    status="postmortem",
+                ),
+            ],
+        )
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = FlyIo()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:242: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlyIo(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+___________________ TestFlyIo.test_check_status__http_error ____________________
+
+self = <tests.contrib.test_atlassian.TestFlyIo object at 0x7be35516b770>
+
+    @pytest.mark.asyncio
+    async def test_check_status__http_error(self):
+        """Raise ServiceUnavailable on HTTP error."""
+        import httpx
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.status_code = 404
+            mock_response.raise_for_status.side_effect = httpx.HTTPStatusError(
+                "Not Found", request=mock.MagicMock(), response=mock_response
+            )
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = FlyIo()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:268: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlyIo(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+________________ TestFlyIo.test_check_status__json_parse_error _________________
+
+self = <tests.contrib.test_atlassian.TestFlyIo object at 0x7be35516b9e0>
+
+    @pytest.mark.asyncio
+    async def test_check_status__json_parse_error(self):
+        """Raise ServiceUnavailable on JSON parse error."""
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.side_effect = ValueError("Invalid JSON")
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = FlyIo()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:290: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlyIo(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+_____________________ TestFlyIo.test_check_status__timeout _____________________
+
+self = <tests.contrib.test_atlassian.TestFlyIo object at 0x7be35516bf20>
+
+    @pytest.mark.asyncio
+    async def test_check_status__timeout(self):
+        """Raise ServiceUnavailable on timeout."""
+        import httpx
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                side_effect=httpx.TimeoutException("Timed out")
+            )
+            mock_client.return_value = mock_context
+    
+            check = FlyIo()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:315: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlyIo(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+__________________ TestFlyIo.test_check_status__request_error __________________
+
+self = <tests.contrib.test_atlassian.TestFlyIo object at 0x7be35519c1d0>
+
+    @pytest.mark.asyncio
+    async def test_check_status__request_error(self):
+        """Raise ServiceUnavailable on request error."""
+        import httpx
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                side_effect=httpx.RequestError("Connection refused")
+            )
+            mock_client.return_value = mock_context
+    
+            check = FlyIo()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:335: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FlyIo(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+_____________ TestGitHub.test_check_status__live_summary_endpoint ______________
+
+self = <tests.contrib.test_atlassian.TestGitHub object at 0x7be35519c440>
+
+    @pytest.mark.integration
+    @pytest.mark.asyncio
+    async def test_check_status__live_summary_endpoint(self):
+        """Verify the check can read a real Statuspage summary endpoint."""
+>       result = await GitHub().get_result()
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:348: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = GitHub(enterprise_region=None, component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+_______________________ TestGitHub.test_check_status__ok _______________________
+
+self = <tests.contrib.test_atlassian.TestGitHub object at 0x7be35519c6b0>
+
+    @pytest.mark.asyncio
+    async def test_check_status__ok(self):
+        """Pass when there are no open incidents."""
+        api_response = _make_response(
+            [_component("Actions"), _component("API Requests")],
+        )
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = GitHub()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:372: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = GitHub(enterprise_region=None, component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+______________ TestGitHub.test_check_status__missing_expected_key ______________
+
+self = <tests.contrib.test_atlassian.TestGitHub object at 0x7be35519c950>
+
+    @pytest.mark.asyncio
+    async def test_check_status__missing_expected_key(self):
+        """Raise ServiceUnavailable when the Statuspage payload is malformed."""
+        api_response = {
+            "page": {"id": "test"},
+            "components": [_component("Actions")],
+        }
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = GitHub()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:397: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = GitHub(enterprise_region=None, component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+_____________ TestGitHub.test_check_status__component_filter_match _____________
+
+self = <tests.contrib.test_atlassian.TestGitHub object at 0x7be35516bd40>
+
+    @pytest.mark.asyncio
+    async def test_check_status__component_filter_match(self):
+        """Raise ServiceWarning when an incident affects the watched component."""
+        api_response = _make_response(
+            [
+                _component("Actions", status="partial_outage"),
+                _component("API Requests"),
+            ],
+            incidents=[
+                _incident(
+                    "Actions degraded performance",
+                    "https://stspg.io/abc123",
+                    components=["Actions", "API Requests"],
+                )
+            ],
+        )
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = GitHub(component="Actions")
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:438: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = GitHub(enterprise_region=None, component='Actions'), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+___________ TestGitHub.test_check_status__component_filter_no_match ____________
+
+self = <tests.contrib.test_atlassian.TestGitHub object at 0x7be35516b860>
+
+    @pytest.mark.asyncio
+    async def test_check_status__component_filter_no_match(self):
+        """Pass when no incident affects the watched component."""
+        api_response = _make_response(
+            [_component("Actions"), _component("Pages", status="partial_outage")],
+            incidents=[
+                _incident(
+                    "Pages outage",
+                    "https://stspg.io/abc123",
+                    components=["Pages"],
+                )
+            ],
+        )
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = GitHub(component="Actions")
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:472: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = GitHub(enterprise_region=None, component='Actions'), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+______________ TestGitHub.test_check_status__component_not_found _______________
+
+self = <tests.contrib.test_atlassian.TestGitHub object at 0x7be35516b440>
+
+    @pytest.mark.asyncio
+    async def test_check_status__component_not_found(self):
+        """Raise ServiceUnavailable when the configured component name does not exist."""
+        api_response = _make_response(
+            [_component("Actions"), _component("API Requests")],
+        )
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = GitHub(component="Nonexistent")
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:496: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = GitHub(enterprise_region=None, component='Nonexistent'), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+______________ TestGitHub.test_check_status__no_component_filter _______________
+
+self = <tests.contrib.test_atlassian.TestGitHub object at 0x7be35516ae10>
+
+    @pytest.mark.asyncio
+    async def test_check_status__no_component_filter(self):
+        """Report all open incidents when no component filter is set."""
+        api_response = _make_response(
+            [
+                _component("Actions", status="partial_outage"),
+                _component("Pages", status="degraded_performance"),
+            ],
+            incidents=[
+                _incident(
+                    "Actions degraded performance",
+                    "https://stspg.io/abc123",
+                    components=["Actions"],
+                ),
+                _incident(
+                    "Pages outage",
+                    "https://stspg.io/def456",
+                    components=["Pages"],
+                ),
+            ],
+        )
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = GitHub()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:537: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = GitHub(enterprise_region=None, component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+_____________________ TestCloudflare.test_check_status__ok _____________________
+
+self = <tests.contrib.test_atlassian.TestCloudflare object at 0x7be35519cbf0>
+
+    @pytest.mark.asyncio
+    async def test_check_status__ok(self):
+        """Pass when there are no open incidents."""
+        api_response = _make_response([_component("CDN")])
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = Cloudflare()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:565: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Cloudflare(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+_____________________ TestPlatformSh.test_check_status__ok _____________________
+
+self = <tests.contrib.test_atlassian.TestPlatformSh object at 0x7be35519c170>
+
+    @pytest.mark.asyncio
+    async def test_check_status__ok(self):
+        """Pass when there are no open incidents."""
+        api_response = _make_response([_component("Hosting")])
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = PlatformSh()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:596: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PlatformSh(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+____________________ TestDigitalOcean.test_check_status__ok ____________________
+
+self = <tests.contrib.test_atlassian.TestDigitalOcean object at 0x7be35519d1c0>
+
+    @pytest.mark.asyncio
+    async def test_check_status__ok(self):
+        """Pass when there are no open incidents."""
+        api_response = _make_response([_component("Droplets")])
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = DigitalOcean()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:627: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = DigitalOcean(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+_______________________ TestRender.test_check_status__ok _______________________
+
+self = <tests.contrib.test_atlassian.TestRender object at 0x7be35519d7c0>
+
+    @pytest.mark.asyncio
+    async def test_check_status__ok(self):
+        """Pass when there are no open incidents."""
+        api_response = _make_response([_component("Web Services")])
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = Render()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:658: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Render(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+_______________________ TestSentry.test_check_status__ok _______________________
+
+self = <tests.contrib.test_atlassian.TestSentry object at 0x7be35519ddc0>
+
+    @pytest.mark.asyncio
+    async def test_check_status__ok(self):
+        """Pass when there are no open incidents."""
+        api_response = _make_response([_component("Error Tracking")])
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = Sentry()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:689: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Sentry(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+_______________________ TestVercel.test_check_status__ok _______________________
+
+self = <tests.contrib.test_atlassian.TestVercel object at 0x7be35516b8f0>
+
+    @pytest.mark.asyncio
+    async def test_check_status__ok(self):
+        """Pass when there are no open incidents."""
+        api_response = _make_response([_component("Deployments")])
+    
+        with mock.patch(
+            "health_check.contrib.atlassian.httpx.AsyncClient"
+        ) as mock_client:
+            mock_response = mock.MagicMock()
+            mock_response.json.return_value = api_response
+            mock_response.raise_for_status = mock.MagicMock()
+    
+            mock_context = mock.AsyncMock()
+            mock_context.__aenter__.return_value.get = mock.AsyncMock(
+                return_value=mock_response
+            )
+            mock_client.return_value = mock_context
+    
+            check = Vercel()
+>           result = await check.get_result()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/contrib/test_atlassian.py:720: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Vercel(component=''), executor = None
+
+    async def get_result(self, executor: Executor | None = None) -> HealthCheckResult:
+>       loop = asyncio.get_running_loop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: no running event loop
+
+health_check/base.py:89: RuntimeError
+=============================== warnings summary ===============================
+tests/contrib/test_atlassian.py:58
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:58: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:87
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:87: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:121
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:121: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:163
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:163: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:209
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:209: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:247
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:247: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:273
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:273: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:300
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:300: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:320
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:320: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:345
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:345: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:351
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:351: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:375
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:375: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:407
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:407: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:444
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:444: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:475
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:475: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:501
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:501: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:546
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:546: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:577
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:577: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:608
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:608: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:639
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:639: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:670
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:670: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/contrib/test_atlassian.py:701
+  /tmp/py-smell-xr8m2acf/worktree/tests/contrib/test_atlassian.py:701: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__ok - Ru...
+FAILED tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__raise_service_warning
+FAILED tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__multiple_incidents
+FAILED tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__incident_carries_source_timestamp
+FAILED tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__resolved_incidents_are_filtered
+FAILED tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__http_error
+FAILED tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__json_parse_error
+FAILED tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__timeout
+FAILED tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__request_error
+FAILED tests/contrib/test_atlassian.py::TestGitHub::test_check_status__live_summary_endpoint
+FAILED tests/contrib/test_atlassian.py::TestGitHub::test_check_status__ok - R...
+FAILED tests/contrib/test_atlassian.py::TestGitHub::test_check_status__missing_expected_key
+FAILED tests/contrib/test_atlassian.py::TestGitHub::test_check_status__component_filter_match
+FAILED tests/contrib/test_atlassian.py::TestGitHub::test_check_status__component_filter_no_match
+FAILED tests/contrib/test_atlassian.py::TestGitHub::test_check_status__component_not_found
+FAILED tests/contrib/test_atlassian.py::TestGitHub::test_check_status__no_component_filter
+FAILED tests/contrib/test_atlassian.py::TestCloudflare::test_check_status__ok
+FAILED tests/contrib/test_atlassian.py::TestPlatformSh::test_check_status__ok
+FAILED tests/contrib/test_atlassian.py::TestDigitalOcean::test_check_status__ok
+FAILED tests/contrib/test_atlassian.py::TestRender::test_check_status__ok - R...
+FAILED tests/contrib/test_atlassian.py::TestSentry::test_check_status__ok - R...
+FAILED tests/contrib/test_atlassian.py::TestVercel::test_check_status__ok - R...
+================== 22 failed, 8 passed, 22 warnings in 0.46s ===================
+[0m
+[0m$ [0m/usr/local/bin/python3 -m pip install pytest-asyncio 2>&1 | tail -3
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0m/usr/local/bin/python3 -m pytest tests/contrib/test_atlassian.py -v -o "addopts=" --noconftest 2>&1
+/usr/local/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python3
+cachedir: .pytest_cache
+django: version: 6.1.3, settings: tests.testapp.settings (from ini)
+hypothesis profile 'default'
+rootdir: /tmp/py-smell-xr8m2acf/worktree
+configfile: pyproject.toml
+plugins: asyncio-1.5.0, anyio-4.16.0, platformdirs-4.14.7, django-4.14.0, twisted-1.14.3, hypothesis-6.170.15
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 30 items
+
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__ok PASSED [  3%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__raise_service_warning PASSED [  6%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__multiple_incidents PASSED [ 10%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__incident_carries_source_timestamp PASSED [ 13%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__resolved_incidents_are_filtered PASSED [ 16%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__http_error PASSED [ 20%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__json_parse_error PASSED [ 23%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_base_url_format PASSED  [ 26%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__timeout PASSED [ 30%]
+tests/contrib/test_atlassian.py::TestFlyIo::test_check_status__request_error PASSED [ 33%]
+tests/contrib/test_atlassian.py::TestGitHub::test_check_status__live_summary_endpoint PASSED [ 36%]
+tests/contrib/test_atlassian.py::TestGitHub::test_check_status__ok PASSED [ 40%]
+tests/contrib/test_atlassian.py::TestGitHub::test_check_status__missing_expected_key PASSED [ 43%]
+tests/contrib/test_atlassian.py::TestGitHub::test_base_url_format PASSED [ 46%]
+tests/contrib/test_atlassian.py::TestGitHub::test_check_status__component_filter_match PASSED [ 50%]
+tests/contrib/test_atlassian.py::TestGitHub::test_check_status__component_filter_no_match PASSED [ 53%]
+tests/contrib/test_atlassian.py::TestGitHub::test_check_status__component_not_found PASSED [ 56%]
+tests/contrib/test_atlassian.py::TestGitHub::test_check_status__no_component_filter PASSED [ 60%]
+tests/contrib/test_atlassian.py::TestCloudflare::test_check_status__ok PASSED [ 63%]
+tests/contrib/test_atlassian.py::TestCloudflare::test_base_url_format PASSED [ 66%]
+tests/contrib/test_atlassian.py::TestPlatformSh::test_check_status__ok PASSED [ 70%]
+tests/contrib/test_atlassian.py::TestPlatformSh::test_base_url_format PASSED [ 73%]
+tests/contrib/test_atlassian.py::TestDigitalOcean::test_check_status__ok PASSED [ 76%]
+tests/contrib/test_atlassian.py::TestDigitalOcean::test_base_url_format PASSED [ 80%]
+tests/contrib/test_atlassian.py::TestRender::test_check_status__ok PASSED [ 83%]
+tests/contrib/test_atlassian.py::TestRender::test_base_url_format PASSED [ 86%]
+tests/contrib/test_atlassian.py::TestSentry::test_check_status__ok PASSED [ 90%]
+tests/contrib/test_atlassian.py::TestSentry::test_base_url_format PASSED [ 93%]
+tests/contrib/test_atlassian.py::TestVercel::test_check_status__ok PASSED [ 96%]
+tests/contrib/test_atlassian.py::TestVercel::test_base_url_format PASSED [100%]
+
+============================== 30 passed in 0.57s ==============================
+[0m
+All 30 tests pass. Let me verify the final state of the refactored method:
+[0m→ [0mRead health_check/contrib/atlassian.py[90m [limit=60, offset=55][0m
+[0m
+[0m# [0mTodos
+[✓] Refactor _fetch_incidents: extract HTTP request logic into _fetch_summary_data helper method
+[✓] Verify no long lines remain in _fetch_incidents
+[0m
+Done. Both code smells are resolved:
+
+1. **Long method** — Extracted the HTTP request, response handling, and component validation into `_fetch_summary_data` (lines 55-93). `_fetch_incidents` is now 18 lines (down from 51).
+
+2. **Long statement** — The long line is no longer present; all lines in both methods are under 100 characters (max 88 in `_fetch_summary_data`, max 87 in `_fetch_incidents`).
+
+All 30 tests pass.

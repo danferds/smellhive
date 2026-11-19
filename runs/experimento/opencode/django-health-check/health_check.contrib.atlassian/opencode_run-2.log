@@ -1,0 +1,120 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead health_check/contrib/atlassian.py
+I'll refactor `_fetch_incidents` by extracting helper methods and fixing the long line.
+[0m
+[0m← [0mEdit health_check/contrib/atlassian.py
+Index: /tmp/py-smell-yj2p8mlz/worktree/health_check/contrib/atlassian.py
+===================================================================
+--- /tmp/py-smell-yj2p8mlz/worktree/health_check/contrib/atlassian.py
++++ /tmp/py-smell-yj2p8mlz/worktree/health_check/contrib/atlassian.py
+@@ -51,9 +51,9 @@
+                 timestamp=max(ts for _, ts in incidents),
+             )
+         logger.debug("No incidents found")
+ 
+-    async def _fetch_incidents(self):
++    async def _fetch_summary(self):
+         api_url = f"{self.base_url}/api/v2/summary.json"
+         logger.debug("Fetching incidents from %r", api_url)
+ 
+         async with httpx.AsyncClient() as client:
+@@ -76,26 +76,34 @@
+                     f"HTTP error {e.response.status_code} fetching API from {api_url!r}"
+                 ) from e
+ 
+             try:
+-                data = response.json()
++                return response.json()
+             except ValueError as e:
+                 raise ServiceUnavailable("Failed to parse JSON response") from e
+ 
+-        if self.component:
+-            components_by_name = {c["name"]: c for c in data["components"]}
+-            try:
+-                _ = components_by_name[self.component]
+-            except KeyError as e:
+-                raise ServiceReturnedUnexpectedResult(
+-                    f"Component {self.component!r} not found"
+-                ) from e
++    def _validate_component(self, data):
++        if not self.component:
++            return
++        components_by_name = {c["name"]: c for c in data["components"]}
+         try:
++            _ = components_by_name[self.component]
++        except KeyError as e:
++            raise ServiceReturnedUnexpectedResult(
++                f"Component {self.component!r} not found"
++            ) from e
++
++    def _iter_incidents(self, data):
++        try:
+             for incident in data["incidents"]:
+-                if (incident.get("status") not in ("resolved", "postmortem")) and (
+-                    not self.component
+-                    or any(c["name"] == self.component for c in incident["components"])
+-                ):
++                unresolved = incident.get("status") not in ("resolved", "postmortem")
++                if self.component:
++                    matches_component = any(
++                        c["name"] == self.component for c in incident["components"]
++                    )
++                else:
++                    matches_component = True
++                if unresolved and matches_component:
+                     yield (
+                         f"{incident['name']}: {incident['shortlink']}",
+                         datetime.datetime.fromisoformat(
+                             incident["updated_at"].replace("Z", "+00:00")
+@@ -105,9 +113,15 @@
+             raise ServiceReturnedUnexpectedResult(
+                 "Unexpected API response structure"
+             ) from e
+ 
++    async def _fetch_incidents(self):
++        data = await self._fetch_summary()
++        self._validate_component(data)
++        for incident in self._iter_incidents(data):
++            yield incident
+ 
++
+ @dataclasses.dataclass
+ class Cloudflare(AtlassianStatusPage):
+     """
+     Check Cloudflare platform status via Atlassian Status Page API v2.
+
+[0m
+Let me verify the result and run the tests:
+[0m→ [0mRead health_check/contrib/atlassian.py[90m [offset=47, limit=80][0m
+[0m
+[0m$ [0mcd /tmp/py-smell-yj2p8mlz/worktree && python -m pytest tests/ -x -q 2>&1 | tail -20
+ImportError while loading conftest '/tmp/py-smell-yj2p8mlz/worktree/tests/conftest.py'.
+tests/conftest.py:4: in <module>
+    from django.test import AsyncRequestFactory
+E   ModuleNotFoundError: No module named 'django'
+[0m
+[0m$ [0mcd /tmp/py-smell-yj2p8mlz/worktree && python -c "import ast; ast.parse(open('health_check/contrib/atlassian.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+[0m$ [0mcd /tmp/py-smell-yj2p8mlz/worktree && python -c "from health_check.contrib.atlassian import AtlassianStatusPage; print('Import OK')"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/tmp/py-smell-yj2p8mlz/worktree/health_check/__init__.py", line 4, in <module>
+    from .base import HealthCheck
+  File "/tmp/py-smell-yj2p8mlz/worktree/health_check/base.py", line 11, in <module>
+    from health_check.exceptions import HealthCheckException
+  File "/tmp/py-smell-yj2p8mlz/worktree/health_check/exceptions.py", line 1, in <module>
+    from django.utils import timezone
+ModuleNotFoundError: No module named 'django'
+[0m
+Syntax is valid. Django isn't available in this environment but that's unrelated to the changes. Let me verify the line lengths:
+[0m$ [0mcd /tmp/py-smell-yj2p8mlz/worktree && awk 'length > 100 {print NR": "length" chars: "$0}' health_check/contrib/atlassian.py
+39: 109 chars:         ...     base_url: str = dataclasses.field(default="https://status.flyio.net", init=False, repr=False)
+203: 113 chars:         self.base_url = f"https://{self.enterprise_region if self.enterprise_region else 'www'}.githubstatus.com"
+[0m
+Both issues are resolved:
+
+- **Long method**: `_fetch_incidents` (51 lines) split into `_fetch_summary`, `_validate_component`, `_iter_incidents`, and the now-tiny `_fetch_incidents` (4 lines) that orchestrates them.
+- **Long statement**: The 136-char compound condition on the original line 95 is broken into intermediate variables (`unresolved`, `matches_component`), with no line exceeding 100 chars in the refactored methods.

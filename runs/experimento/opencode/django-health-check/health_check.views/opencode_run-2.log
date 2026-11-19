@@ -1,0 +1,106 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead health_check/views.py
+[0m
+[0m← [0mEdit health_check/views.py
+Index: /tmp/py-smell-u69w1sa1/worktree/health_check/views.py
+===================================================================
+--- /tmp/py-smell-u69w1sa1/worktree/health_check/views.py
++++ /tmp/py-smell-u69w1sa1/worktree/health_check/views.py
+@@ -1,7 +1,8 @@
+ import asyncio
+ import contextlib
+ import datetime
++from http import HTTPStatus
+ import re
+ import typing
+ from concurrent.futures import Executor
+ 
+
+[0m
+[0m← [0mEdit health_check/views.py
+Index: /tmp/py-smell-u69w1sa1/worktree/health_check/views.py
+===================================================================
+--- /tmp/py-smell-u69w1sa1/worktree/health_check/views.py
++++ /tmp/py-smell-u69w1sa1/worktree/health_check/views.py
+@@ -118,9 +118,9 @@
+     self.results = await asyncio.gather(
+         *(check.get_result(executor) for check in self.get_checks())
+     )
+ has_errors = any(result.error for result in self.results)
+-status_code = 500 if has_errors else 200
++status_code = 500 if has_errors else HTTPStatus.OK
+ format_override = request.GET.get("format")
+ 
+ match format_override:
+     case "json":
+
+[0m
+[0m← [0mEdit health_check/views.py
+Index: /tmp/py-smell-u69w1sa1/worktree/health_check/views.py
+===================================================================
+--- /tmp/py-smell-u69w1sa1/worktree/health_check/views.py
++++ /tmp/py-smell-u69w1sa1/worktree/health_check/views.py
+@@ -132,8 +132,10 @@
+     case "rss":
+         return self.render_to_response_rss()
+     case "openmetrics":
+         return self.render_to_response_openmetrics()
++    case _:
++        pass
+ 
+ accept_header = request.headers.get("accept", "*/*")
+ for media in MediaType.parse_header(accept_header):
+     match media.mime_type:
+
+[0m
+Let me verify the changes:
+[0m→ [0mRead health_check/views.py[90m [limit=10][0m
+[0m→ [0mRead health_check/views.py[90m [offset=114, limit=25][0m
+Let me check if there are tests to run:
+[0m✱ [0mGlob "**/test*"[90m in . · 12 matches[0m
+[0m
+[0m$ [0mcd /tmp/py-smell-u69w1sa1/worktree && python -m pytest tests/test_views.py -v 2>&1 | tail -30
+ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]
+python -m pytest: error: unrecognized arguments: --cov --cov-report=xml --cov-report=term
+  inifile: /tmp/py-smell-u69w1sa1/worktree/pyproject.toml
+  rootdir: /tmp/py-smell-u69w1sa1/worktree
+[0m
+[0m$ [0mcd /tmp/py-smell-u69w1sa1/worktree && python -m pytest tests/test_views.py -v -o "addopts=" 2>&1 | tail -30
+tests/test_views.py::TestHealthCheckView::test_get__rss_feed_description_includes_status PASSED [ 68%]
+tests/test_views.py::TestHealthCheckView::test_get__rss_feed_description_healthy_shows_ok PASSED [ 70%]
+tests/test_views.py::TestHealthCheckView::test_get__rss_feed_link_excludes_format_param PASSED [ 71%]
+tests/test_views.py::TestHealthCheckView::test_get__atom_feed_description_includes_status PASSED [ 72%]
+tests/test_views.py::TestHealthCheckView::test_get__atom_feed_link_excludes_format_param PASSED [ 73%]
+tests/test_views.py::TestHealthCheckView::test_get_plugins__with_string_import PASSED [ 74%]
+tests/test_views.py::TestHealthCheckView::test_get_plugins__with_tuple_options PASSED [ 75%]
+tests/test_views.py::TestHealthCheckView::test_vary_header_on_accept PASSED [ 77%]
+tests/test_views.py::TestHealthCheckView::test_vary_header_with_different_accept_headers PASSED [ 78%]
+tests/test_views.py::TestHealthCheckView::test_get__openmetrics_format_parameter PASSED [ 79%]
+tests/test_views.py::TestHealthCheckView::test_get__openmetrics_format__no_empty_lines PASSED [ 80%]
+tests/test_views.py::TestHealthCheckView::test_get__openmetrics_accept_header_openmetrics PASSED [ 81%]
+tests/test_views.py::TestHealthCheckView::test_get__openmetrics_healthy_status PASSED [ 82%]
+tests/test_views.py::TestHealthCheckView::test_get__openmetrics_unhealthy_status PASSED [ 83%]
+tests/test_views.py::TestHealthCheckView::test_get__openmetrics_response_time PASSED [ 85%]
+tests/test_views.py::TestHealthCheckView::test_get__openmetrics_multiple_checks PASSED [ 86%]
+tests/test_views.py::TestHealthCheckView::test_get__openmetrics_label_sanitization PASSED [ 87%]
+tests/test_views.py::TestHealthCheckView::test_get__openmetrics_label_escaping PASSED [ 88%]
+tests/test_views.py::TestHealthCheckView::test_get__openmetrics_metadata PASSED [ 89%]
+tests/test_views.py::TestHealthCheckView::test_get__text_format_parameter PASSED [ 90%]
+tests/test_views.py::TestHealthCheckView::test_get__text_accept_header PASSED [ 91%]
+tests/test_views.py::TestHealthCheckView::test_get__text_healthy_status PASSED [ 93%]
+tests/test_views.py::TestHealthCheckView::test_get__text_unhealthy_status PASSED [ 94%]
+tests/test_views.py::TestHealthCheckView::test_get__text_multiple_checks PASSED [ 95%]
+tests/test_views.py::TestHealthCheckView::test_get_executor__returns_null_context PASSED [ 96%]
+tests/test_views.py::TestHealthCheckView::test_get_executor__custom_thread_pool PASSED [ 97%]
+tests/test_views.py::TestHealthCheckView::test_abnf_escape PASSED        [ 98%]
+tests/test_views.py::TestHealthCheckView::test_abnf_dumps PASSED         [100%]
+
+============================== 87 passed in 0.34s ==============================
+[0m
+All 87 tests pass. The changes:
+
+1. **Missing default** (line 115 / now line 125): Added `case _: pass` to the `match format_override:` block, making the fall-through explicit.
+
+2. **Magic number 200** (line 121 / now line 122): Replaced `200` with `HTTPStatus.OK`, importing `from http import HTTPStatus` at the top of the file.

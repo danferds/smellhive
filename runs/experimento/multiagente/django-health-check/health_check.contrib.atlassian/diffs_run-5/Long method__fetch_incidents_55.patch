@@ -1,0 +1,31 @@
+diff --git a/health_check/contrib/atlassian.py b/health_check/contrib/atlassian.py
+index 1a925ac..f7ea723 100644
+--- a/health_check/contrib/atlassian.py
++++ b/health_check/contrib/atlassian.py
+@@ -52,10 +52,7 @@ class AtlassianStatusPage(HealthCheck):
+             )
+         logger.debug("No incidents found")
+ 
+-    async def _fetch_incidents(self):
+-        api_url = f"{self.base_url}/api/v2/summary.json"
+-        logger.debug("Fetching incidents from %r", api_url)
+-
++    async def _fetch_api_data(self, api_url):
+         async with httpx.AsyncClient() as client:
+             try:
+                 response = await client.get(
+@@ -81,6 +78,14 @@ class AtlassianStatusPage(HealthCheck):
+             except ValueError as e:
+                 raise ServiceUnavailable("Failed to parse JSON response") from e
+ 
++        return data
++
++    async def _fetch_incidents(self):
++        api_url = f"{self.base_url}/api/v2/summary.json"
++        logger.debug("Fetching incidents from %r", api_url)
++
++        data = await self._fetch_api_data(api_url)
++
+         if self.component:
+             components_by_name = {c["name"]: c for c in data["components"]}
+             try:

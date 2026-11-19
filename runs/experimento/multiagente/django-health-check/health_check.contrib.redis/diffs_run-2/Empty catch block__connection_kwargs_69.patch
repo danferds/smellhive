@@ -1,0 +1,29 @@
+diff --git a/health_check/contrib/redis.py b/health_check/contrib/redis.py
+index 4a4a9b1..01a3180 100644
+--- a/health_check/contrib/redis.py
++++ b/health_check/contrib/redis.py
+@@ -1,5 +1,6 @@
+ """Redis health check."""
+ 
++import contextlib
+ import dataclasses
+ import logging
+ import typing
+@@ -58,7 +59,7 @@ class Redis(HealthCheck):
+         client = (
+             self.client_factory() if self.client_factory is not None else self.client
+         )
+-        try:
++        with contextlib.suppress(AttributeError):
+             return {
+                 key: value
+                 for key, value in sorted(
+@@ -66,8 +67,6 @@ class Redis(HealthCheck):
+                 )
+                 if key in {"host", "port", "db"}
+             }
+-        except AttributeError:
+-            pass
+         try:
+             return {"hosts": [node.name for node in client.startup_nodes]}
+         except AttributeError:

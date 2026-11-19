@@ -1,0 +1,309 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead health_check/contrib/rss.py
+[0m
+[0m# [0mTodos
+[•] Extract _fetch_feed method from run()
+[ ] Extract _parse_feed method from run()
+[ ] Extract _check_incidents method from run()
+[ ] Simplify run() to orchestrate helpers
+[ ] Verify the refactored code
+[0m
+I'll extract three helper methods from `run()` to reduce its cyclomatic complexity from 9 to 2.
+
+First, add the `_fetch_feed` method:
+[0m← [0mEdit health_check/contrib/rss.py
+Index: /tmp/py-smell-9_rwnjr8/worktree/health_check/contrib/rss.py
+===================================================================
+--- /tmp/py-smell-9_rwnjr8/worktree/health_check/contrib/rss.py
++++ /tmp/py-smell-9_rwnjr8/worktree/health_check/contrib/rss.py
+@@ -56,8 +56,19 @@
+ 
+ async def run(self):
+     logger.debug("Fetching feed from %s", self.feed_url)
+ 
++    content = await self._fetch_feed()
++    feed = self._parse_feed(content)
++
++    if feed is None:
++        return
++
++    self._raise_if_incidents(feed)
++
++    logger.debug("No recent incidents found in feed")
++
++async def _fetch_feed(self):
+     async with httpx.AsyncClient() as client:
+         try:
+             response = await client.get(
+                 self.feed_url,
+@@ -76,20 +87,23 @@
+             raise ServiceUnavailable(
+                 f"HTTP error {e.response.status_code} fetching feed from {self.feed_url!r}"
+             ) from e
+ 
+-        content = response.text
++        return response.text
+ 
++def _parse_feed(self, content):
+     feed = feedparser.parse(content)
+ 
+     if feed.bozo:
+-        # feedparser sets bozo=1 for malformed feeds
+         logger.warning("Feed parsing encountered errors: %s", feed.bozo_exception)
+ 
+     if not feed.entries:
+         logger.debug("No entries found in feed")
+-        return
++        return None
+ 
++    return feed
++
++def _raise_if_incidents(self, feed):
+     if incidents := list(self._recent_incidents(feed.entries)):
+         raise StatusPageWarning(
+             "\n".join(
+                 f"{getattr(entry, 'title', 'Unknown Incident') or 'Unknown Incident'}:"
+@@ -100,10 +114,8 @@
+                 filter(None, (date for _, date in incidents)), default=None
+             ),
+         )
+ 
+-    logger.debug("No recent incidents found in feed")
+-
+ def _recent_incidents(self, entries):
+     """Yield recent (entry, timestamp) pairs from feed entries."""
+     for entry in entries:
+         date = self._extract_date(entry)
+
+[0m
+[0m# [0mTodos
+[✓] Extract _fetch_feed method from run()
+[✓] Extract _parse_feed method from run()
+[✓] Extract _raise_if_incidents method from run()
+[✓] Simplify run() to orchestrate helpers
+[•] Verify the refactored code
+[0m
+[0m→ [0mRead health_check/contrib/rss.py
+[0m✱ [0mGlob "**/test*rss*"[90m 1 match[0m
+[0m✱ [0mGlob "**/pyproject.toml"[90m 1 match[0m
+[0m→ [0mRead tests/contrib/test_rss.py
+[0m
+[0m$ [0mcd /tmp/py-smell-9_rwnjr8/worktree && python -c "import ast; ast.parse(open('health_check/contrib/rss.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Good, the file has valid syntax. Let me run the tests to verify behavior is preserved.
+[0m$ [0mcd /tmp/py-smell-9_rwnjr8/worktree && python -m pytest tests/contrib/test_rss.py -v -x --no-header -q 2>&1 | tail -60
+ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]
+python -m pytest: error: unrecognized arguments: --cov --cov-report=xml --cov-report=term
+  inifile: /tmp/py-smell-9_rwnjr8/worktree/pyproject.toml
+  rootdir: /tmp/py-smell-9_rwnjr8/worktree
+[0m
+[0m$ [0mcd /tmp/py-smell-9_rwnjr8/worktree && python -m pytest tests/contrib/test_rss.py -v -x -p no:cov 2>&1 | tail -80
+ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]
+python -m pytest: error: unrecognized arguments: --cov --cov-report=xml --cov-report=term
+  inifile: /tmp/py-smell-9_rwnjr8/worktree/pyproject.toml
+  rootdir: /tmp/py-smell-9_rwnjr8/worktree
+[0m
+[0m$ [0mcd /tmp/py-smell-9_rwnjr8/worktree && python -m pytest tests/contrib/test_rss.py -v -x -o "addopts=" 2>&1 | tail -80
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+django: version: 6.1.3, settings: tests.testapp.settings (from ini)
+rootdir: /tmp/py-smell-9_rwnjr8/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0, django-4.14.0, twisted-1.14.3
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 0 items / 1 skipped
+
+============================== 1 skipped in 0.09s ==============================
+[0m
+[0m$ [0mcd /tmp/py-smell-9_rwnjr8/worktree && python -m pytest tests/contrib/test_rss.py -v -x -o "addopts=" -rs 2>&1 | tail -80
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+django: version: 6.1.3, settings: tests.testapp.settings (from ini)
+rootdir: /tmp/py-smell-9_rwnjr8/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0, django-4.14.0, twisted-1.14.3
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 0 items / 1 skipped
+
+=========================== short test summary info ============================
+SKIPPED [1] tests/contrib/test_rss.py:10: could not import 'feedparser': No module named 'feedparser'
+============================== 1 skipped in 0.02s ==============================
+[0m
+[0m$ [0mcd /tmp/py-smell-9_rwnjr8/worktree && pip install feedparser -q 2>&1 | tail -5
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-9_rwnjr8/worktree && python -m pytest tests/contrib/test_rss.py -v -x -o "addopts=" 2>&1 | tail -80
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+django: version: 6.1.3, settings: tests.testapp.settings (from ini)
+rootdir: /tmp/py-smell-9_rwnjr8/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0, django-4.14.0, twisted-1.14.3
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 0 items / 1 skipped
+
+============================== 1 skipped in 0.03s ==============================
+[0m
+[0m$ [0mcd /tmp/py-smell-9_rwnjr8/worktree && python -c "import feedparser; print(feedparser.__version__)"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'feedparser'
+[0m
+[0m$ [0mcd /tmp/py-smell-9_rwnjr8/worktree && which python && python --version && pip list 2>/dev/null | grep -i feed
+/app/.venv/bin/python
+Python 3.12.16
+feedparser                    6.0.14
+feedparser-sgmllib            2.1.0
+[0m
+[0m$ [0mcd /tmp/py-smell-9_rwnjr8/worktree && /app/.venv/bin/python -m pytest tests/contrib/test_rss.py -v -x -o "addopts=" 2>&1 | tail -80
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+django: version: 6.1.3, settings: tests.testapp.settings (from ini)
+rootdir: /tmp/py-smell-9_rwnjr8/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0, django-4.14.0, twisted-1.14.3
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 0 items / 1 skipped
+
+============================== 1 skipped in 0.03s ==============================
+[0m
+[0m$ [0mcd /tmp/py-smell-9_rwnjr8/worktree && /app/.venv/bin/python -c "
+import pytest
+pytest.main(['tests/contrib/test_rss.py', '-v', '-x', '-o', 'addopts=', '-k', 'test_check_status__detects_any_entry_as_incident', '-s'])
+" 2>&1 | tail -40
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+django: version: 6.1.3, settings: tests.testapp.settings (from ini)
+rootdir: /tmp/py-smell-9_rwnjr8/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0, django-4.14.0, twisted-1.14.3
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 0 items / 1 skipped
+
+============================== 1 skipped in 0.03s ==============================
+[0m
+[0m$ [0mcd /tmp/py-smell-9_rwnjr8/worktree && /app/.venv/bin/python -c "from health_check.contrib.rss import AWS, Azure, GoogleCloud, Heroku; print('Import OK')"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/tmp/py-smell-9_rwnjr8/worktree/health_check/contrib/rss.py", line 7, in <module>
+    import feedparser
+ModuleNotFoundError: No module named 'feedparser'
+[0m
+[0m$ [0m/app/.venv/bin/python -c "import sys; print(sys.path)" && /app/.venv/bin/pip show feedparser 2>&1
+['', '/usr/local/lib/python312.zip', '/usr/local/lib/python3.12', '/usr/local/lib/python3.12/lib-dynload', '/app/.venv/lib/python3.12/site-packages', '/app/src']
+/usr/bin/bash: line 1: /app/.venv/bin/pip: No such file or directory
+[0m
+[0m$ [0mpip3 install feedparser 2>&1 | tail -5
+Installing collected packages: feedparser-sgmllib, feedparser
+Successfully installed feedparser-6.0.14 feedparser-sgmllib-2.1.0
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip3 install --upgrade pip
+[0m
+[0m$ [0m/app/.venv/bin/python -c "import feedparser; print('OK')"
+OK
+[0m
+[0m$ [0m/app/.venv/bin/python -m pytest tests/contrib/test_rss.py -v -x -o "addopts=" 2>&1 | tail -80
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+django: version: 6.1.3, settings: tests.testapp.settings (from ini)
+rootdir: /tmp/py-smell-9_rwnjr8/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0, django-4.14.0, twisted-1.14.3
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 32 items
+
+tests/contrib/test_rss.py::TestAWS::test_check_status__detects_any_entry_as_incident PASSED [  3%]
+tests/contrib/test_rss.py::TestAWS::test_check_status__multiple_incidents PASSED [  6%]
+tests/contrib/test_rss.py::TestAWS::test_check_status__incident_carries_source_timestamp PASSED [  9%]
+tests/contrib/test_rss.py::TestAWS::test_check_status__no_recent_incidents PASSED [ 12%]
+tests/contrib/test_rss.py::TestAWS::test_check_status__http_error PASSED [ 15%]
+tests/contrib/test_rss.py::TestAWS::test_check_status__url_error PASSED  [ 18%]
+tests/contrib/test_rss.py::TestAWS::test_check_status__timeout_error PASSED [ 21%]
+tests/contrib/test_rss.py::TestAWS::test_check_status__parse_error PASSED [ 25%]
+tests/contrib/test_rss.py::TestAWS::test_extract_date__entry_without_date PASSED [ 28%]
+tests/contrib/test_rss.py::TestAWS::test_extract_date__invalid_date_format PASSED [ 31%]
+tests/contrib/test_rss.py::TestAWS::test_extract_date__invalid_date_tuple_values PASSED [ 34%]
+tests/contrib/test_rss.py::TestAWS::test_extract_title__entry_without_title PASSED [ 37%]
+tests/contrib/test_rss.py::TestAWS::test_feed_url_format PASSED          [ 40%]
+tests/contrib/test_rss.py::TestAWS::test_init__missing_region PASSED     [ 43%]
+tests/contrib/test_rss.py::TestAWS::test_init__missing_service PASSED    [ 46%]
+tests/contrib/test_rss.py::TestAWS::test_check_status__live_endpoint SKIPPED [ 50%]
+tests/contrib/test_rss.py::TestHeroku::test_check_status__ok PASSED      [ 53%]
+tests/contrib/test_rss.py::TestHeroku::test_check_status__raise_service_warning PASSED [ 56%]
+tests/contrib/test_rss.py::TestHeroku::test_feed_url_format PASSED       [ 59%]
+tests/contrib/test_rss.py::TestHetzner::test_feed_url PASSED             [ 62%]
+tests/contrib/test_rss.py::TestAzure::test_check_status__ok PASSED       [ 65%]
+tests/contrib/test_rss.py::TestAzure::test_check_status__raise_service_warning PASSED [ 68%]
+tests/contrib/test_rss.py::TestGoogleCloud::test_check_status__ok PASSED [ 71%]
+tests/contrib/test_rss.py::TestGoogleCloud::test_check_status__raise_service_warning PASSED [ 75%]
+tests/contrib/test_rss.py::TestGoogleCloud::test_check_status__atom_with_updated_field PASSED [ 78%]
+tests/contrib/test_rss.py::TestGoogleCloud::test_check_status__atom_without_namespace PASSED [ 81%]
+tests/contrib/test_rss.py::TestGoogleCloud::test_feed_url_format PASSED  [ 84%]
+tests/contrib/test_rss.py::TestGoogleCloud::test_check_status__atom_entry_without_namespace_prefix PASSED [ 87%]
+tests/contrib/test_rss.py::TestGoogleCloud::test_check_status__atom_invalid_date_format PASSED [ 90%]
+tests/contrib/test_rss.py::TestGoogleCloud::test_check_status__atom_title_without_namespace_prefix PASSED [ 93%]
+tests/contrib/test_rss.py::TestGoogleCloud::test_check_status__atom_entry_with_empty_title PASSED [ 96%]
+tests/contrib/test_rss.py::TestGoogleCloud::test_check_status__atom_entry_without_title PASSED [100%]
+
+=============================== warnings summary ===============================
+tests/contrib/test_rss.py::TestAWS::test_extract_date__invalid_date_format
+tests/contrib/test_rss.py::TestGoogleCloud::test_check_status__atom_invalid_date_format
+  /app/.venv/lib/python3.12/site-packages/feedparser/util.py:95: DeprecationWarning: To avoid breaking existing software while fixing issue 310, a temporary mapping has been created from `updated_parsed` to `published_parsed` if `updated_parsed` doesn't exist. This fallback will be removed in a future version of feedparser.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================== 31 passed, 1 skipped, 2 warnings in 1.05s ===================
+[0m
+[0m# [0mTodos
+[✓] Extract _fetch_feed method from run()
+[✓] Extract _parse_feed method from run()
+[✓] Extract _raise_if_incidents method from run()
+[✓] Simplify run() to orchestrate helpers
+[✓] Verify the refactored code
+[0m
+All 31 tests pass. The refactoring preserves the original behavior while addressing both code smells.
+
+**Summary of changes:**
+
+- Extracted `_fetch_feed()` (lines 70-91) — handles HTTP request and error handling
+- Extracted `_parse_feed()` (lines 93-103) — parses feed content and validates entries
+- Extracted `_raise_if_incidents()` (lines 105-116) — checks for recent incidents and raises `StatusPageWarning`
+- `run()` (lines 57-68) now orchestrates these helpers, reducing its cyclomatic complexity from 9 → 2 and its length from 42 → 12 lines
+Done.

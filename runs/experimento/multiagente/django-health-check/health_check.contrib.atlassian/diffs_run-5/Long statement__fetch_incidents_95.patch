@@ -1,0 +1,29 @@
+diff --git a/health_check/contrib/atlassian.py b/health_check/contrib/atlassian.py
+index 6ed1ee5..1a925ac 100644
+--- a/health_check/contrib/atlassian.py
++++ b/health_check/contrib/atlassian.py
+@@ -91,16 +91,15 @@ class AtlassianStatusPage(HealthCheck):
+                 ) from e
+         try:
+             for incident in data["incidents"]:
+-                if (incident.get("status") not in ("resolved", "postmortem")) and (
+-                    not self.component
+-                    or any(c["name"] == self.component for c in incident["components"])
+-                ):
+-                    yield (
+-                        f"{incident['name']}: {incident['shortlink']}",
+-                        datetime.datetime.fromisoformat(
++                if incident.get("status") not in ("resolved", "postmortem"):
++                    if not self.component or any(
++                        c["name"] == self.component for c in incident["components"]
++                    ):
++                        msg = f"{incident['name']}: {incident['shortlink']}"
++                        updated = datetime.datetime.fromisoformat(
+                             incident["updated_at"].replace("Z", "+00:00")
+-                        ),
+-                    )
++                        )
++                        yield (msg, updated)
+         except KeyError as e:
+             raise ServiceReturnedUnexpectedResult(
+                 "Unexpected API response structure"

@@ -1,0 +1,68 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead health_check/views.py
+Two issues to fix:
+
+1. **Missing default** in the `format_override` match (lines 124-134)
+2. **Magic number 200** on line 121
+[0m
+[0m← [0mEdit health_check/views.py
+Index: /tmp/py-smell-_wvocti5/worktree/health_check/views.py
+===================================================================
+--- /tmp/py-smell-_wvocti5/worktree/health_check/views.py
++++ /tmp/py-smell-_wvocti5/worktree/health_check/views.py
+@@ -131,8 +131,10 @@
+     case "rss":
+         return self.render_to_response_rss()
+     case "openmetrics":
+         return self.render_to_response_openmetrics()
++    case _:
++        pass
+ 
+ accept_header = request.headers.get("accept", "*/*")
+ for media in MediaType.parse_header(accept_header):
+     match media.mime_type:
+
+[0m
+[0m← [0mEdit health_check/views.py
+Index: /tmp/py-smell-_wvocti5/worktree/health_check/views.py
+===================================================================
+--- /tmp/py-smell-_wvocti5/worktree/health_check/views.py
++++ /tmp/py-smell-_wvocti5/worktree/health_check/views.py
+@@ -93,8 +93,9 @@
+ """Perform health checks and return results in various formats."""
+ 
+ template_name = "health_check/index.html"
+ feed_author = "Django Health Check"
++status_code_ok = 200
+ 
+ checks: typing.Iterable[
+     type[HealthCheck] | str | tuple[type[HealthCheck] | str, dict[str, typing.Any]]
+ ] = (
+
+[0m
+[0m← [0mEdit health_check/views.py
+Index: /tmp/py-smell-_wvocti5/worktree/health_check/views.py
+===================================================================
+--- /tmp/py-smell-_wvocti5/worktree/health_check/views.py
++++ /tmp/py-smell-_wvocti5/worktree/health_check/views.py
+@@ -118,9 +118,9 @@
+     self.results = await asyncio.gather(
+         *(check.get_result(executor) for check in self.get_checks())
+     )
+ has_errors = any(result.error for result in self.results)
+-status_code = 500 if has_errors else 200
++status_code = 500 if has_errors else self.status_code_ok
+ format_override = request.GET.get("format")
+ 
+ match format_override:
+     case "json":
+
+[0m
+Let me verify the changes look correct:
+[0m→ [0mRead health_check/views.py[90m [offset=92, limit=75][0m
+Both smells are fixed:
+
+1. **Missing default**: Added `case _: pass` at line 136-137 to the `format_override` match block, so control falls through to the accept-header logic for unrecognized formats.
+2. **Magic number 200**: Added `status_code_ok = 200` as a class attribute (line 97) and replaced the literal `200` on line 122 with `self.status_code_ok`.

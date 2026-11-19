@@ -1,0 +1,68 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead health_check/contrib/redis.py
+I'll fix both smells. First, refactor the empty catch block in `_connection_kwargs`, then fix the long line in `__post_init__`.
+[0m
+[0m← [0mEdit health_check/contrib/redis.py
+Index: /tmp/py-smell-3d51litn/worktree/health_check/contrib/redis.py
+===================================================================
+--- /tmp/py-smell-3d51litn/worktree/health_check/contrib/redis.py
++++ /tmp/py-smell-3d51litn/worktree/health_check/contrib/redis.py
+@@ -57,22 +57,21 @@
+     """Return identifying Redis connection parameters for repr and labels."""
+     client = (
+         self.client_factory() if self.client_factory is not None else self.client
+     )
+-    try:
++    if hasattr(client, "connection_pool") and hasattr(
++        client.connection_pool, "connection_kwargs"
++    ):
+         return {
+             key: value
+             for key, value in sorted(
+                 client.connection_pool.connection_kwargs.items()
+             )
+             if key in {"host", "port", "db"}
+         }
+-    except AttributeError:
+-        pass
+-    try:
++    if hasattr(client, "startup_nodes"):
+         return {"hosts": [node.name for node in client.startup_nodes]}
+-    except AttributeError:
+-        return {}
++    return {}
+ 
+ def __repr__(self):
+     match self._connection_kwargs():
+         case {"hosts": hosts}:
+
+[0m
+[0m← [0mEdit health_check/contrib/redis.py
+Index: /tmp/py-smell-3d51litn/worktree/health_check/contrib/redis.py
+===================================================================
+--- /tmp/py-smell-3d51litn/worktree/health_check/contrib/redis.py
++++ /tmp/py-smell-3d51litn/worktree/health_check/contrib/redis.py
+@@ -101,10 +101,10 @@
+ 
+ # Emit deprecation warning if using the old client parameter
+ if self.client is not None:
+     warnings.warn(
+-        "The `client` argument is deprecated and will be removed in a future version. "
+-        "Please use `client_factory` instead.",
++        "The `client` argument is deprecated and will be removed "
++        "in a future version. Please use `client_factory` instead.",
+         DeprecationWarning,
+         stacklevel=2,
+     )
+ 
+
+[0m
+Let me verify the changes look correct:
+[0m→ [0mRead health_check/contrib/redis.py
+Both smells are fixed. Here's what changed:
+
+1. **Empty catch block** (`_connection_kwargs`, was line 69): Replaced `try/except AttributeError: pass` with `hasattr` checks — eliminates the empty catch while preserving the same fallback logic (try connection_kwargs → try startup_nodes → return {}).
+
+2. **Long statement** (`__post_init__`, was line 105): Split the deprecation message string across two lines so no line exceeds 100 characters.

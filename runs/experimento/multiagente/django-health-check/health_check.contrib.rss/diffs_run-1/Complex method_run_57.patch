@@ -1,0 +1,28 @@
+diff --git a/health_check/contrib/rss.py b/health_check/contrib/rss.py
+index 6b24323..b8f0bd0 100644
+--- a/health_check/contrib/rss.py
++++ b/health_check/contrib/rss.py
+@@ -54,9 +54,7 @@ class Feed(HealthCheck):
+     timeout: datetime.timedelta = NotImplemented
+     max_age: datetime.timedelta = NotImplemented
+ 
+-    async def run(self):
+-        logger.debug("Fetching feed from %s", self.feed_url)
+-
++    async def _fetch_feed(self):
+         async with httpx.AsyncClient() as client:
+             try:
+                 response = await client.get(
+@@ -77,8 +75,11 @@ class Feed(HealthCheck):
+                     f"HTTP error {e.response.status_code} fetching feed from {self.feed_url!r}"
+                 ) from e
+ 
+-            content = response.text
++            return response.text
+ 
++    async def run(self):
++        logger.debug("Fetching feed from %s", self.feed_url)
++        content = await self._fetch_feed()
+         feed = feedparser.parse(content)
+ 
+         if feed.bozo:

@@ -1,0 +1,281 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead health_check/contrib/psutil.py
+[0m
+[0m# [0mTodos
+[•] Fix magic number 3 in Memory.run - extract 1024**3 to named constant
+[ ] Refactor Temperature.run to reduce cyclomatic complexity below 6
+[0m
+[0m← [0mEdit health_check/contrib/psutil.py
+Index: /tmp/py-smell-2zvi4jxs/worktree/health_check/contrib/psutil.py
+===================================================================
+--- /tmp/py-smell-2zvi4jxs/worktree/health_check/contrib/psutil.py
++++ /tmp/py-smell-2zvi4jxs/worktree/health_check/contrib/psutil.py
+@@ -12,9 +12,11 @@
+     ServiceUnavailable,
+     ServiceWarning,
+ )
+ 
++GIBIBYTE = 1024 ** 3
+ 
++
+ @dataclasses.dataclass
+ class Battery(HealthCheck):
+     """
+     Warn about system battery status and power connection.
+
+[0m
+[0m← [0mEdit health_check/contrib/psutil.py
+Index: /tmp/py-smell-2zvi4jxs/worktree/health_check/contrib/psutil.py
+===================================================================
+--- /tmp/py-smell-2zvi4jxs/worktree/health_check/contrib/psutil.py
++++ /tmp/py-smell-2zvi4jxs/worktree/health_check/contrib/psutil.py
+@@ -129,10 +129,10 @@
+ 
+ def run(self):
+     try:
+         memory = psutil.virtual_memory()
+-        available_gibi = memory.available / (1024**3)
+-        total_gibi = memory.total / (1024**3)
++        available_gibi = memory.available / GIBIBYTE
++        total_gibi = memory.total / GIBIBYTE
+         msg = f"RAM {available_gibi:.1f}/{total_gibi:.1f}GiB ({memory.percent}\u202f%)"
+         if (
+             self.min_gibibytes_available
+             and available_gibi < self.min_gibibytes_available
+
+[0m
+[0m# [0mTodos
+[✓] Fix magic number 3 in Memory.run - extract 1024**3 to named constant
+[•] Refactor Temperature.run to reduce cyclomatic complexity below 6
+[0m
+[0m← [0mEdit health_check/contrib/psutil.py
+Index: /tmp/py-smell-2zvi4jxs/worktree/health_check/contrib/psutil.py
+===================================================================
+--- /tmp/py-smell-2zvi4jxs/worktree/health_check/contrib/psutil.py
++++ /tmp/py-smell-2zvi4jxs/worktree/health_check/contrib/psutil.py
+@@ -163,8 +163,15 @@
+ device: str | None = dataclasses.field(default="coretemp")
+ max_temperature_celsius: float | None = dataclasses.field(default=None, repr=False)
+ hostname: str = dataclasses.field(default_factory=socket.gethostname, init=False)
+ 
++def _check_sensors(self, sensors, label_fn):
++    for sensor in sensors:
++        if sensor.current >= (self.max_temperature_celsius or sensor.high):
++            raise ServiceWarning(
++                f"{label_fn(sensor)} {sensor.current:.1f}\u202f°C"
++            )
++
+ def run(self):
+     try:
+         temperatures = psutil.sensors_temperatures()
+     except AttributeError as e:
+@@ -177,20 +184,10 @@
+                 raise ServiceUnavailable(
+                     f"Sensor {self.device!r} not found"
+                 ) from None
+             else:
+-                for sensor in sensors:
+-                    if sensor.current >= (
+-                        self.max_temperature_celsius or sensor.high
+-                    ):
+-                        raise ServiceWarning(
+-                            f"{sensor.label} {sensor.current:.1f}\u202f°C"
+-                        )
++                self._check_sensors(sensors, lambda s: s.label)
+         else:
+             for device, sensors in temperatures.items():
+-                for sensor in sensors:
+-                    if sensor.current >= (
+-                        self.max_temperature_celsius or sensor.high
+-                    ):
+-                        raise ServiceWarning(
+-                            f"{device} {sensor.label} {sensor.current:.1f}\u202f°C"
+-                        )
++                self._check_sensors(
++                    sensors, lambda s: f"{device} {s.label}"
++                )
+
+[0m
+Let me verify the result:
+[0m→ [0mRead health_check/contrib/psutil.py
+[0m✱ [0mGrep "psutil"[90m 32 matches[0m
+[0m✱ [0mGlob "**/test*psutil*"[90m 1 match[0m
+[0m
+[0m$ [0mcd /tmp/py-smell-2zvi4jxs/worktree && python -m pytest tests/contrib/test_psutil.py -v 2>&1 | tail -40
+ImportError while loading conftest '/tmp/py-smell-2zvi4jxs/worktree/tests/conftest.py'.
+tests/conftest.py:4: in <module>
+    from django.test import AsyncRequestFactory
+E   ModuleNotFoundError: No module named 'django'
+[0m
+[0m$ [0mcd /tmp/py-smell-2zvi4jxs/worktree && python -m pytest tests/contrib/test_psutil.py -v --override-ini="confcutdir=tests/contrib" -p no:conftest --no-header 2>&1 | tail -40
+ImportError while loading conftest '/tmp/py-smell-2zvi4jxs/worktree/tests/conftest.py'.
+tests/conftest.py:4: in <module>
+    from django.test import AsyncRequestFactory
+E   ModuleNotFoundError: No module named 'django'
+[0m
+[0m→ [0mRead pyproject.toml
+[0m
+[0m$ [0mcd /tmp/py-smell-2zvi4jxs/worktree && pip install -e ".[psutil]" pytest pytest-django django-storages 2>&1 | tail -5
+Successfully installed django-health-check-4.5.2.dev1+g086ee3d72.d20261119 django-storages-1.14.6
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-2zvi4jxs/worktree && python -m pytest tests/contrib/test_psutil.py -v 2>&1
+ImportError while loading conftest '/tmp/py-smell-2zvi4jxs/worktree/tests/conftest.py'.
+tests/conftest.py:4: in <module>
+    from django.test import AsyncRequestFactory
+E   ModuleNotFoundError: No module named 'django'
+[0m
+[0m$ [0mcd /tmp/py-smell-2zvi4jxs/worktree && pip install Django 2>&1 | tail -3
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m→ [0mRead tests/conftest.py
+[0m✱ [0mGlob "tests/testapp/settings.py"[90m 1 match[0m
+[0m
+[0m$ [0mcd /tmp/py-smell-2zvi4jxs/worktree && DJANGO_SETTINGS_MODULE=tests.testapp.settings python -m django check 2>&1 | tail -5
+/app/.venv/bin/python: No module named django
+[0m
+[0m$ [0mcd /tmp/py-smell-2zvi4jxs/worktree && python -c "import django; print(django.__version__)"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'django'
+[0m
+[0m$ [0mpip install django 2>&1 | tail -5 && python -c "import django; print(django.__version__)"
+Requirement already satisfied: sqlparse>=0.5.0 in /usr/local/lib/python3.12/site-packages (from django) (0.6.1)
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'django'
+[0m
+[0m$ [0mwhich python && python -c "import sys; print(sys.path)"
+/app/.venv/bin/python
+['', '/usr/local/lib/python312.zip', '/usr/local/lib/python3.12', '/usr/local/lib/python3.12/lib-dynload', '/app/.venv/lib/python3.12/site-packages', '/app/src']
+[0m
+[0m$ [0mpip install django psutil 2>&1 | tail -5
+Requirement already satisfied: sqlparse>=0.5.0 in /usr/local/lib/python3.12/site-packages (from django) (0.6.1)
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0m/app/.venv/bin/python -c "import django; print(django.__version__)"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'django'
+[0m
+[0m$ [0m/app/.venv/bin/pip install django psutil pytest pytest-django 2>&1 | tail -5
+/usr/bin/bash: line 1: /app/.venv/bin/pip: No such file or directory
+[0m
+[0m$ [0mpython -m pip install django psutil pytest pytest-django pytest-asyncio 2>&1 | tail -5
+/app/.venv/bin/python: No module named pip
+[0m
+[0m$ [0mwhich pytest && python -m site
+/app/.venv/bin/pytest
+sys.path = [
+    '/tmp/py-smell-2zvi4jxs/worktree',
+    '/usr/local/lib/python312.zip',
+    '/usr/local/lib/python3.12',
+    '/usr/local/lib/python3.12/lib-dynload',
+    '/app/.venv/lib/python3.12/site-packages',
+    '/app/src',
+]
+USER_BASE: '/root/.local' (exists)
+USER_SITE: '/root/.local/lib/python3.12/site-packages' (doesn't exist)
+ENABLE_USER_SITE: False
+[0m
+[0m$ [0mpython -m ensurepip --upgrade 2>&1 | tail -3 && python -m pip install django psutil 2>&1 | tail -5
+Processing /tmp/tmp16h4jxwh/pip-25.0.1-py3-none-any.whl
+Installing collected packages: pip
+Successfully installed pip-25.0.1
+Installing collected packages: sqlparse, psutil, asgiref, django
+Successfully installed asgiref-3.13.0 django-6.1.3 psutil-7.2.2 sqlparse-0.6.1
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip3 install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-2zvi4jxs/worktree && python -m pytest tests/contrib/test_psutil.py -v 2>&1
+ImportError while loading conftest '/tmp/py-smell-2zvi4jxs/worktree/tests/conftest.py'.
+tests/conftest.py:6: in <module>
+    from health_check.views import HealthCheckView
+health_check/__init__.py:5: in <module>
+    from .checks import Cache, DNS, Database, Mail, Storage
+health_check/checks.py:11: in <module>
+    import dns.asyncresolver
+E   ModuleNotFoundError: No module named 'dns'
+[0m
+[0m$ [0mpython -m pip install dnspython pytest-django pytest-asyncio django-storages 2>&1 | tail -3
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip3 install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-2zvi4jxs/worktree && python -m pytest tests/contrib/test_psutil.py -v 2>&1
+ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]
+python -m pytest: error: unrecognized arguments: --cov --cov-report=xml --cov-report=term
+  inifile: /tmp/py-smell-2zvi4jxs/worktree/pyproject.toml
+  rootdir: /tmp/py-smell-2zvi4jxs/worktree
+[0m
+[0m$ [0mcd /tmp/py-smell-2zvi4jxs/worktree && python -m pytest tests/contrib/test_psutil.py -v -o "addopts=" 2>&1
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+django: version: 6.1.3, settings: tests.testapp.settings (from ini)
+rootdir: /tmp/py-smell-2zvi4jxs/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0, django-4.14.0, twisted-1.14.3
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 30 items
+
+tests/contrib/test_psutil.py::TestDisk::test_run_check__disk_accessible PASSED [  3%]
+tests/contrib/test_psutil.py::TestDisk::test_run_check__custom_path PASSED [  6%]
+tests/contrib/test_psutil.py::TestDisk::test_check_status__disk_usage_exceeds_threshold PASSED [ 10%]
+tests/contrib/test_psutil.py::TestDisk::test_check_status__disk_check_disabled PASSED [ 13%]
+tests/contrib/test_psutil.py::TestDisk::test_check_status__disk_value_error PASSED [ 16%]
+tests/contrib/test_psutil.py::TestMemory::test_run_check__memory_available PASSED [ 20%]
+tests/contrib/test_psutil.py::TestMemory::test_check_status__min_memory_available_exceeded PASSED [ 23%]
+tests/contrib/test_psutil.py::TestMemory::test_check_status__max_memory_usage_exceeded PASSED [ 26%]
+tests/contrib/test_psutil.py::TestMemory::test_check_status__memory_checks_disabled PASSED [ 30%]
+tests/contrib/test_psutil.py::TestMemory::test_check_status__memory_value_error PASSED [ 33%]
+tests/contrib/test_psutil.py::TestBattery::test_run_check__battery_ok_when_available PASSED [ 36%]
+tests/contrib/test_psutil.py::TestBattery::test_check_status__battery_below_threshold PASSED [ 40%]
+tests/contrib/test_psutil.py::TestBattery::test_check_status__power_unplugged_when_required PASSED [ 43%]
+tests/contrib/test_psutil.py::TestBattery::test_check_status__both_conditions_fail PASSED [ 46%]
+tests/contrib/test_psutil.py::TestBattery::test_check_status__battery_not_available PASSED [ 50%]
+tests/contrib/test_psutil.py::TestBattery::test_check_status__battery_value_error PASSED [ 53%]
+tests/contrib/test_psutil.py::TestBattery::test_check_status__battery_checks_disabled PASSED [ 56%]
+tests/contrib/test_psutil.py::TestCPU::test_run_check__cpu_usage_ok PASSED [ 60%]
+tests/contrib/test_psutil.py::TestCPU::test_run_check__cpu_with_interval PASSED [ 63%]
+tests/contrib/test_psutil.py::TestCPU::test_check_status__cpu_exceeds_threshold PASSED [ 66%]
+tests/contrib/test_psutil.py::TestCPU::test_check_status__cpu_check_disabled PASSED [ 70%]
+tests/contrib/test_psutil.py::TestCPU::test_check_status__cpu_value_error PASSED [ 73%]
+tests/contrib/test_psutil.py::TestCPU::test_run_check__cpu_interval_conversion PASSED [ 76%]
+tests/contrib/test_psutil.py::TestTemperature::test_run_check__temperature_ok_with_device PASSED [ 80%]
+tests/contrib/test_psutil.py::TestTemperature::test_check_status__temperature_exceeds_max PASSED [ 83%]
+tests/contrib/test_psutil.py::TestTemperature::test_check_status__temperature_exceeds_sensor_high PASSED [ 86%]
+tests/contrib/test_psutil.py::TestTemperature::test_check_status__temperature_all_devices PASSED [ 90%]
+tests/contrib/test_psutil.py::TestTemperature::test_check_status__temperature_device_not_found PASSED [ 93%]
+tests/contrib/test_psutil.py::TestTemperature::test_check_status__temperature_not_available PASSED [ 96%]
+tests/contrib/test_psutil.py::TestTemperature::test_check_status__temperature_multiple_sensors_in_device PASSED [100%]
+
+============================== 30 passed in 0.15s ==============================
+[0m
+[0m# [0mTodos
+[✓] Fix magic number 3 in Memory.run - extract 1024**3 to named constant
+[✓] Refactor Temperature.run to reduce cyclomatic complexity below 6
+[0m
+All 30 tests pass.
+Done. Here's a summary of the changes:
+
+1. **Magic number** (`Memory.run`, line 132): Replaced `1024**3` with the named constant `GIBIBYTE = 1024 ** 3` defined at module level (line 16).
+
+2. **Complex method** (`Temperature.run`, cyclomatic complexity 11 → 5): Extracted the sensor iteration and threshold-checking logic into a private `_check_sensors(sensors, label_fn)` helper method. The `run` method now delegates to this helper, reducing its decision points to just 4 (`except`, `if`, `except`, `for`).

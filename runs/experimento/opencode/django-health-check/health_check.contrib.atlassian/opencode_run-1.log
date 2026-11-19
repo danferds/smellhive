@@ -1,0 +1,122 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead health_check/contrib/atlassian.py
+Now I'll refactor to address both smells: extract helper methods from the long `_fetch_incidents` and break up the long conditional line.
+[0m
+[0m← [0mEdit health_check/contrib/atlassian.py
+Index: /tmp/py-smell-__bckvhx/worktree/health_check/contrib/atlassian.py
+===================================================================
+--- /tmp/py-smell-__bckvhx/worktree/health_check/contrib/atlassian.py
++++ /tmp/py-smell-__bckvhx/worktree/health_check/contrib/atlassian.py
+@@ -51,9 +51,9 @@
+                 timestamp=max(ts for _, ts in incidents),
+             )
+         logger.debug("No incidents found")
+ 
+-    async def _fetch_incidents(self):
++    async def _fetch_summary(self):
+         api_url = f"{self.base_url}/api/v2/summary.json"
+         logger.debug("Fetching incidents from %r", api_url)
+ 
+         async with httpx.AsyncClient() as client:
+@@ -76,26 +76,32 @@
+                     f"HTTP error {e.response.status_code} fetching API from {api_url!r}"
+                 ) from e
+ 
+             try:
+-                data = response.json()
++                return response.json()
+             except ValueError as e:
+                 raise ServiceUnavailable("Failed to parse JSON response") from e
+ 
+-        if self.component:
+-            components_by_name = {c["name"]: c for c in data["components"]}
+-            try:
+-                _ = components_by_name[self.component]
+-            except KeyError as e:
+-                raise ServiceReturnedUnexpectedResult(
+-                    f"Component {self.component!r} not found"
+-                ) from e
++    def _validate_component(self, data):
++        components_by_name = {c["name"]: c for c in data["components"]}
+         try:
++            _ = components_by_name[self.component]
++        except KeyError as e:
++            raise ServiceReturnedUnexpectedResult(
++                f"Component {self.component!r} not found"
++            ) from e
++
++    def _should_report_incident(self, incident):
++        if incident.get("status") in ("resolved", "postmortem"):
++            return False
++        if not self.component:
++            return True
++        return any(c["name"] == self.component for c in incident["components"])
++
++    async def _parse_incidents(self, data):
++        try:
+             for incident in data["incidents"]:
+-                if (incident.get("status") not in ("resolved", "postmortem")) and (
+-                    not self.component
+-                    or any(c["name"] == self.component for c in incident["components"])
+-                ):
++                if self._should_report_incident(incident):
+                     yield (
+                         f"{incident['name']}: {incident['shortlink']}",
+                         datetime.datetime.fromisoformat(
+                             incident["updated_at"].replace("Z", "+00:00")
+@@ -105,9 +111,16 @@
+             raise ServiceReturnedUnexpectedResult(
+                 "Unexpected API response structure"
+             ) from e
+ 
++    async def _fetch_incidents(self):
++        data = await self._fetch_summary()
++        if self.component:
++            self._validate_component(data)
++        async for incident in self._parse_incidents(data):
++            yield incident
+ 
++
+ @dataclasses.dataclass
+ class Cloudflare(AtlassianStatusPage):
+     """
+     Check Cloudflare platform status via Atlassian Status Page API v2.
+
+[0m
+Let me verify the final result:
+[0m→ [0mRead health_check/contrib/atlassian.py[90m [limit=130][0m
+The refactoring is complete. Let me check for existing tests to verify nothing is broken:
+[0m✱ [0mGlob "**/test*contrib*"[90m 0 matches[0m
+[0m✱ [0mGlob "**/test*atlassian*"[90m 1 match[0m
+[0m
+[0m$ [0mcd /tmp/py-smell-__bckvhx/worktree && python -m pytest tests/contrib/test_atlassian.py -v 2>&1
+ImportError while loading conftest '/tmp/py-smell-__bckvhx/worktree/tests/conftest.py'.
+tests/conftest.py:4: in <module>
+    from django.test import AsyncRequestFactory
+E   ModuleNotFoundError: No module named 'django'
+[0m
+[0m$ [0mcd /tmp/py-smell-__bckvhx/worktree && python -c "from health_check.contrib.atlassian import AtlassianStatusPage; print('Import OK')" 2>&1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/tmp/py-smell-__bckvhx/worktree/health_check/__init__.py", line 4, in <module>
+    from .base import HealthCheck
+  File "/tmp/py-smell-__bckvhx/worktree/health_check/base.py", line 11, in <module>
+    from health_check.exceptions import HealthCheckException
+  File "/tmp/py-smell-__bckvhx/worktree/health_check/exceptions.py", line 1, in <module>
+    from django.utils import timezone
+ModuleNotFoundError: No module named 'django'
+[0m
+[0m$ [0mpython -m py_compile /tmp/py-smell-__bckvhx/worktree/health_check/contrib/atlassian.py && echo "Syntax OK"
+Syntax OK
+[0m
+The file compiles cleanly. Here's a summary of the changes:
+
+1. **Long method `_fetch_incidents` (51 lines → 6 lines)** — Extracted four helper methods:
+   - `_fetch_summary` (lines 55-82) — HTTP request + JSON parsing
+   - `_validate_component` (lines 84-91) — Component existence check
+   - `_should_report_incident` (lines 93-98) — Filtering logic for incidents
+   - `_parse_incidents` (lines 100-113) — Incident iteration and formatting
+
+2. **Long statement (136 chars)** — The multi-line boolean expression at old lines 94-97 was replaced by `self._should_report_incident(incident)`, a focused method where no single line exceeds 100 characters.

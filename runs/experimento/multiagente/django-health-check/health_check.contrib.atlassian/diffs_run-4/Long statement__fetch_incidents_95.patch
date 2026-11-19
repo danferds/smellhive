@@ -1,0 +1,19 @@
+diff --git a/health_check/contrib/atlassian.py b/health_check/contrib/atlassian.py
+index 6ed1ee5..f6405f4 100644
+--- a/health_check/contrib/atlassian.py
++++ b/health_check/contrib/atlassian.py
+@@ -91,10 +91,10 @@ class AtlassianStatusPage(HealthCheck):
+                 ) from e
+         try:
+             for incident in data["incidents"]:
+-                if (incident.get("status") not in ("resolved", "postmortem")) and (
+-                    not self.component
+-                    or any(c["name"] == self.component for c in incident["components"])
+-                ):
++                is_active = incident.get("status") not in ("resolved", "postmortem")
++                no_component = not self.component
++                matches = any(c["name"] == self.component for c in incident["components"])
++                if is_active and (no_component or matches):
+                     yield (
+                         f"{incident['name']}: {incident['shortlink']}",
+                         datetime.datetime.fromisoformat(

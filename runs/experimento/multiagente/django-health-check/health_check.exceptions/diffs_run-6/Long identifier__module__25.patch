@@ -1,0 +1,297 @@
+diff --git a/health_check/checks.py b/health_check/checks.py
+index f45f192..0f0fab9 100644
+--- a/health_check/checks.py
++++ b/health_check/checks.py
+@@ -29,7 +29,7 @@ from django.utils.connection import ConnectionDoesNotExist
+ 
+ from health_check.base import HealthCheck
+ from health_check.exceptions import (
+-    ServiceReturnedUnexpectedResult,
++    ServiceUnexpectedResult,
+     ServiceUnavailable,
+ )
+ 
+@@ -86,11 +86,11 @@ class Cache(HealthCheck):
+             if not await cache.aget(cache_key) == cache_value:
+                 raise ServiceUnavailable(f"Cache key {cache_key} does not match")
+         except CacheKeyWarning as e:
+-            raise ServiceReturnedUnexpectedResult("Cache key warning") from e
++            raise ServiceUnexpectedResult("Cache key warning") from e
+         except ValueError as e:
+-            raise ServiceReturnedUnexpectedResult("ValueError") from e
++            raise ServiceUnexpectedResult("ValueError") from e
+         except (ConnectionError, RedisError) as e:
+-            raise ServiceReturnedUnexpectedResult("Connection Error") from e
++            raise ServiceUnexpectedResult("Connection Error") from e
+ 
+ 
+ class _SelectOne(Expression):
+diff --git a/health_check/contrib/atlassian.py b/health_check/contrib/atlassian.py
+index 6ed1ee5..e26ec06 100644
+--- a/health_check/contrib/atlassian.py
++++ b/health_check/contrib/atlassian.py
+@@ -9,7 +9,7 @@ import httpx
+ 
+ from health_check import HealthCheck, __version__
+ from health_check.exceptions import (
+-    ServiceReturnedUnexpectedResult,
++    ServiceUnexpectedResult,
+     ServiceUnavailable,
+     StatusPageWarning,
+ )
+@@ -86,7 +86,7 @@ class AtlassianStatusPage(HealthCheck):
+             try:
+                 _ = components_by_name[self.component]
+             except KeyError as e:
+-                raise ServiceReturnedUnexpectedResult(
++                raise ServiceUnexpectedResult(
+                     f"Component {self.component!r} not found"
+                 ) from e
+         try:
+@@ -102,7 +102,7 @@ class AtlassianStatusPage(HealthCheck):
+                         ),
+                     )
+         except KeyError as e:
+-            raise ServiceReturnedUnexpectedResult(
++            raise ServiceUnexpectedResult(
+                 "Unexpected API response structure"
+             ) from e
+ 
+diff --git a/health_check/contrib/psutil.py b/health_check/contrib/psutil.py
+index afe8acd..13031b7 100644
+--- a/health_check/contrib/psutil.py
++++ b/health_check/contrib/psutil.py
+@@ -8,7 +8,7 @@ import psutil
+ 
+ from health_check import HealthCheck
+ from health_check.exceptions import (
+-    ServiceReturnedUnexpectedResult,
++    ServiceUnexpectedResult,
+     ServiceUnavailable,
+     ServiceWarning,
+ )
+@@ -35,7 +35,7 @@ class Battery(HealthCheck):
+         except AttributeError as e:
+             raise ServiceUnavailable("Battery information not available") from e
+         except ValueError as e:
+-            raise ServiceReturnedUnexpectedResult("ValueError") from e
++            raise ServiceUnexpectedResult("ValueError") from e
+         else:
+             if (
+                 self.min_percent_available
+@@ -77,7 +77,7 @@ class CPU(HealthCheck):
+             if self.max_usage_percent and usage_percent >= self.max_usage_percent:
+                 raise ServiceWarning(msg)
+         except ValueError as e:
+-            raise ServiceReturnedUnexpectedResult("ValueError") from e
++            raise ServiceUnexpectedResult("ValueError") from e
+ 
+ 
+ @dataclasses.dataclass()
+@@ -107,7 +107,7 @@ class Disk(HealthCheck):
+             ):
+                 raise ServiceWarning(f"{du.percent}\u202f% disk usage")
+         except ValueError as e:
+-            raise ServiceReturnedUnexpectedResult("ValueError") from e
++            raise ServiceUnexpectedResult("ValueError") from e
+ 
+ 
+ @dataclasses.dataclass()
+@@ -142,7 +142,7 @@ class Memory(HealthCheck):
+             ):
+                 raise ServiceWarning(msg)
+         except ValueError as e:
+-            raise ServiceReturnedUnexpectedResult("ValueError") from e
++            raise ServiceUnexpectedResult("ValueError") from e
+ 
+ 
+ @dataclasses.dataclass
+diff --git a/health_check/exceptions.py b/health_check/exceptions.py
+index 3a9b2ea..5401729 100644
+--- a/health_check/exceptions.py
++++ b/health_check/exceptions.py
+@@ -22,7 +22,7 @@ class ServiceUnavailable(HealthCheckException):
+     message_type = "Unavailable"
+ 
+ 
+-class ServiceReturnedUnexpectedResult(HealthCheckException):
++class ServiceUnexpectedResult(HealthCheckException):
+     message_type = "Unexpected Result"
+ 
+ 
+diff --git a/tests/contrib/test_atlassian.py b/tests/contrib/test_atlassian.py
+index fa7ad79..2850be7 100644
+--- a/tests/contrib/test_atlassian.py
++++ b/tests/contrib/test_atlassian.py
+@@ -16,7 +16,7 @@ from health_check.contrib.atlassian import (
+     Vercel,
+ )
+ from health_check.exceptions import (
+-    ServiceReturnedUnexpectedResult,
++    ServiceUnexpectedResult,
+     ServiceUnavailable,
+     ServiceWarning,
+     StatusPageWarning,
+@@ -396,7 +396,7 @@ class TestGitHub:
+             check = GitHub()
+             result = await check.get_result()
+             assert result.error is not None
+-            assert isinstance(result.error, ServiceReturnedUnexpectedResult)
++            assert isinstance(result.error, ServiceUnexpectedResult)
+             assert "Unexpected API response structure" in str(result.error)
+ 
+     def test_base_url_format(self):
+@@ -495,7 +495,7 @@ class TestGitHub:
+             check = GitHub(component="Nonexistent")
+             result = await check.get_result()
+             assert result.error is not None
+-            assert isinstance(result.error, ServiceReturnedUnexpectedResult)
++            assert isinstance(result.error, ServiceUnexpectedResult)
+             assert "Component 'Nonexistent' not found" in str(result.error)
+ 
+     @pytest.mark.asyncio
+diff --git a/tests/contrib/test_psutil.py b/tests/contrib/test_psutil.py
+index 50d502c..bdf4c93 100644
+--- a/tests/contrib/test_psutil.py
++++ b/tests/contrib/test_psutil.py
+@@ -13,7 +13,7 @@ from psutil._ntuples import sbattery, sdiskusage, shwtemp, svmem
+ 
+ from health_check.contrib.psutil import CPU, Battery, Disk, Memory, Temperature
+ from health_check.exceptions import (
+-    ServiceReturnedUnexpectedResult,
++    ServiceUnexpectedResult,
+     ServiceUnavailable,
+     ServiceWarning,
+ )
+@@ -72,7 +72,7 @@ class TestDisk:
+             check = Disk()
+             result = await check.get_result()
+             assert result.error is not None
+-            assert isinstance(result.error, ServiceReturnedUnexpectedResult)
++            assert isinstance(result.error, ServiceUnexpectedResult)
+ 
+ 
+ class TestMemory:
+@@ -164,7 +164,7 @@ class TestMemory:
+             check = Memory()
+             result = await check.get_result()
+             assert result.error is not None
+-            assert isinstance(result.error, ServiceReturnedUnexpectedResult)
++            assert isinstance(result.error, ServiceUnexpectedResult)
+ 
+ 
+ class TestBattery:
+@@ -234,7 +234,7 @@ class TestBattery:
+             check = Battery()
+             result = await check.get_result()
+             assert result.error is not None
+-            assert isinstance(result.error, ServiceReturnedUnexpectedResult)
++            assert isinstance(result.error, ServiceUnexpectedResult)
+ 
+     @pytest.mark.asyncio
+     async def test_check_status__battery_checks_disabled(self):
+@@ -293,7 +293,7 @@ class TestCPU:
+             check = CPU()
+             result = await check.get_result()
+             assert result.error is not None
+-            assert isinstance(result.error, ServiceReturnedUnexpectedResult)
++            assert isinstance(result.error, ServiceUnexpectedResult)
+ 
+     @pytest.mark.asyncio
+     async def test_run_check__cpu_interval_conversion(self):
+diff --git a/tests/test_checks.py b/tests/test_checks.py
+index fe1dff7..ebd90ad 100644
+--- a/tests/test_checks.py
++++ b/tests/test_checks.py
+@@ -13,7 +13,7 @@ from django.test import override_settings
+ from health_check import Storage
+ from health_check.checks import DNS, Cache, Database, Mail
+ from health_check.exceptions import (
+-    ServiceReturnedUnexpectedResult,
++    ServiceUnexpectedResult,
+     ServiceUnavailable,
+ )
+ 
+@@ -290,12 +290,12 @@ class TestCacheExceptionHandling:
+             check = Cache()
+             result = await check.get_result()
+             assert result.error is not None
+-            assert isinstance(result.error, ServiceReturnedUnexpectedResult)
++            assert isinstance(result.error, ServiceUnexpectedResult)
+             assert "Cache key warning" in str(result.error)
+ 
+     @pytest.mark.asyncio
+     async def test_check_status__value_error(self):
+-        """Raise ServiceReturnedUnexpectedResult when ValueError is raised during cache operation."""
++        """Raise ServiceUnexpectedResult when ValueError is raised during cache operation."""
+         with mock.patch("health_check.checks.caches") as mock_caches:
+             mock_cache = mock.MagicMock()
+             mock_caches.__getitem__.return_value = mock_cache
+@@ -304,12 +304,12 @@ class TestCacheExceptionHandling:
+             check = Cache()
+             result = await check.get_result()
+             assert result.error is not None
+-            assert isinstance(result.error, ServiceReturnedUnexpectedResult)
++            assert isinstance(result.error, ServiceUnexpectedResult)
+             assert "ValueError" in str(result.error)
+ 
+     @pytest.mark.asyncio
+     async def test_check_status__connection_error(self):
+-        """Raise ServiceReturnedUnexpectedResult when ConnectionError is raised during cache operation."""
++        """Raise ServiceUnexpectedResult when ConnectionError is raised during cache operation."""
+         with mock.patch("health_check.checks.caches") as mock_caches:
+             mock_cache = mock.MagicMock()
+             mock_caches.__getitem__.return_value = mock_cache
+@@ -320,7 +320,7 @@ class TestCacheExceptionHandling:
+             check = Cache()
+             result = await check.get_result()
+             assert result.error is not None
+-            assert isinstance(result.error, ServiceReturnedUnexpectedResult)
++            assert isinstance(result.error, ServiceUnexpectedResult)
+             assert "Connection Error" in str(result.error)
+ 
+     @pytest.mark.asyncio
+diff --git a/tests/test_exceptions.py b/tests/test_exceptions.py
+index dd5ab65..b03fbb3 100644
+--- a/tests/test_exceptions.py
++++ b/tests/test_exceptions.py
+@@ -7,7 +7,7 @@ from django.utils import timezone
+ 
+ from health_check.exceptions import (
+     HealthCheckException,
+-    ServiceReturnedUnexpectedResult,
++    ServiceUnexpectedResult,
+     ServiceUnavailable,
+     ServiceWarning,
+     StatusPageWarning,
+@@ -99,24 +99,24 @@ class TestServiceUnavailable:
+ class TestServiceReturnedUnexpectedResult:
+     def test_str__format_with_unexpected_result_type(self):
+         """Format string with 'unexpected result' message type."""
+-        exc = ServiceReturnedUnexpectedResult("wrong format")
++        exc = ServiceUnexpectedResult("wrong format")
+         assert str(exc) == "Unexpected Result: wrong format"
+ 
+     def test_inherits_from_health_check_exception(self):
+         """Inherit from HealthCheckException."""
+-        exc = ServiceReturnedUnexpectedResult("test")
++        exc = ServiceUnexpectedResult("test")
+         assert isinstance(exc, HealthCheckException)
+         assert isinstance(exc, Exception)
+ 
+     def test_can_raise_and_catch_as_exception(self):
+         """Can be caught as HealthCheckException."""
+         with pytest.raises(HealthCheckException):
+-            raise ServiceReturnedUnexpectedResult("unexpected result message")
++            raise ServiceUnexpectedResult("unexpected result message")
+ 
+     def test_can_raise_and_catch_as_specific_type(self):
+-        """Can be caught as ServiceReturnedUnexpectedResult specifically."""
+-        with pytest.raises(ServiceReturnedUnexpectedResult):
+-            raise ServiceReturnedUnexpectedResult("unexpected result message")
++        """Can be caught as ServiceUnexpectedResult specifically."""
++        with pytest.raises(ServiceUnexpectedResult):
++            raise ServiceUnexpectedResult("unexpected result message")
+ 
+ 
+ class TestStatusPageWarning:

@@ -1,0 +1,59 @@
+diff --git a/health_check/contrib/psutil.py b/health_check/contrib/psutil.py
+index c0a5197..2aef697 100644
+--- a/health_check/contrib/psutil.py
++++ b/health_check/contrib/psutil.py
+@@ -171,26 +171,32 @@ class Temperature(HealthCheck):
+             raise ServiceUnavailable("Temperature information not available") from e
+         else:
+             if self.device:
+-                try:
+-                    sensors = temperatures[self.device]
+-                except KeyError:
+-                    raise ServiceUnavailable(
+-                        f"Sensor {self.device!r} not found"
+-                    ) from None
+-                else:
+-                    for sensor in sensors:
+-                        if sensor.current >= (
+-                            self.max_temperature_celsius or sensor.high
+-                        ):
+-                            raise ServiceWarning(
+-                                f"{sensor.label} {sensor.current:.1f}\u202f°C"
+-                            )
++                self._check_device_temperatures(temperatures)
+             else:
+-                for device, sensors in temperatures.items():
+-                    for sensor in sensors:
+-                        if sensor.current >= (
+-                            self.max_temperature_celsius or sensor.high
+-                        ):
+-                            raise ServiceWarning(
+-                                f"{device} {sensor.label} {sensor.current:.1f}\u202f°C"
+-                            )
++                self._check_all_temperatures(temperatures)
++
++    def _check_device_temperatures(self, temperatures):
++        try:
++            sensors = temperatures[self.device]
++        except KeyError:
++            raise ServiceUnavailable(
++                f"Sensor {self.device!r} not found"
++            ) from None
++        else:
++            for sensor in sensors:
++                if sensor.current >= (
++                    self.max_temperature_celsius or sensor.high
++                ):
++                    raise ServiceWarning(
++                        f"{sensor.label} {sensor.current:.1f}\u202f°C"
++                    )
++
++    def _check_all_temperatures(self, temperatures):
++        for device, sensors in temperatures.items():
++            for sensor in sensors:
++                if sensor.current >= (
++                    self.max_temperature_celsius or sensor.high
++                ):
++                    raise ServiceWarning(
++                        f"{device} {sensor.label} {sensor.current:.1f}\u202f°C"
++                    )

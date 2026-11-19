@@ -1,0 +1,118 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead health_check/contrib/redis.py
+[0m
+[0m← [0mEdit health_check/contrib/redis.py
+Index: /tmp/py-smell-5n3oa89j/worktree/health_check/contrib/redis.py
+===================================================================
+--- /tmp/py-smell-5n3oa89j/worktree/health_check/contrib/redis.py
++++ /tmp/py-smell-5n3oa89j/worktree/health_check/contrib/redis.py
+@@ -57,22 +57,21 @@
+     """Return identifying Redis connection parameters for repr and labels."""
+     client = (
+         self.client_factory() if self.client_factory is not None else self.client
+     )
+-    try:
+-        return {
+-            key: value
+-            for key, value in sorted(
+-                client.connection_pool.connection_kwargs.items()
+-            )
+-            if key in {"host", "port", "db"}
+-        }
+-    except AttributeError:
+-        pass
+-    try:
+-        return {"hosts": [node.name for node in client.startup_nodes]}
+-    except AttributeError:
+-        return {}
++    connection_pool = getattr(client, "connection_pool", None)
++    if connection_pool is not None:
++        connection_kwargs = getattr(connection_pool, "connection_kwargs", None)
++        if connection_kwargs is not None:
++            return {
++                key: value
++                for key, value in sorted(connection_kwargs.items())
++                if key in {"host", "port", "db"}
++            }
++    startup_nodes = getattr(client, "startup_nodes", None)
++    if startup_nodes is not None:
++        return {"hosts": [node.name for node in startup_nodes]}
++    return {}
+ 
+ def __repr__(self):
+     match self._connection_kwargs():
+         case {"hosts": hosts}:
+
+[0m
+[0m← [0mEdit health_check/contrib/redis.py
+Index: /tmp/py-smell-5n3oa89j/worktree/health_check/contrib/redis.py
+===================================================================
+--- /tmp/py-smell-5n3oa89j/worktree/health_check/contrib/redis.py
++++ /tmp/py-smell-5n3oa89j/worktree/health_check/contrib/redis.py
+@@ -101,10 +101,10 @@
+ 
+ # Emit deprecation warning if using the old client parameter
+ if self.client is not None:
+     warnings.warn(
+-        "The `client` argument is deprecated and will be removed in a future version. "
+-        "Please use `client_factory` instead.",
++        "The `client` argument is deprecated and will be removed in "
++        "a future version. Please use `client_factory` instead.",
+         DeprecationWarning,
+         stacklevel=2,
+     )
+ 
+
+[0m
+[0m→ [0mRead health_check/contrib/redis.py
+[0m✱ [0mGlob "**/test*redis*"[90m 1 match[0m
+[0m
+[0m$ [0mpython -m pytest tests/contrib/test_redis.py -v 2>&1
+ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]
+python -m pytest: error: unrecognized arguments: --cov --cov-report=xml --cov-report=term
+  inifile: /tmp/py-smell-5n3oa89j/worktree/pyproject.toml
+  rootdir: /tmp/py-smell-5n3oa89j/worktree
+[0m
+[0m$ [0mpython -m pytest tests/contrib/test_redis.py -v -o "addopts=" 2>&1
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+django: version: 6.1.3, settings: tests.testapp.settings (from ini)
+rootdir: /tmp/py-smell-5n3oa89j/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0, django-4.14.0, twisted-1.14.3
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 0 items / 1 skipped
+
+============================== 1 skipped in 0.03s ==============================
+[0m
+[0m$ [0mpython -m pytest tests/contrib/test_redis.py -v -o "addopts=" -rs 2>&1
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+django: version: 6.1.3, settings: tests.testapp.settings (from ini)
+rootdir: /tmp/py-smell-5n3oa89j/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0, django-4.14.0, twisted-1.14.3
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 0 items / 1 skipped
+
+=========================== short test summary info ============================
+SKIPPED [1] tests/contrib/test_redis.py:7: could not import 'redis': No module named 'redis'
+============================== 1 skipped in 0.01s ==============================
+[0m
+Both code smells are fixed. Here's a summary of the changes:
+
+1. **Empty catch block** (`_connection_kwargs`, line 69): Replaced the `try/except AttributeError: pass` pattern with `getattr()` calls and explicit `None` checks. This eliminates the empty except block while preserving the same fall-through logic — it tries `connection_pool.connection_kwargs` first, then `startup_nodes`, and returns `{}` if neither is available.
+
+2. **Long statement** (`__post_init__`, line 105): Broke the 164-char warning string across two lines using implicit string concatenation, keeping each line well under 100 characters.
