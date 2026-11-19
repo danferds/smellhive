@@ -1,0 +1,57 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/testfixtures/datetime.py[90m [offset=300, limit=30][0m
+[0m→ [0mRead src/testfixtures/datetime.py[90m [limit=30, offset=1][0m
+[0m
+[0m← [0mEdit src/testfixtures/datetime.py
+Index: /tmp/py-smell-2du9_q2r/worktree/src/testfixtures/datetime.py
+===================================================================
+--- /tmp/py-smell-2du9_q2r/worktree/src/testfixtures/datetime.py
++++ /tmp/py-smell-2du9_q2r/worktree/src/testfixtures/datetime.py
+@@ -4,9 +4,11 @@
+ import datetime as datetime_module
+ 
+ T = TypeVar('T', bound=datetime | date)
+ 
++_DATETIME_ARGS_COUNT = 7
+ 
++
+ class Queue(list[T]):
+ 
+     delta: float
+     delta_delta: float
+
+[0m
+[0m← [0mEdit src/testfixtures/datetime.py
+Index: /tmp/py-smell-2du9_q2r/worktree/src/testfixtures/datetime.py
+===================================================================
+--- /tmp/py-smell-2du9_q2r/worktree/src/testfixtures/datetime.py
++++ /tmp/py-smell-2du9_q2r/worktree/src/testfixtures/datetime.py
+@@ -309,11 +309,11 @@
+ 
+ The mock returned will behave exactly as the :class:`datetime.datetime` class
+ as well as being a subclass of :class:`~testfixtures.datetime.MockDateTime`.
+ """
+-if len(args) > 7:
++if len(args) > _DATETIME_ARGS_COUNT:
+     tzinfo = args[7]  # type: ignore[assignment]
+-    args = args[:7]
++    args = args[:_DATETIME_ARGS_COUNT]
+ else:
+     tzinfo = tzinfo or (getattr(args[0], 'tzinfo', None) if args else None)
+ return mock_factory(
+     'MockDateTime',
+
+[0m
+[0m$ [0muv run pytest tests/test_datetime.py -x -q
+Using CPython 3.14.5
+Creating virtual environment at: .venv
+   Building testfixtures @ file:///tmp/py-smell-2du9_q2r/worktree
+      Built testfixtures @ file:///tmp/py-smell-2du9_q2r/worktree
+Installed 15 packages in 1.17s
+Bytecode compiled 882 files in 676ms
+...................................................                      [100%]
+51 passed in 0.11s
+[0m
+All 51 tests pass. The magic number `7` was replaced with the named constant `_DATETIME_ARGS_COUNT = 7` defined at module scope (`src/testfixtures/datetime.py:8`).

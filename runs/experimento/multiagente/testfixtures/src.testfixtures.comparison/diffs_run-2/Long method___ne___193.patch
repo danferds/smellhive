@@ -1,0 +1,102 @@
+diff --git a/src/testfixtures/comparison.py b/src/testfixtures/comparison.py
+index 1be82e3..6a58203 100644
+--- a/src/testfixtures/comparison.py
++++ b/src/testfixtures/comparison.py
+@@ -190,25 +190,16 @@ class SequenceComparison(StatefulComparison):
+         self.recursive = recursive
+         self.checked_indices = set[int]()
+ 
+-    def __ne__(self, other: Any) -> bool:
+-        actual: list[Any]
+-        try:
+-            actual = original_actual = list(other)
+-        except TypeError:
+-            self.failed = 'bad type'
+-            return True
+-        expected = list(self.expected)
+-        actual = list(actual)
+-
+-        matched = []
+-        matched_expected_indices = []
+-        matched_actual_indices = []
++    def _match_sequences(self, expected: list[Any], actual: list[Any]) -> tuple[list[Any], list[int], list[int], list[Any], list[int], list[Any], list[int]]:
++        matched: list[Any] = []
++        matched_expected_indices: list[int] = []
++        matched_actual_indices: list[int] = []
+ 
+         missing_from_expected = actual
+         missing_from_expected_indices = actual_indices = list(range(len(actual)))
+ 
+-        missing_from_actual = []
+-        missing_from_actual_indices = []
++        missing_from_actual: list[Any] = []
++        missing_from_actual_indices: list[int] = []
+ 
+         start = 0
+         for e_i, e in enumerate(expected):
+@@ -226,14 +217,15 @@ class SequenceComparison(StatefulComparison):
+                 if self.ordered:
+                     start = i
+ 
+-        matches_in_order = matched_actual_indices == sorted(matched_actual_indices)
+-        all_matched = not (missing_from_actual or missing_from_expected)
+-        partial_match = self.partial and not missing_from_actual
++        return (matched, matched_expected_indices, matched_actual_indices,
++                missing_from_expected, missing_from_expected_indices,
++                missing_from_actual, missing_from_actual_indices)
+ 
+-        order_ok = matches_in_order or not self.ordered
+-        match_ok = all_matched or partial_match
+-        if order_ok and match_ok:
+-            return False
++    def _record_failure(self, original_actual: list[Any],
++                        indices: tuple[list[int], list[int], list[int], list[int]],
++                        values: tuple[list[Any], list[Any], list[Any]]) -> bool:
++        matched_expected_indices, missing_from_actual_indices, matched_actual_indices, missing_from_expected_indices = indices
++        missing_from_expected, missing_from_actual, matched = values
+ 
+         expected_indices = matched_expected_indices+missing_from_actual_indices
+         actual_indices = matched_actual_indices
+@@ -250,7 +242,7 @@ class SequenceComparison(StatefulComparison):
+             actual_indices += missing_from_expected_indices
+             ignored = None
+ 
+-        message = []
++        message: list[str] = []
+ 
+         def add_section(name: str, content: Any) -> None:
+             if content:
+@@ -273,6 +265,33 @@ class SequenceComparison(StatefulComparison):
+         self.failed = '\n\n'.join(message)
+         return True
+ 
++    def __ne__(self, other: Any) -> bool:
++        actual: list[Any]
++        try:
++            actual = original_actual = list(other)
++        except TypeError:
++            self.failed = 'bad type'
++            return True
++        expected = list(self.expected)
++        actual = list(actual)
++
++        (matched, matched_expected_indices, matched_actual_indices,
++         missing_from_expected, missing_from_expected_indices,
++         missing_from_actual, missing_from_actual_indices) = self._match_sequences(expected, actual)
++
++        matches_in_order = matched_actual_indices == sorted(matched_actual_indices)
++        all_matched = not (missing_from_actual or missing_from_expected)
++        partial_match = self.partial and not missing_from_actual
++
++        order_ok = matches_in_order or not self.ordered
++        match_ok = all_matched or partial_match
++        if order_ok and match_ok:
++            return False
++
++        return self._record_failure(original_actual,
++                                    (matched_expected_indices, missing_from_actual_indices, matched_actual_indices, missing_from_expected_indices),
++                                    (missing_from_expected, missing_from_actual, matched))
++
+ 
+ class Subset(SequenceComparison):
+     """

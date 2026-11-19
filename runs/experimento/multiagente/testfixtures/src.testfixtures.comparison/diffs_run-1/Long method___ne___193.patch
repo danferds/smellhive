@@ -1,0 +1,119 @@
+diff --git a/src/testfixtures/comparison.py b/src/testfixtures/comparison.py
+index 1be82e3..6e5d27d 100644
+--- a/src/testfixtures/comparison.py
++++ b/src/testfixtures/comparison.py
+@@ -190,15 +190,10 @@ class SequenceComparison(StatefulComparison):
+         self.recursive = recursive
+         self.checked_indices = set[int]()
+ 
+-    def __ne__(self, other: Any) -> bool:
+-        actual: list[Any]
+-        try:
+-            actual = original_actual = list(other)
+-        except TypeError:
+-            self.failed = 'bad type'
+-            return True
++    def _match_and_check(self, actual_values: list) -> bool | tuple:
++        original_actual = actual_values
++        actual = list(actual_values)
+         expected = list(self.expected)
+-        actual = list(actual)
+ 
+         matched = []
+         matched_expected_indices = []
+@@ -235,42 +230,74 @@ class SequenceComparison(StatefulComparison):
+         if order_ok and match_ok:
+             return False
+ 
+-        expected_indices = matched_expected_indices+missing_from_actual_indices
+-        actual_indices = matched_actual_indices
+-
+-        if self.partial:
+-            # try to give a clue as to what didn't match:
+-            if self.recursive and self.ordered and missing_from_expected:
+-                actual_indices.append(missing_from_expected_indices.pop(0))
+-                missing_from_expected.pop(0)
+-
+-            ignored = missing_from_expected
+-            missing_from_expected = []
+-        else:
+-            actual_indices += missing_from_expected_indices
+-            ignored = None
++        return (matched, matched_expected_indices, matched_actual_indices,
++                missing_from_expected, missing_from_expected_indices,
++                missing_from_actual, missing_from_actual_indices,
++                original_actual)
+ 
++    def _build_failure_message(self, data: dict) -> str:
+         message = []
+ 
+         def add_section(name: str, content: Any) -> None:
+             if content:
+                 message.append(name+':\n'+pformat(content))
+ 
+-        add_section('ignored', ignored)
++        add_section('ignored', data['ignored'])
+ 
+         if self.ordered:
+             message.append(cast(str, compare(
+-                expected=[self.expected[i] for i in sorted(expected_indices)],
+-                actual=[original_actual[i] for i in sorted(actual_indices)],
++                expected=[self.expected[i] for i in sorted(data['expected_indices'])],
++                actual=[data['original_actual'][i] for i in sorted(data['actual_indices'])],
+                 recursive=self.recursive,
+                 raises=False
+             )).split('\n\n', 1)[1])
+         else:
+-            add_section('same', matched)
+-            add_section('in expected but not actual', missing_from_actual)
+-            add_section('in actual but not expected', missing_from_expected)
++            add_section('same', data['matched'])
++            add_section('in expected but not actual', data['missing_from_actual'])
++            add_section('in actual but not expected', data['missing_from_expected'])
++
++        return '\n\n'.join(message)
++
++    def __ne__(self, other: Any) -> bool:
++        actual: list[Any]
++        try:
++            actual = original_actual = list(other)
++        except TypeError:
++            self.failed = 'bad type'
++            return True
++
++        result = self._match_and_check(actual)
++        if result is False:
++            return False
++        (matched, matched_expected_indices, matched_actual_indices,
++         missing_from_expected, missing_from_expected_indices,
++         missing_from_actual, missing_from_actual_indices,
++         original_actual) = result
++
++        expected_indices = matched_expected_indices+missing_from_actual_indices
++        actual_indices = matched_actual_indices
++
++        if self.partial:
++            # try to give a clue as to what didn't match:
++            if self.recursive and self.ordered and missing_from_expected:
++                actual_indices.append(missing_from_expected_indices.pop(0))
++                missing_from_expected.pop(0)
++
++            ignored = missing_from_expected
++            missing_from_expected = []
++        else:
++            actual_indices += missing_from_expected_indices
++            ignored = None
+ 
+-        self.failed = '\n\n'.join(message)
++        self.failed = self._build_failure_message({
++            'ignored': ignored,
++            'matched': matched,
++            'missing_from_actual': missing_from_actual,
++            'missing_from_expected': missing_from_expected,
++            'expected_indices': expected_indices,
++            'actual_indices': actual_indices,
++            'original_actual': original_actual,
++        })
+         return True
+ 
+ 

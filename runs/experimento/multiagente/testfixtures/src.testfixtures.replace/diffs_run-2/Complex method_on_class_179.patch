@@ -1,0 +1,41 @@
+diff --git a/src/testfixtures/replace.py b/src/testfixtures/replace.py
+index db95f91..ad13fa4 100644
+--- a/src/testfixtures/replace.py
++++ b/src/testfixtures/replace.py
+@@ -172,6 +172,18 @@ class Replacer:
+                             return container, None
+         return None, None
+ 
++    def _find_container_for_class(self, attribute: Callable, name: str | None) -> Any:
++        container = None
++        if isinstance(attribute, classmethod_type):
++            for referred in get_referents(attribute):
++                if isinstance(referred, class_type):
++                    container = referred
++        else:
++            container, staticmethod_ = self._find_container(attribute, name, break_on_static=True)
++            if staticmethod_ is not None:
++                container, _ = self._find_container(staticmethod_, name, break_on_static=False)
++        return container
++
+     def on_class(self, attribute: Callable, replacement: Any, name: str | None = None) -> None:
+         """
+         This method provides a convenient way to replace methods, static methods and class
+@@ -185,16 +197,7 @@ class Replacer:
+         if not callable(attribute):
+             name_text = f' named {name!r} ' if name else ' '
+             raise TypeError(f'attribute{name_text}must be a method')
+-        container = None
+-        if isinstance(attribute, classmethod_type):
+-            for referred in get_referents(attribute):
+-                if isinstance(referred, class_type):
+-                    container = referred
+-        else:
+-            container, staticmethod_ = self._find_container(attribute, name, break_on_static=True)
+-            if staticmethod_ is not None:
+-                container, _ = self._find_container(staticmethod_, name, break_on_static=False)
+-
++        container = self._find_container_for_class(attribute, name)
+         if container is None:
+             raise AttributeError(f'could not find container of {attribute!r} using name {name!r}')
+ 

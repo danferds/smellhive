@@ -1,0 +1,27 @@
+diff --git a/src/testfixtures/polars.py b/src/testfixtures/polars.py
+index f36fb5f..7d31477 100644
+--- a/src/testfixtures/polars.py
++++ b/src/testfixtures/polars.py
+@@ -1,12 +1,15 @@
+ """
+ Tools for helping to test applications that use Polars.
+ """
++import logging
+ from typing import TYPE_CHECKING
+ 
+ import polars as polars
+ from polars import DataFrame
+ from polars.testing import assert_frame_equal
+ 
++logger = logging.getLogger(__name__)
++
+ if TYPE_CHECKING:
+     from .comparing import CompareContext
+ 
+@@ -25,5 +28,6 @@ def compare_dataframe(
+     try:
+         assert_frame_equal(x, y, check_exact=context.strict)
+     except AssertionError as e:
++        logger.debug("DataFrame comparison failed: %s", e)
+         return str(e)
+     return None

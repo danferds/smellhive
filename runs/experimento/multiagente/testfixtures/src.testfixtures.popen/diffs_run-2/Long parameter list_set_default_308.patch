@@ -1,0 +1,55 @@
+diff --git a/src/testfixtures/popen.py b/src/testfixtures/popen.py
+index 0e7bb7f..b9f93d3 100644
+--- a/src/testfixtures/popen.py
++++ b/src/testfixtures/popen.py
+@@ -304,11 +304,7 @@ class MockPopen:
+ 
+     def set_default(
+             self,
+-            stdout: bytes = b'',
+-            stderr: bytes = b'',
+-            returncode: int =0,
+-            pid: int = 1234,
+-            poll_count: int = 3,
++            default: PopenBehaviour | None = None,
+             behaviour: PopenBehaviour | CallableBehaviour | None = None
+     ) -> None:
+         """
+@@ -316,8 +312,10 @@ class MockPopen:
+         that have no explicit behavior specified using
+         :meth:`~MockPopen.set_command`.
+         """
++        if default is None:
++            default = PopenBehaviour()
+         self.default_behaviour = self._resolve_behaviour(
+-            PopenBehaviour(stdout, stderr, returncode, pid, poll_count),
++            default,
+             behaviour
+         )
+ 
+diff --git a/tests/test_popen.py b/tests/test_popen.py
+index b7938bc..b383c46 100644
+--- a/tests/test_popen.py
++++ b/tests/test_popen.py
+@@ -497,7 +497,7 @@ class Tests(TestCase):
+ 
+     def test_default_command_max_args(self):
+         Popen = MockPopen()
+-        Popen.set_default(b'out', b'err', 1, 345)
++        Popen.set_default(PopenBehaviour(b'out', b'err', 1, 345))
+ 
+         process = Popen('a command', stdout=PIPE, stderr=PIPE)
+         compare(process.pid, 345)
+diff --git a/tests/test_popen_docs.py b/tests/test_popen_docs.py
+index f44d7f2..89d3e58 100644
+--- a/tests/test_popen_docs.py
++++ b/tests/test_popen_docs.py
+@@ -138,7 +138,7 @@ class TestMyFunc(TestCase):
+ 
+     def test_default_behaviour(self):
+         # set up
+-        self.Popen.set_default(stdout=b'o', stderr=b'e')
++        self.Popen.set_default(PopenBehaviour(stdout=b'o', stderr=b'e'))
+ 
+         # testing of results
+         compare(my_func(), b'o')

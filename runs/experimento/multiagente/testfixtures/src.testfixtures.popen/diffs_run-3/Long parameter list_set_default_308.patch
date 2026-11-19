@@ -1,0 +1,61 @@
+diff --git a/src/testfixtures/popen.py b/src/testfixtures/popen.py
+index 1f56492..4756ca1 100644
+--- a/src/testfixtures/popen.py
++++ b/src/testfixtures/popen.py
+@@ -303,11 +303,7 @@ class MockPopen:
+ 
+     def set_default(
+             self,
+-            stdout: bytes = b'',
+-            stderr: bytes = b'',
+-            returncode: int =0,
+-            pid: int = 1234,
+-            poll_count: int = 3,
++            popen_behaviour: PopenBehaviour | None = None,
+             behaviour: PopenBehaviour | CallableBehaviour | None = None
+     ) -> None:
+         """
+@@ -315,8 +311,10 @@ class MockPopen:
+         that have no explicit behavior specified using
+         :meth:`~MockPopen.set_command`.
+         """
++        if popen_behaviour is None:
++            popen_behaviour = PopenBehaviour()
+         self.default_behaviour = self._resolve_behaviour(
+-            PopenBehaviour(stdout, stderr, returncode, pid, poll_count),
++            popen_behaviour,
+             behaviour
+         )
+ 
+@@ -355,4 +353,4 @@ return a :class:`PopenBehaviour` instance.
+ 
+ # add the param docs, so we only have one copy of them!
+ extend_docstring(set_command_params,
+-                 [MockPopen.set_command, MockPopen.set_default])
++                 [MockPopen.set_command])
+diff --git a/tests/test_popen.py b/tests/test_popen.py
+index b7938bc..b383c46 100644
+--- a/tests/test_popen.py
++++ b/tests/test_popen.py
+@@ -497,7 +497,7 @@ class Tests(TestCase):
+ 
+     def test_default_command_max_args(self):
+         Popen = MockPopen()
+-        Popen.set_default(b'out', b'err', 1, 345)
++        Popen.set_default(PopenBehaviour(b'out', b'err', 1, 345))
+ 
+         process = Popen('a command', stdout=PIPE, stderr=PIPE)
+         compare(process.pid, 345)
+diff --git a/tests/test_popen_docs.py b/tests/test_popen_docs.py
+index f44d7f2..89d3e58 100644
+--- a/tests/test_popen_docs.py
++++ b/tests/test_popen_docs.py
+@@ -138,7 +138,7 @@ class TestMyFunc(TestCase):
+ 
+     def test_default_behaviour(self):
+         # set up
+-        self.Popen.set_default(stdout=b'o', stderr=b'e')
++        self.Popen.set_default(PopenBehaviour(stdout=b'o', stderr=b'e'))
+ 
+         # testing of results
+         compare(my_func(), b'o')

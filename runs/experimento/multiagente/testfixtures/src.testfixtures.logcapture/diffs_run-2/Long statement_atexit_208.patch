@@ -1,0 +1,20 @@
+diff --git a/src/testfixtures/logcapture.py b/src/testfixtures/logcapture.py
+index 9a536c3..5ee2f0a 100644
+--- a/src/testfixtures/logcapture.py
++++ b/src/testfixtures/logcapture.py
+@@ -205,11 +205,13 @@ class LogCapture:
+     @classmethod
+     def atexit(cls) -> None:
+         if cls.instances:
+-            warnings.warn(
++            sources = '\n'.join((', '.join(repr(s) for s in i._sources) for i in cls.instances))
++            msg = (
+                 'LogCapture instances not uninstalled by shutdown, '
+                 'sources captured:\n'
+-                '%s' % ('\n'.join((', '.join(repr(s) for s in i._sources) for i in cls.instances)))
++                '%s' % sources
+             )
++            warnings.warn(msg)
+ 
+     def __len__(self) -> int:
+         return len(self.entries)

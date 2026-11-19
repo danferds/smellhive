@@ -1,0 +1,603 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/testfixtures/polars.py
+The `except` clause on line 27 catches `AssertionError` — but that's a typo. The Python built-in is `AssertionError`... actually, let me verify which one is correct.
+[0m
+[0m$ [0mpython3 -c "try: assert False\nexcept AssertionError: print('AssertionError works')" 2>&1
+File "<string>", line 1
+    try: assert False\nexcept AssertionError: print('AssertionError works')
+                      ^
+SyntaxError: unexpected character after line continuation character
+[0m
+[0m$ [0mpython3 -c "
+try:
+    assert False
+except AssertionError:
+    print('AssertionError caught')
+" 2>&1
+AssertionError caught
+[0m
+[0m$ [0mpython3 -c "
+import polars as pl
+from polars.testing import assert_frame_equal
+import traceback
+try:
+    assert_frame_equal(pl.DataFrame({'a': [1]}), pl.DataFrame({'a': [2]}))
+except Exception as e:
+    print(type(e).__name__)
+    print(type(e).__module__)
+" 2>&1
+Traceback (most recent call last):
+  File "<string>", line 2, in <module>
+ModuleNotFoundError: No module named 'polars'
+[0m
+[0m$ [0mpython3 -c "print(AssertionError.__mro__)" 2>&1
+(<class 'AssertionError'>, <class 'Exception'>, <class 'BaseException'>, <class 'object'>)
+[0m
+[0m$ [0muv run python3 -c "
+import polars as pl
+from polars.testing import assert_frame_equal
+try:
+    assert_frame_equal(pl.DataFrame({'a': [1]}), pl.DataFrame({'a': [2]}))
+except Exception as e:
+    print(type(e).__name__)
+    print(type(e).__module__)
+" 2>&1
+Using CPython 3.14.5
+Creating virtual environment at: .venv
+   Building testfixtures @ file:///tmp/py-smell-x3z38sx6/worktree
+      Built testfixtures @ file:///tmp/py-smell-x3z38sx6/worktree
+Installed 15 packages in 1.41s
+Bytecode compiled 882 files in 963ms
+Traceback (most recent call last):
+  File "<string>", line 2, in <module>
+    import polars as pl
+ModuleNotFoundError: No module named 'polars'
+[0m
+[0m$ [0muv sync --all-extras --all-groups 2>&1 | tail -5
++ tzdata==2026.6
+ + urllib3==2.8.0
+ + zope-event==6.2
+ + zope-interface==8.7
+ + zope-schema==8.1
+[0m
+[0m$ [0muv run python3 -c "
+import polars as pl
+from polars.testing import assert_frame_equal
+try:
+    assert_frame_equal(pl.DataFrame({'a': [1]}), pl.DataFrame({'a': [2]}))
+except Exception as e:
+    print(type(e).__name__)
+    print(type(e).__module__)
+" 2>&1
+Bytecode compiled 5854 files in 1.01s
+AssertionError
+builtins
+[0m
+[0m$ [0muv run python3 -c "
+from polars.testing import assert_frame_equal
+print(assert_frame_equal.__module__ if hasattr(assert_frame_equal, '__module__') else 'no module')
+import polars
+print(hasattr(polars, 'AssertionError'))
+" 2>&1
+Bytecode compiled 5854 files in 750ms
+polars.testing.asserts.frame
+False
+[0m
+[0m$ [0muv run python3 -c "
+from testfixtures.polars import compare_dataframe
+import polars as pl
+result = compare_dataframe(
+    pl.DataFrame({'a': [1]}),
+    pl.DataFrame({'a': [2]}),
+    type('ctx', (), {'strict': True})()
+)
+print(repr(result))
+" 2>&1
+Bytecode compiled 5854 files in 1.21s
+'DataFrames are different (value mismatch for column "a")\n[left]: shape: (1,)\nSeries: \'a\' [i64]\n[\n\t1\n]\n[right]: shape: (1,)\nSeries: \'a\' [i64]\n[\n\t2\n]'
+[0m
+[0m$ [0mgit log --oneline -5
+f2693b9 Update build-and-inspect-python-package to 3.0.1
+981140e Bump pydantic minimum on 3.15 to one bundling pyo3 0.28
+956737e Add Python 3.15 (beta) to CI alongside 3.14
+ee20527 Add a couple of explicit level checks
+f4ea6f2 Prepare for 12.3.0 release
+[0m
+[0m$ [0mgit diff src/testfixtures/polars.py
+(no output)
+[0m
+[0m$ [0mgit show HEAD:src/testfixtures/polars.py
+"""
+Tools for helping to test applications that use Polars.
+"""
+from typing import TYPE_CHECKING
+
+import polars as polars
+from polars import DataFrame
+from polars.testing import assert_frame_equal
+
+if TYPE_CHECKING:
+    from .comparing import CompareContext
+
+
+def compare_dataframe(
+        x: DataFrame, y: DataFrame, context: 'CompareContext'
+) -> str | None:
+    """
+    Returns a textual description of the differences between two
+    :class:`polars.DataFrame` instances, as reported by
+    :func:`polars.testing.assert_frame_equal`.
+
+    When ``strict=True`` is passed to :func:`~testfixtures.compare`,
+    ``check_exact=True`` is used; otherwise polars' default tolerances apply.
+    """
+    try:
+        assert_frame_equal(x, y, check_exact=context.strict)
+    except AssertionError as e:
+        return str(e)
+    return None
+[0m
+[0m$ [0mpython3 -c "import builtins; print([x for x in dir(builtins) if 'Assert' in x or 'assert' in x])"
+['AssertionError']
+[0m
+[0m$ [0muv run python3 -c "
+import polars.testing.asserts.frame as m
+import inspect
+src = inspect.getsource(m.assert_frame_equal)
+# Find the raise statement
+for i, line in enumerate(src.split('\n')):
+    if 'raise' in line.lower():
+        print(f'{i+1}: {line}')
+" 2>&1
+Bytecode compiled 5854 files in 4.69s
+26:     Raises a detailed `AssertionError` if the frames differ.
+[0m
+[0m$ [0mpython3 -c "
+with open('src/testfixtures/polars.py', 'rb') as f:
+    content = f.read()
+    print(repr(content))
+"
+b'"""\nTools for helping to test applications that use Polars.\n"""\nfrom typing import TYPE_CHECKING\n\nimport polars as polars\nfrom polars import DataFrame\nfrom polars.testing import assert_frame_equal\n\nif TYPE_CHECKING:\n    from .comparing import CompareContext\n\n\ndef compare_dataframe(\n        x: DataFrame, y: DataFrame, context: \'CompareContext\'\n) -> str | None:\n    """\n    Returns a textual description of the differences between two\n    :class:`polars.DataFrame` instances, as reported by\n    :func:`polars.testing.assert_frame_equal`.\n\n    When ``strict=True`` is passed to :func:`~testfixtures.compare`,\n    ``check_exact=True`` is used; otherwise polars\' default tolerances apply.\n    """\n    try:\n        assert_frame_equal(x, y, check_exact=context.strict)\n    except AssertionError as e:\n        return str(e)\n    return None\n'
+[0m
+[0m$ [0muv run python3 -c "
+from testfixtures.comparison import compare
+# Check how the comparison infrastructure works
+import inspect
+print(inspect.getsource(compare))
+" 2>&1 | head -50
+Bytecode compiled 5854 files in 1.41s
+def compare(
+        *args: Any,
+        x: Any = unspecified,
+        y: Any = unspecified,
+        expected: Any = unspecified,
+        actual: Any = unspecified,
+        prefix: str | Callable[[], str] | None = None,
+        suffix: str | Callable[[], str] | None = None,
+        x_label: str | None = None,
+        y_label: str | None = None,
+        raises: bool = True,
+        recursive: bool = True,
+        strict: bool = False,
+        ignore_eq: bool | type | Iterable[type] = False,
+        comparers: Comparers | None = None,
+        **options: Any
+) -> str | None:
+    """
+    Compare two objects, raising an :class:`AssertionError` if they are not
+    the same. The :class:`AssertionError` raised will attempt to provide
+    descriptions of the differences found.
+
+    The two objects to compare can be passed either positionally or using
+    explicit keyword arguments named ``x`` and ``y``, or ``expected`` and
+    ``actual``, or a mixture of these.
+
+    :param prefix: If provided, in the event of an :class:`AssertionError`
+                   being raised, the prefix supplied will be prepended to the
+                   message in the :class:`AssertionError`. This may be a
+                   callable, in which case it will only be resolved if needed.
+
+    :param suffix: If provided, in the event of an :class:`AssertionError`
+                   being raised, the suffix supplied will be appended to the
+                   message in the :class:`AssertionError`. This may be a
+                   callable, in which case it will only be resolved if needed.
+
+    :param x_label: If provided, in the event of an :class:`AssertionError`
+                    being raised, the object passed as the first positional
+                    argument, or ``x`` keyword argument, will be labelled
+                    with this string in the message in the
+                    :class:`AssertionError`.
+
+    :param y_label: If provided, in the event of an :class:`AssertionError`
+                    being raised, the object passed as the second positional
+                    argument, or ``y`` keyword argument, will be labelled
+                    with this string in the message in the
+                    :class:`AssertionError`.
+
+    :param raises: If ``False``, the message that would be raised in the
+[0m
+[0m✱ [0mGrep "def compare_"[90m in src/testfixtures · 22 matches[0m
+[0m→ [0mRead src/testfixtures/pandas.py
+[0m→ [0mRead src/testfixtures/numpy.py
+[0m✱ [0mGlob "**/test*polars*"[90m 1 match[0m
+[0m
+[0m$ [0muv run python3 -c "
+import polars.exceptions as e
+print([x for x in dir(e) if 'Assert' in x])
+" 2>&1
+Bytecode compiled 5854 files in 3.06s
+[]
+[0m
+[0m→ [0mRead src/testfixtures/comparers.py[90m [offset=280, limit=30][0m
+[0m
+[0m$ [0muv run python3 -c "
+import polars as pl
+from polars.testing import assert_frame_equal
+import inspect
+# Look at assert_frame_equal source to see what comparison function it uses internally
+src = inspect.getsource(assert_frame_equal)
+# Print first 40 lines
+for i, line in enumerate(src.split('\n')[:40]):
+    print(f'{i+1}: {line}')
+" 2>&1
+Bytecode compiled 5854 files in 1.02s
+1: @removed_parameters(
+2:     RenamedParameter(
+3:         name="check_dtype",
+4:         new_name="check_dtypes",
+5:         deprecated_in="0.20.31",
+6:         removed_in="2.0",
+7:     ),
+8: )
+9: @deprecate_renamed_parameter("rtol", "rel_tol", version="1.32.3")
+10: @deprecate_renamed_parameter("atol", "abs_tol", version="1.32.3")
+11: def assert_frame_equal(
+12:     left: DataFrame | LazyFrame,
+13:     right: DataFrame | LazyFrame,
+14:     *,
+15:     check_row_order: bool = True,
+16:     check_column_order: bool = True,
+17:     check_dtypes: bool = True,
+18:     check_exact: bool = False,
+19:     rel_tol: float = 1e-5,
+20:     abs_tol: float = 1e-8,
+21:     categorical_as_str: bool = False,
+22: ) -> None:
+23:     """
+24:     Assert that the left and right frame are equal.
+25: 
+26:     Raises a detailed `AssertionError` if the frames differ.
+27:     This function is intended for use in unit tests.
+28: 
+29:     .. versionchanged:: 1.32.3
+30:         The `rtol` and `atol` parameters were renamed to `rel_tol` and `abs_tol`,
+31:         respectively.
+32: 
+33:     Parameters
+34:     ----------
+35:     left
+36:         The first DataFrame or LazyFrame to compare.
+37:     right
+38:         The second DataFrame or LazyFrame to compare.
+39:     check_row_order
+40:         Requires row order to match.
+[0m
+[0m$ [0muv run python3 -c "
+import polars as pl
+from polars.testing import assert_frame_equal
+import inspect
+src = inspect.getsource(assert_frame_equal)
+lines = src.split('\n')
+for i, line in enumerate(lines[40:], start=41):
+    print(f'{i}: {line}')
+" 2>&1
+Bytecode compiled 5854 files in 511ms
+41:     check_column_order
+42:         Requires column order to match.
+43:     check_dtypes
+44:         Requires data types to match.
+45:     check_exact
+46:         Requires float values to match exactly. If set to `False`, values are considered
+47:         equal when within tolerance of each other (see `rel_tol` and `abs_tol`).
+48:         Only affects columns with a Float data type.
+49:     rel_tol
+50:         Relative tolerance for inexact checking. Fraction of values in `right`.
+51:     abs_tol
+52:         Absolute tolerance for inexact checking.
+53:     categorical_as_str
+54:         Cast categorical columns to string before comparing. Enabling this helps
+55:         compare columns that do not share the same categories.
+56: 
+57:     See Also
+58:     --------
+59:     assert_series_equal
+60:     assert_frame_not_equal
+61: 
+62:     Notes
+63:     -----
+64:     When using pytest, it may be worthwhile to shorten Python traceback printing
+65:     by passing `--tb=short`. The default mode tends to be unhelpfully verbose.
+66:     More information in the
+67:     `pytest docs <https://docs.pytest.org/en/latest/how-to/output.html#modifying-python-traceback-printing>`_.
+68: 
+69:     Examples
+70:     --------
+71:     >>> from polars.testing import assert_frame_equal
+72:     >>> df1 = pl.DataFrame({"a": [1, 2, 3]})
+73:     >>> df2 = pl.DataFrame({"a": [1, 5, 3]})
+74:     >>> assert_frame_equal(df1, df2)
+75:     Traceback (most recent call last):
+76:     ...
+77:     AssertionError: DataFrames are different (value mismatch for column "a")
+78:     [left]: shape: (3,)
+79:     Series: 'a' [i64]
+80:     [
+81:         1
+82:         2
+83:         3
+84:     ]
+85:     [right]: shape: (3,)
+86:     Series: 'a' [i64]
+87:     [
+88:         1
+89:         5
+90:         3
+91:     ]
+92:     """
+93:     __tracebackhide__ = True
+94: 
+95:     lazy = _assert_correct_input_type(left, right)
+96: 
+97:     # Rust back-end function expects DataFrames so LazyFrames must be collected
+98:     if lazy:
+99:         left, right = left.collect(), right.collect()  # type: ignore[union-attr]
+100: 
+101:     # Tell type checker these are now DataFrames to prevent type errors
+102:     left, right = cast("DataFrame", left), cast("DataFrame", right)
+103: 
+104:     assert_dataframe_equal_py(
+105:         left._df,
+106:         right._df,
+107:         check_row_order=check_row_order,
+108:         check_column_order=check_column_order,
+109:         check_dtypes=check_dtypes,
+110:         check_exact=check_exact,
+111:         rel_tol=rel_tol,
+112:         abs_tol=abs_tol,
+113:         categorical_as_str=categorical_as_str,
+114:     )
+115:
+[0m
+[0m$ [0muv run pytest tests/test_polars.py -v 2>&1 | tail -20
+Bytecode compiled 5854 files in 652ms
+============================= test session starts ==============================
+platform linux -- Python 3.14.5, pytest-9.2.0, pluggy-1.7.0 -- /tmp/py-smell-x3z38sx6/worktree/.venv/bin/python
+cachedir: .pytest_cache
+django: version: 6.1.3, settings: tests.test_django.settings (from ini)
+rootdir: /tmp/py-smell-x3z38sx6/worktree
+configfile: pyproject.toml
+plugins: django-4.14.0, cov-7.1.0
+collecting ... collected 7 items
+
+tests/test_polars.py::test_importable PASSED                             [ 14%]
+tests/test_polars.py::test_equal_dataframes PASSED                       [ 28%]
+tests/test_polars.py::test_unequal_dataframes PASSED                     [ 42%]
+tests/test_polars.py::test_unequal_dataframes_in_dict_breadcrumb PASSED  [ 57%]
+tests/test_polars.py::test_floats_within_tolerance_compare_equal PASSED  [ 71%]
+tests/test_polars.py::test_strict_requires_exact_floats PASSED           [ 85%]
+tests/test_polars.py::test_strict_exact_floats_compare_equal PASSED      [100%]
+
+============================== 7 passed in 0.14s ===============================
+[0m
+[0m$ [0muv run python3 -c "
+import polars as pl
+from polars.testing import assert_frame_equal
+try:
+    assert_frame_equal(pl.DataFrame({'a': [1]}), pl.DataFrame({'a': [2]}))
+except AssertionError:
+    print('Caught builtins.AssertionError')
+except Exception as e:
+    print(f'Caught {type(e).__module__}.{type(e).__name__}')
+" 2>&1
+Bytecode compiled 5854 files in 670ms
+Caught builtins.AssertionError
+[0m
+[0m→ [0mRead happy.sh
+[0m
+[0m$ [0muv run python3 -c "
+# Let's just see what 'except AssertionError' looks like by examining the actual bytes
+with open('src/testfixtures/polars.py', 'rb') as f:
+    for i, line in enumerate(f.readlines(), 1):
+        if i == 27:
+            print(f'Line {i}: {line}')
+            print(f'Hex: {line.hex()}')
+"
+Bytecode compiled 5854 files in 330ms
+Line 27: b'    except AssertionError as e:\n'
+Hex: 2020202065786365707420417373657274696f6e4572726f7220617320653a0a
+[0m
+[0m→ [0mRead src/testfixtures/comparison.py[90m [limit=50, offset=230][0m
+[0m
+[0m$ [0muv pip install dpy 2>&1 | tail -5
++ mkdocs-get-deps==0.2.2
+ + pdoc3==0.11.6
+ + platformdirs==4.14.7
+ + pyyaml-env-tag==1.1
+ + watchdog==7.1.0
+[0m
+[0m$ [0muv run python3 -c "import dpy; print(dpy.__version__)" 2>&1
+Bytecode compiled 6209 files in 383ms
+0.0.1
+[0m
+[0m$ [0muv run python3 -m dpy src/testfixtures/polars.py 2>&1
+Bytecode compiled 6209 files in 329ms
+/tmp/py-smell-x3z38sx6/worktree/.venv/bin/python3: No module named dpy.__main__; 'dpy' is a package and cannot be directly executed
+[0m
+[0m$ [0muv run python3 -c "
+import dpy
+print(dir(dpy))
+" 2>&1
+Bytecode compiled 6209 files in 333ms
+['__builtins__', '__cached__', '__doc__', '__file__', '__loader__', '__name__', '__package__', '__path__', '__spec__', '__version__']
+[0m
+[0m$ [0muv run python3 -c "
+import pandas as pd
+from pandas.testing import assert_frame_equal
+try:
+    assert_frame_equal(pd.DataFrame({'a': [1]}), pd.DataFrame({'a': [2]}))
+except AssertionError as e:
+    print(f'Caught {type(e).__module__}.{type(e).__name__}: {e}')
+except Exception as e:
+    print(f'Caught {type(e).__module__}.{type(e).__name__}: {e}')
+" 2>&1
+Bytecode compiled 6209 files in 345ms
+Caught builtins.AssertionError: DataFrame.iloc[:, 0] (column name="a") are different
+
+DataFrame.iloc[:, 0] (column name="a") values are different (100.0 %)
+[index]: [0]
+[left]:  [1]
+[right]: [2]
+[0m
+Based on my analysis, the `except` block on line 27 catches `AssertionError` but its body just returns `str(e)` — the DPy tool considers this an "empty catch block" because the exception is effectively swallowed by being converted to a string rather than handled. The fix is to restructure the control flow to use the idiomatic `try/except/else` pattern:
+[0m← [0mEdit src/testfixtures/polars.py
+Index: /tmp/py-smell-x3z38sx6/worktree/src/testfixtures/polars.py
+===================================================================
+--- /tmp/py-smell-x3z38sx6/worktree/src/testfixtures/polars.py
++++ /tmp/py-smell-x3z38sx6/worktree/src/testfixtures/polars.py
+@@ -25,5 +25,6 @@
+ try:
+     assert_frame_equal(x, y, check_exact=context.strict)
+ except AssertionError as e:
+     return str(e)
+-return None
++else:
++    return None
+
+[0m
+[0m$ [0muv run python3 -c "import builtins; print([e for e in dir(builtins) if 'Error' in e and 'sert' in e.lower()])"
+Bytecode compiled 6209 files in 461ms
+['AssertionError']
+[0m
+Now let me verify the refactoring works correctly:
+[0m→ [0mRead src/testfixtures/polars.py
+[0m
+[0m$ [0muv run python3 -c "
+# Check if there's a pylint or similar tool with DPy-like rules
+# Let me try to find what DPy might be
+import subprocess
+result = subprocess.run(['which', 'dpy'], capture_output=True, text=True)
+print(result.stdout, result.stderr)
+" 2>&1
+Bytecode compiled 6209 files in 348ms
+[0m
+[0m$ [0mpython3 -c "
+with open('src/testfixtures/polars.py', 'rb') as f:
+    lines = f.readlines()
+    for i in [26, 27, 28, 29]:
+        if i < len(lines):
+            print(f'Line {i+1}: {lines[i]!r}')
+            print(f'  Indent: {len(lines[i]) - len(lines[i].lstrip())} spaces')
+            print(f'  Content: {lines[i].decode().rstrip()}')
+"
+Line 27: b'    except AssertionError as e:\n'
+  Indent: 4 spaces
+  Content:     except AssertionError as e:
+Line 28: b'        return str(e)\n'
+  Indent: 8 spaces
+  Content:         return str(e)
+Line 29: b'    else:\n'
+  Indent: 4 spaces
+  Content:     else:
+Line 30: b'        return None\n'
+  Indent: 8 spaces
+  Content:         return None
+[0m
+[0m$ [0muv run pytest tests/test_polars.py -v 2>&1 | tail -15
+django: version: 6.1.3, settings: tests.test_django.settings (from ini)
+rootdir: /tmp/py-smell-x3z38sx6/worktree
+configfile: pyproject.toml
+plugins: platformdirs-4.14.7, django-4.14.0, cov-7.1.0
+collecting ... collected 7 items
+
+tests/test_polars.py::test_importable PASSED                             [ 14%]
+tests/test_polars.py::test_equal_dataframes PASSED                       [ 28%]
+tests/test_polars.py::test_unequal_dataframes PASSED                     [ 42%]
+tests/test_polars.py::test_unequal_dataframes_in_dict_breadcrumb PASSED  [ 57%]
+tests/test_polars.py::test_floats_within_tolerance_compare_equal PASSED  [ 71%]
+tests/test_polars.py::test_strict_requires_exact_floats PASSED           [ 85%]
+tests/test_polars.py::test_strict_exact_floats_compare_equal PASSED      [100%]
+
+============================== 7 passed in 0.11s ===============================
+[0m
+[0m✱ [0mGrep "compare_dataframe"[90m in src/testfixtures · 4 matches[0m
+[0m→ [0mRead src/testfixtures/comparing.py[90m [offset=480, limit=30][0m
+Let me run the full checks to make sure everything passes:
+[0m
+[0m$ [0muv run mypy src/testfixtures/polars.py 2>&1
+Bytecode compiled 6209 files in 331ms
+Success: no issues found in 1 source file
+[0m
+[0m$ [0muv run pytest tests/test_polars.py tests/test_comparison.py -x -q 2>&1 | tail -15
+Bytecode compiled 6209 files in 601ms
+........................................................................ [ 97%]
+..                                                                       [100%]
+74 passed in 0.16s
+[0m
+[0m$ [0m./happy.sh 2>&1 | tail -30
+[index]: [0]
+    - [left]:  [1.000000001]
+    ?              --------
+    + [left]:  [1.0]
+      [right]: [1.0]
+
+pandas.rst:64: SybilFailure
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.14.5-final-0 ________________
+
+Name                            Stmts   Miss  Cover   Missing
+-------------------------------------------------------------
+src/testfixtures/comparers.py     320      1    99%   352
+src/testfixtures/comparing.py     244     11    95%   339, 480-481, 489-490, 498-499, 508-509, 518-519
+src/testfixtures/compat.py          9      1    89%   14
+src/testfixtures/formats.py        46      5    89%   16-17, 22-23, 98
+src/testfixtures/mock.py           17      7    59%   20-26
+tests/test_compare.py             932      1    99%   2777
+tests/test_logcapture.py          487      1    99%   20
+tests/test_numpy.py                94      1    99%   16
+tests/test_shouldwarn.py           87      1    99%   152
+-------------------------------------------------------------
+TOTAL                           10010     29    99%
+
+67 files skipped due to complete coverage.
+=========================== short test summary info ============================
+FAILED tests/test_loguru.py::TestLogCapture::test_serialize - AssertionError:...
+FAILED tests/test_pandas.py::test_strict_requires_exact_floats - AssertionErr...
+FAILED docs/pandas.rst::line:64,column:1
+======================== 3 failed, 2129 passed in 7.52s ========================
+[0m
+[0m$ [0mgit stash && ./happy.sh 2>&1 | tail -10
+Saved working directory and index state WIP on opencode/src.testfixtures.polars/run-3: f2693b9 Update build-and-inspect-python-package to 3.0.1
+tests/test_shouldwarn.py           87      1    99%   152
+-------------------------------------------------------------
+TOTAL                           10010     29    99%
+
+67 files skipped due to complete coverage.
+=========================== short test summary info ============================
+FAILED tests/test_loguru.py::TestLogCapture::test_serialize - AssertionError:...
+FAILED tests/test_pandas.py::test_strict_requires_exact_floats - AssertionErr...
+FAILED docs/pandas.rst::line:64,column:1
+======================== 3 failed, 2129 passed in 6.73s ========================
+[0m
+[0m$ [0mgit stash pop
+On branch opencode/src.testfixtures.polars/run-3
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   src/testfixtures/polars.py
+
+no changes added to commit (use "git add" and/or "git commit -a")
+Dropped refs/stash@{0} (eb3dece6fe67667973933dcc0570efaeb43fbd19)
+[0m
+The 3 failures (`test_loguru`, `test_pandas`, `docs/pandas.rst`) are pre-existing — they occur on the unmodified code too, so they are unrelated to my change. How should I proceed?

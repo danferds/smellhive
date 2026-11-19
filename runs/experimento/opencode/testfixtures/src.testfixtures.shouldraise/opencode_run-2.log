@@ -1,0 +1,46 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/testfixtures/shouldraise.py
+The issue is line 88 has a conditional with 3 conditions. I'll extract the exception-type check into a local variable to simplify the `if` to at most 2 conditions.
+[0m
+[0m← [0mEdit src/testfixtures/shouldraise.py
+Index: /tmp/py-smell-0zxx1y1i/worktree/src/testfixtures/shouldraise.py
+===================================================================
+--- /tmp/py-smell-0zxx1y1i/worktree/src/testfixtures/shouldraise.py
++++ /tmp/py-smell-0zxx1y1i/worktree/src/testfixtures/shouldraise.py
+@@ -84,9 +84,10 @@
+         *,
+         match: str | re.Pattern[str] | None = None,
+         unless: bool | None = False,
+ ) -> None:
+-    if match is not None and (exception is None or (exception is not not_there and not isinstance(exception, type))):
++    match_needs_type = exception is None or (exception is not not_there and not isinstance(exception, type))
++    if match is not None and match_needs_type:
+         raise TypeError('match can only be used when an exception type is provided')
+     self.exception = None if exception in (None, not_there) else cast('E | type[E]', exception)
+     self.expected = False if exception is None else not unless
+     self.match = match
+
+[0m
+Now let me verify the change preserves behavior:
+[0m$ [0muv run pytest tests/test_shouldraise.py -x -q
+Using CPython 3.14.5
+Creating virtual environment at: .venv
+   Building testfixtures @ file:///tmp/py-smell-0zxx1y1i/worktree
+      Built testfixtures @ file:///tmp/py-smell-0zxx1y1i/worktree
+Installed 15 packages in 1.32s
+Bytecode compiled 882 files in 721ms
+
+no tests ran in 0.00s
+ERROR: file or directory not found: tests/test_shouldraise.py
+[0m
+[0m✱ [0mGlob "**/test*shouldraise*"[90m in . · 1 match[0m
+[0m✱ [0mGrep "shouldraise"[90m in tests · 7 matches[0m
+[0m
+[0m$ [0muv run pytest tests/test_should_raise.py -x -q
+Bytecode compiled 882 files in 165ms
+..............................................................           [100%]
+62 passed in 0.15s
+[0m
+All 62 tests pass. The refactoring extracts the complex sub-expression into a local variable `match_needs_type`, reducing the `if` condition from 3 to 2 conditions.

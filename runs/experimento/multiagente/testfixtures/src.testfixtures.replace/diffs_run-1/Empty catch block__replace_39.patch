@@ -1,0 +1,24 @@
+diff --git a/src/testfixtures/replace.py b/src/testfixtures/replace.py
+index 80e235e..777b633 100644
+--- a/src/testfixtures/replace.py
++++ b/src/testfixtures/replace.py
+@@ -1,6 +1,6 @@
+ import os
+ import warnings
+-from contextlib import contextmanager
++from contextlib import contextmanager, suppress
+ from functools import partial
+ from gc import get_referrers, get_referents
+ from operator import setitem, getitem
+@@ -34,10 +34,8 @@ class Replacer:
+     def _replace(self, resolved: Resolved, value: Any) -> None:
+         if value is not_there:
+             if resolved.setter is setattr:
+-                try:
++                with suppress(AttributeError):
+                     delattr(resolved.container, resolved.name)
+-                except AttributeError:
+-                    pass
+             if resolved.setter is setitem:
+                 try:
+                     del resolved.container[resolved.name]

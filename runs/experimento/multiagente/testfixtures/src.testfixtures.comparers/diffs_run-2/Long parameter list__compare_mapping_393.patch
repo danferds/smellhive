@@ -1,0 +1,148 @@
+diff --git a/src/testfixtures/comparers.py b/src/testfixtures/comparers.py
+index 37db418..ca06d39 100644
+--- a/src/testfixtures/comparers.py
++++ b/src/testfixtures/comparers.py
+@@ -16,6 +16,8 @@ from typing import (
+     TYPE_CHECKING,
+ )
+ 
++from dataclasses import dataclass
++
+ from testfixtures import not_there
+ from testfixtures.mock import parent_name, _Call
+ from testfixtures.resolve import type_name
+@@ -157,7 +159,7 @@ def compare_simple(
+             diff_ = None
+             if not (x_attrs is None or y_attrs is None):
+                 diff_ = _compare_mapping(x_attrs, y_attrs, context, x,
+-                                         'attributes ', '.%s')
++                                         options=_MappingCompareOptions(prefix='attributes ', breadcrumb='.%s'))
+             if diff_:
+                 return diff_
+             x_label = context.x_label or 'x'
+@@ -273,7 +275,7 @@ def compare_object(
+         return compare_simple(x, y, context)
+     if not context.qualified_equals(x_attrs, y_attrs):
+         return _compare_mapping(x_attrs, y_attrs, context, x,
+-                                'attributes ', '.%s')
++                                options=_MappingCompareOptions(prefix='attributes ', breadcrumb='.%s'))
+     return None
+ 
+ 
+@@ -390,10 +392,16 @@ def sorted_by_repr(sequence: Iterable[Item]) -> List[Item]:
+     return sorted(sequence, key=safe_repr)
+ 
+ 
++@dataclass(frozen=True)
++class _MappingCompareOptions:
++    prefix: str = ''
++    breadcrumb: str = '[%r]'
++    check_y_not_x: bool = True
++
++
+ def _compare_mapping(
+         x: Mapping, y: Mapping, context: 'CompareContext', obj_for_class: Any,
+-        prefix: str = '', breadcrumb: str = '[%r]',
+-        check_y_not_x: bool = True
++        options: _MappingCompareOptions = _MappingCompareOptions(),
+ ) -> str | None:
+ 
+     x_keys = set(x.keys())
+@@ -403,14 +411,14 @@ def _compare_mapping(
+     same = []
+     diffs = []
+     for key in sorted_by_repr(x_keys.intersection(y_keys)):
+-        if context.different(x[key], y[key], breadcrumb % (key, )):
++        if context.different(x[key], y[key], options.breadcrumb % (key, )):
+             labelled_x = context.label('x', safe_pformat(x[key]))
+             labelled_y = context.label('y', safe_pformat(y[key]))
+             diffs.append(f'{safe_repr(key)}: {labelled_x} != {labelled_y}')
+         else:
+             same.append(key)
+ 
+-    if not (x_not_y or (check_y_not_x and y_not_x) or diffs):
++    if not (x_not_y or (options.check_y_not_x and y_not_x) or diffs):
+         return None
+ 
+     if obj_for_class is not_there:
+@@ -423,21 +431,21 @@ def _compare_mapping(
+             same = sorted(same)
+         except TypeError:
+             pass
+-        lines.extend(('', f'{prefix}same:', safe_repr(same)))
++        lines.extend(('', f'{options.prefix}same:', safe_repr(same)))
+ 
+     x_label = context.x_label or 'first'
+     y_label = context.y_label or 'second'
+ 
+     if x_not_y:
+-        lines.extend(('', f'{prefix}in {x_label} but not {y_label}:'))
++        lines.extend(('', f'{options.prefix}in {x_label} but not {y_label}:'))
+         for key in sorted_by_repr(x_not_y):
+             lines.append(f'{safe_repr(key)}: {safe_pformat(x[key])}')
+     if y_not_x:
+-        lines.extend(('', f'{prefix}in {y_label} but not {x_label}:'))
++        lines.extend(('', f'{options.prefix}in {y_label} but not {x_label}:'))
+         for key in sorted_by_repr(y_not_x):
+             lines.append(f'{safe_repr(key)}: {safe_pformat(y[key])}')
+     if diffs:
+-        lines.extend(('', f"{prefix or 'values '}differ:"))
++        lines.extend(('', f"{options.prefix or 'values '}differ:"))
+         lines.extend(diffs)
+     return '\n'.join(lines)
+ 
+@@ -581,7 +589,7 @@ def compare_partial(x: partial_type, y: partial_type, context: 'CompareContext')
+     y_attrs = dict(func=y.func, args=y.args, keywords=y.keywords)
+     if x_attrs != y_attrs:
+         return _compare_mapping(x_attrs, y_attrs, context, x,
+-                                'attributes ', '.%s')
++                                options=_MappingCompareOptions(prefix='attributes ', breadcrumb='.%s'))
+     return None
+ 
+ 
+diff --git a/src/testfixtures/comparison.py b/src/testfixtures/comparison.py
+index fa54b9b..abecabf 100644
+--- a/src/testfixtures/comparison.py
++++ b/src/testfixtures/comparison.py
+@@ -18,7 +18,7 @@ from typing import _GenericAlias as GenericAlias  # type: ignore[attr-defined]
+ 
+ from testfixtures import not_there, safe_pformat
+ from testfixtures.comparers import (
+-    _extract_attrs, AlreadySeen, _compare_mapping, safe_repr, compare_simple
++    _extract_attrs, AlreadySeen, _compare_mapping, _MappingCompareOptions, safe_repr, compare_simple
+ )
+ from testfixtures.comparing import CompareContext, compare, register
+ from testfixtures.resolve import resolve, type_name
+@@ -135,9 +135,9 @@ class Comparison(StatefulComparison):
+                                        actual_attributes,
+                                        context,
+                                        obj_for_class=not_there,
+-                                       prefix='attributes ',
+-                                       breadcrumb='.%s',
+-                                       check_y_not_x=not self.partial)
++                                       options=_MappingCompareOptions(prefix='attributes ',
++                                                                      breadcrumb='.%s',
++                                                                      check_y_not_x=not self.partial))
+         return bool(self.failed)
+ 
+     def name(self) -> str:
+diff --git a/src/testfixtures/pydantic.py b/src/testfixtures/pydantic.py
+index 0884b42..9eddbe4 100644
+--- a/src/testfixtures/pydantic.py
++++ b/src/testfixtures/pydantic.py
+@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
+ import pydantic as pydantic
+ from pydantic import BaseModel
+ 
+-from .comparers import _compare_mapping, compare_simple
++from .comparers import _MappingCompareOptions, _compare_mapping, compare_simple
+ 
+ if TYPE_CHECKING:
+     from .comparing import CompareContext
+@@ -27,5 +27,5 @@ def compare_basemodel(
+     x_attrs = x.__dict__.copy()
+     y_attrs = y.__dict__.copy()
+     if not context.qualified_equals(x_attrs, y_attrs):
+-        return _compare_mapping(x_attrs, y_attrs, context, x, 'attributes ', '.%s')
++        return _compare_mapping(x_attrs, y_attrs, context, x, options=_MappingCompareOptions(prefix='attributes ', breadcrumb='.%s'))
+     return None

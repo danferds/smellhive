@@ -1,0 +1,764 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/testfixtures/popen.py
+[0m✱ [0mGrep "1234"[90m in src/testfixtures/popen.py · 3 matches[0m
+[0m✱ [0mGrep "set_default|set_command|_resolve_behaviour|PopenBehaviour"[90m in tests · 85 matches[0m
+[0m✱ [0mGrep "set_default\("[90m in tests · 4 matches[0m
+[0m✱ [0mGrep "_resolve_behaviour"[90m in . · 3 matches[0m
+[0m→ [0mRead tests/test_popen_docs.py[90m [offset=137, limit=10][0m
+[0m→ [0mRead tests/test_popen.py[90m [offset=475, limit=30][0m
+[0m→ [0mRead tests/test_popen.py[90m [offset=60, limit=8][0m
+[0m
+[0m# [0mTodos
+[ ] Add DEFAULT_PID constant and replace magic number 1234 in PopenBehaviour.__init__, set_command, set_default
+[ ] Refactor _resolve_behaviour to accept a single PopenBehaviour parameter instead of 6 params
+[ ] Refactor set_default to accept a single PopenBehaviour|CallableBehaviour|None parameter
+[ ] Update set_command to create PopenBehaviour before calling _resolve_behaviour
+[ ] Update test calls to match new set_default signature
+[ ] Run ./happy.sh to verify everything passes
+[0m
+[0m# [0mTodos
+[•] Add DEFAULT_PID constant and replace magic number 1234 in PopenBehaviour.__init__, set_command, set_default
+[ ] Refactor _resolve_behaviour to accept a single PopenBehaviour parameter instead of 6 params
+[ ] Refactor set_default to accept a single PopenBehaviour|CallableBehaviour|None parameter
+[ ] Update set_command to create PopenBehaviour before calling _resolve_behaviour
+[ ] Update test calls to match new set_default signature
+[ ] Run ./happy.sh to verify everything passes
+[0m
+Now let me implement all changes. First, add the `DEFAULT_PID` constant and refactor `PopenBehaviour.__init__`:
+[0m← [0mEdit src/testfixtures/popen.py
+Index: /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
+===================================================================
+--- /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
++++ /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
+@@ -13,8 +13,10 @@
+ 
+ from .mock import Mock, call, _Call as Call
+ from .utils import extend_docstring
+ 
++DEFAULT_PID: int = 1234
++
+ StrOrBytesPath: TypeAlias = str | bytes | PathLike
+ Command: TypeAlias = StrOrBytesPath | Sequence[StrOrBytesPath]
+ File : TypeAlias = None | int | IO[Any]
+ 
+
+[0m
+[0m← [0mEdit src/testfixtures/popen.py
+Index: /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
+===================================================================
+--- /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
++++ /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
+@@ -54,9 +54,9 @@
+         self,
+         stdout: bytes = b'',
+         stderr: bytes = b'',
+         returncode: int = 0,
+-        pid: int = 1234,
++        pid: int = DEFAULT_PID,
+         poll_count: int = 3
+ ):
+     self.stdout = stdout
+     self.stderr = stderr
+@@ -292,9 +292,9 @@
+         command: str,
+         stdout: bytes = b'',
+         stderr: bytes = b'',
+         returncode: int = 0,
+-        pid: int = 1234,
++        pid: int = DEFAULT_PID,
+         poll_count: int = 3,
+         behaviour: PopenBehaviour | CallableBehaviour | None = None
+ ) -> None:
+     """
+@@ -311,9 +311,9 @@
+         self,
+         stdout: bytes = b'',
+         stderr: bytes = b'',
+         returncode: int =0,
+-        pid: int = 1234,
++        pid: int = DEFAULT_PID,
+         poll_count: int = 3,
+         behaviour: PopenBehaviour | CallableBehaviour | None = None
+ ) -> None:
+     """
+
+[0m
+[0m# [0mTodos
+[✓] Add DEFAULT_PID constant and replace magic number 1234 in PopenBehaviour.__init__, set_command, set_default
+[•] Refactor _resolve_behaviour to accept a single PopenBehaviour parameter instead of 6 params
+[ ] Refactor set_default to accept a single PopenBehaviour|CallableBehaviour|None parameter
+[ ] Update set_command to create PopenBehaviour before calling _resolve_behaviour
+[ ] Update test calls to match new set_default signature
+[ ] Run ./happy.sh to verify everything passes
+[0m
+Now refactor `_resolve_behaviour`, `set_command`, and `set_default` together:
+[0m← [0mEdit src/testfixtures/popen.py
+Index: /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
+===================================================================
+--- /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
++++ /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
+@@ -272,21 +272,11 @@
+     self.all_calls: List[Call] = []
+ 
+ def _resolve_behaviour(
+         self,
+-        stdout: bytes,
+-        stderr: bytes,
+-        returncode: int,
+-        pid: int,
+-        poll_count: int,
+-        behaviour: PopenBehaviour | CallableBehaviour | None
++        behaviour: PopenBehaviour | CallableBehaviour,
+ ) -> PopenBehaviour | CallableBehaviour:
+-    if behaviour is None:
+-        return PopenBehaviour(
+-            stdout, stderr, returncode, pid, poll_count
+-        )
+-    else:
+-        return behaviour
++    return behaviour
+ 
+ def set_command(
+         self,
+         command: str,
+@@ -302,29 +292,24 @@
+     specified command.
+ 
+     :param command: A :class:`str` representing the command to be simulated.
+     """
+-    self.commands[shell_join(command)] = self._resolve_behaviour(
+-        stdout, stderr, returncode, pid, poll_count, behaviour
+-    )
++    if behaviour is None:
++        behaviour = PopenBehaviour(stdout, stderr, returncode, pid, poll_count)
++    self.commands[shell_join(command)] = self._resolve_behaviour(behaviour)
+ 
+ def set_default(
+         self,
+-        stdout: bytes = b'',
+-        stderr: bytes = b'',
+-        returncode: int =0,
+-        pid: int = DEFAULT_PID,
+-        poll_count: int = 3,
+-        behaviour: PopenBehaviour | CallableBehaviour | None = None
++        behaviour: PopenBehaviour | CallableBehaviour | None = None,
+ ) -> None:
+     """
+     Set the behaviour of this mock when it is used to simulate commands
+     that have no explicit behavior specified using
+     :meth:`~MockPopen.set_command`.
+     """
+-    self.default_behaviour = self._resolve_behaviour(
+-        stdout, stderr, returncode, pid, poll_count, behaviour
+-    )
++    if behaviour is None:
++        behaviour = PopenBehaviour()
++    self.default_behaviour = self._resolve_behaviour(behaviour)
+ 
+ def __call__(self, *args: Any, **kw: Any) -> MockPopenInstance:
+     self.mock.Popen(*args, **kw)
+     root_call = call.Popen(*args, **kw)
+
+[0m
+Now update the tests to match the new `set_default` signature:
+[0m← [0mEdit tests/test_popen.py
+Index: /tmp/py-smell-t8vrgvda/worktree/tests/test_popen.py
+===================================================================
+--- /tmp/py-smell-t8vrgvda/worktree/tests/test_popen.py
++++ /tmp/py-smell-t8vrgvda/worktree/tests/test_popen.py
+@@ -60,9 +60,9 @@
+ def some_callable(command, stdin):
+     return PopenBehaviour(bytes(command, 'ascii'), bytes(stdin, 'ascii'), 1, 345, 0)
+ 
+ Popen = MockPopen()
+-Popen.set_default(behaviour=some_callable)
++Popen.set_default(some_callable)
+ 
+ process = Popen('a command', stdin='some stdin', stdout=PIPE, stderr=PIPE)
+ compare(process.pid, 345)
+ 
+
+[0m
+[0m← [0mEdit tests/test_popen.py
+Index: /tmp/py-smell-t8vrgvda/worktree/tests/test_popen.py
+===================================================================
+--- /tmp/py-smell-t8vrgvda/worktree/tests/test_popen.py
++++ /tmp/py-smell-t8vrgvda/worktree/tests/test_popen.py
+@@ -60,9 +60,9 @@
+ def some_callable(command, stdin):
+     return PopenBehaviour(bytes(command, 'ascii'), bytes(stdin, 'ascii'), 1, 345, 0)
+ 
+ Popen = MockPopen()
+-Popen.set_default(some_callable)
++Popen.set_default(behaviour=some_callable)
+ 
+ process = Popen('a command', stdin='some stdin', stdout=PIPE, stderr=PIPE)
+ compare(process.pid, 345)
+ 
+
+[0m
+[0m← [0mEdit tests/test_popen.py
+Index: /tmp/py-smell-t8vrgvda/worktree/tests/test_popen.py
+===================================================================
+--- /tmp/py-smell-t8vrgvda/worktree/tests/test_popen.py
++++ /tmp/py-smell-t8vrgvda/worktree/tests/test_popen.py
+@@ -496,9 +496,9 @@
+     ], Popen.mock.method_calls)
+ 
+ def test_default_command_max_args(self):
+     Popen = MockPopen()
+-    Popen.set_default(b'out', b'err', 1, 345)
++    Popen.set_default(PopenBehaviour(b'out', b'err', 1, 345))
+ 
+     process = Popen('a command', stdout=PIPE, stderr=PIPE)
+     compare(process.pid, 345)
+     compare(None, process.returncode)
+
+[0m
+[0m← [0mEdit tests/test_popen_docs.py
+Index: /tmp/py-smell-t8vrgvda/worktree/tests/test_popen_docs.py
+===================================================================
+--- /tmp/py-smell-t8vrgvda/worktree/tests/test_popen_docs.py
++++ /tmp/py-smell-t8vrgvda/worktree/tests/test_popen_docs.py
+@@ -137,9 +137,9 @@
+     ])
+ 
+ def test_default_behaviour(self):
+     # set up
+-    self.Popen.set_default(stdout=b'o', stderr=b'e')
++    self.Popen.set_default(PopenBehaviour(stdout=b'o', stderr=b'e'))
+ 
+     # testing of results
+     compare(my_func(), b'o')
+ 
+
+[0m
+[0m✱ [0mGrep "def extend_docstring"[90m in src/testfixtures · 1 match[0m
+[0m
+[0m← [0mEdit src/testfixtures/popen.py
+Index: /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
+===================================================================
+--- /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
++++ /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
+@@ -304,8 +304,15 @@
+ """
+ Set the behaviour of this mock when it is used to simulate commands
+ that have no explicit behavior specified using
+ :meth:`~MockPopen.set_command`.
++
++:param behaviour:
++    If supplied, must be either a :class:`PopenBehaviour` instance
++    or a callable that takes the ``command`` string representing
++    the command to be simulated and the ``stdin`` supplied when
++    instantiating the :class:`subprocess.Popen` with that command
++    and should return a :class:`PopenBehaviour` instance.
+ """
+ if behaviour is None:
+     behaviour = PopenBehaviour()
+ self.default_behaviour = self._resolve_behaviour(behaviour)
+
+[0m
+[0m← [0mEdit src/testfixtures/popen.py
+Index: /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
+===================================================================
+--- /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
++++ /tmp/py-smell-t8vrgvda/worktree/src/testfixtures/popen.py
+@@ -351,5 +351,5 @@
+ 
+ 
+ # add the param docs, so we only have one copy of them!
+ extend_docstring(set_command_params,
+-                 [MockPopen.set_command, MockPopen.set_default])
++                 [MockPopen.set_command])
+
+[0m
+[0m# [0mTodos
+[✓] Add DEFAULT_PID constant and replace magic number 1234 in PopenBehaviour.__init__, set_command, set_default
+[✓] Refactor _resolve_behaviour to accept a single PopenBehaviour parameter instead of 6 params
+[✓] Refactor set_default to accept a single PopenBehaviour|CallableBehaviour|None parameter
+[✓] Update set_command to create PopenBehaviour before calling _resolve_behaviour
+[✓] Update test calls to match new set_default signature
+[•] Run ./happy.sh to verify everything passes
+[0m
+[0m$ [0m./happy.sh
++ echo '=== Syncing dependencies ==='
++ uv sync --all-extras --all-groups
+=== Syncing dependencies ===
+Using CPython 3.14.5
+Creating virtual environment at: .venv
+Resolved 83 packages in 241ms
+   Building testfixtures @ file:///tmp/py-smell-t8vrgvda/worktree
+      Built testfixtures @ file:///tmp/py-smell-t8vrgvda/worktree
+Prepared 1 package in 559ms
+Installed 75 packages in 9.21s
+Bytecode compiled 5854 files in 3.66s
+ + accessible-pygments==0.0.5
+ + alabaster==1.0.0
+ + annotated-types==0.8.0
+ + asgiref==3.13.0
+ + ast-serialize==0.13.1
+ + attrs==26.1.0
+ + automat==25.4.16
+ + babel==2.18.0
+ + beautifulsoup4==4.15.0
+ + certifi==2026.10.23
+ + charset-normalizer==3.5.2
+ + click==8.5.1
+ + constantly==23.10.4
+ + coverage==7.17.3
+ + django==6.1.3
+ + django-stubs==6.1.2
+ + django-stubs-ext==6.1.2
+ + docutils==0.23
+ + furo==2025.12.19
+ + hyperlink==21.0.0
+ + idna==3.20
+ + imagesize==2.0.1
+ + incremental==24.11.0
+ + iniconfig==2.3.1
+ + jinja2==3.1.6
+ + librt==0.16.0
+ + loguru==0.8.0
+ + markupsafe==3.0.4
+ + mock==5.2.0
+ + mypy==2.4.1
+ + mypy-extensions==1.2.0
+ + mypy-zope==1.0.17
+ + numpy==2.5.5
+ + packaging==26.3
+ + pandas==3.1.1
+ + pandas-stubs==3.1.0.261029
+ + pathspec==1.1.1
+ + pluggy==1.7.0
+ + polars==2.1.0
+ + polars-runtime-32==2.1.0
+ + pydantic==2.14.3
+ + pydantic-core==2.50.4
+ + pygments==2.21.0
+ + pytest==9.2.0
+ + pytest-cov==7.1.0
+ + pytest-django==4.14.0
+ + python-dateutil==4.0.0
+ + pyyaml==6.0.3
+ + requests==2.34.2
+ + roman-numerals==4.1.0
+ + snowballstemmer==3.1.1
+ + soupsieve==4.1.2
+ + sphinx==9.2.0
+ + sphinx-basic-ng==1.0.0b2
+ + sphinxcontrib-applehelp==2.0.0
+ + sphinxcontrib-devhelp==2.0.0
+ + sphinxcontrib-htmlhelp==2.1.0
+ + sphinxcontrib-jsmath==2.0.0
+ + sphinxcontrib-qthelp==2.0.0
+ + sphinxcontrib-serializinghtml==2.0.0
+ + sqlparse==0.6.1
+ + structlog==26.1.0
+ + sybil==10.1.0
+ + testfixtures==12.3.0 (from file:///tmp/py-smell-t8vrgvda/worktree)
+ + tomlkit==0.15.2
+ + twisted==26.10.0
+ + types-mock==5.2.0.20260518
+ + types-pyyaml==6.0.12.20261113
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + tzdata==2026.6
+ + urllib3==2.8.0
+ + zope-event==6.2
+ + zope-interface==8.7
+ + zope-schema==8.1
++ echo '=== Tests + Coverage ==='
++ uv run pytest --cov --cov-report=term-missing:skip-covered
+=== Tests + Coverage ===
+Bytecode compiled 5854 files in 344ms
+============================= test session starts ==============================
+platform linux -- Python 3.14.5, pytest-9.2.0, pluggy-1.7.0
+django: version: 6.1.3, settings: tests.test_django.settings (from ini)
+rootdir: /tmp/py-smell-t8vrgvda/worktree
+configfile: pyproject.toml
+testpaths: tests, docs
+plugins: django-4.14.0, cov-7.1.0
+collected 2132 items
+
+tests/test_django/test_compare.py .                                      [  0%]
+tests/test_command.py ......................                             [  1%]
+tests/test_compare.py .................................................. [  3%]
+........................................................................ [  6%]
+........................................................................ [ 10%]
+.............................................................            [ 13%]
+tests/test_comparison.py ............................................... [ 15%]
+....................                                                     [ 16%]
+tests/test_comparison_typed.py .....................                     [ 17%]
+tests/test_date.py ..............................                        [ 18%]
+tests/test_datetime.py ................................................. [ 20%]
+..                                                                       [ 20%]
+tests/test_diff.py ..                                                    [ 21%]
+tests/test_django/test_compare.py ........                               [ 21%]
+tests/test_django/test_shouldraise.py ..                                 [ 21%]
+tests/test_formats.py .....................                              [ 22%]
+tests/test_generator.py ..                                               [ 22%]
+tests/test_log_capture.py ..................                             [ 23%]
+tests/test_logcapture.py ............................................... [ 25%]
+..................                                                       [ 26%]
+tests/test_loguru.py ...............F....                                [ 27%]
+tests/test_mappingcomparison.py .............................            [ 28%]
+tests/test_mock.py .............                                         [ 29%]
+tests/test_numpy.py ....................                                 [ 30%]
+tests/test_outputcapture.py ................                             [ 31%]
+tests/test_pandas.py .....F.                                             [ 31%]
+tests/test_polars.py .......                                             [ 31%]
+tests/test_popen.py .................................................... [ 34%]
+....                                                                     [ 34%]
+tests/test_popen_docs.py .............                                   [ 34%]
+tests/test_pydantic.py ........                                          [ 35%]
+tests/test_rangecomparison.py .........................................  [ 37%]
+tests/test_replace.py .................................................. [ 39%]
+.....................................................                    [ 42%]
+tests/test_replacer.py .........                                         [ 42%]
+tests/test_reprcomparison.py ....................                        [ 43%]
+tests/test_roundcomparison.py ......................................     [ 45%]
+tests/test_sequencecomparison.py .....................................   [ 46%]
+tests/test_should_raise.py ............................................. [ 49%]
+.................                                                        [ 49%]
+tests/test_shouldwarn.py ................                                [ 50%]
+tests/test_strcomparison.py ....................                         [ 51%]
+tests/test_stringcomparison.py .................                         [ 52%]
+tests/test_structlog.py ........................                         [ 53%]
+tests/test_sybil.py ........                                             [ 53%]
+tests/test_tempdir.py .........                                          [ 54%]
+tests/test_tempdirectory.py ............................................ [ 56%]
+........................................................................ [ 59%]
+............................                                             [ 61%]
+tests/test_time.py ................................                      [ 62%]
+tests/test_twisted.py ........................                           [ 63%]
+tests/test_wrap.py ..............                                        [ 64%]
+docs/command.rst ...................................                     [ 65%]
+docs/comparing.rst ..................................................... [ 68%]
+.....................................................                    [ 70%]
+docs/comparison.rst .................................................... [ 73%]
+........................                                                 [ 74%]
+docs/datetime.rst ...................................................... [ 77%]
+......                                                                   [ 77%]
+docs/django.rst ........                                                 [ 77%]
+docs/exceptions.rst .................................                    [ 79%]
+docs/files.rst ......................................................... [ 81%]
+........................................................................ [ 85%]
+                                                                         [ 85%]
+docs/installation.rst ..                                                 [ 85%]
+docs/logging.rst ..................................................      [ 87%]
+docs/loguru.rst ..................                                       [ 88%]
+docs/mocking.rst ....................................................... [ 91%]
+.....................................................                    [ 93%]
+docs/numpy.rst ...............                                           [ 94%]
+docs/pandas.rst ...........F                                             [ 94%]
+docs/polars.rst ............                                             [ 95%]
+docs/pydantic.rst .................                                      [ 96%]
+docs/streams.rst ........                                                [ 96%]
+docs/structlog.rst ......................                                [ 97%]
+docs/twisted.rst ..............                                          [ 98%]
+docs/utilities.rst ..............                                        [ 99%]
+docs/warnings.rst .....................                                  [100%]
+
+=================================== FAILURES ===================================
+________________________ TestLogCapture.test_serialize _________________________
+
+self = <tests.test_loguru.TestLogCapture object at 0x79cba12619d0>
+
+    def test_serialize(self):
+        sink = Mock()
+        logger.add(sink, serialize=True)
+        logger.info('before capture')
+        with LogCapture(LoguruSource()) as log:
+            logger.info('during capture')
+        logger.info('after capture')
+        log.check(('INFO', 'during capture'))
+    
+        def write_call(message: str) -> Call:
+            return call.write(
+                TextComparison(
+                    (
+                        r'{"text": ".+ \| INFO +\| tests.test_loguru:test_serialize:\d+'
+                        r' - MESSAGE\\n", "record": {"elapsed": {"repr": "0.+", "seconds": .+}, '
+                        r'"exception": null, "extra": {}, '
+                        r'"file": {"name": "test_loguru.py", "path": ".+"}, '
+                        '"function": "test_serialize", '
+                        r'"level": {"icon": "ℹ️", "name": "INFO", "no": 20}, "line": \d+, '
+                        '"message": "MESSAGE", '
+                        '"module": "test_loguru", "name": "tests.test_loguru", '
+                        '"process": {.+}, '
+                        '"thread": {.+}, '
+                        '"time": {"repr": ".+", "timestamp": .+}}}\n'
+                  ).replace('MESSAGE', message)
+            ))
+    
+>       compare(sink.mock_calls, expected=[
+            write_call('before capture'),
+            call.flush(),
+            write_call('after capture'),
+            call.flush(),
+        ])
+E       AssertionError: sequence not as expected:
+E       
+E       same:
+E       []
+E       
+E       expected:
+E       [call.write(<S:{"text": ".+ \| INFO +\| tests.test_loguru:test_serialize:\d+ - before capture\\n", "record": {"elapsed": {"repr": "0.+", "seconds": .+}, "exception": null, "extra": {}, "file": {"name": "test_loguru.py", "path": ".+"}, "function": "test_serialize", "level": {"icon": "ℹ️", "name": "INFO", "no": 20}, "line": \d+, "message": "before capture", "module": "test_loguru", "name": "tests.test_loguru", "process": {.+}, "thread": {.+}, "time": {"repr": ".+", "timestamp": .+}}}
+E       >),
+E        call.flush(),
+E        call.write(<S:{"text": ".+ \| INFO +\| tests.test_loguru:test_serialize:\d+ - after capture\\n", "record": {"elapsed": {"repr": "0.+", "seconds": .+}, "exception": null, "extra": {}, "file": {"name": "test_loguru.py", "path": ".+"}, "function": "test_serialize", "level": {"icon": "ℹ️", "name": "INFO", "no": 20}, "line": \d+, "message": "after capture", "module": "test_loguru", "name": "tests.test_loguru", "process": {.+}, "thread": {.+}, "time": {"repr": ".+", "timestamp": .+}}}
+E       >),
+E        call.flush()]
+E       
+E       actual:
+E       [call.write('{"text": "2026-11-18 21:38:12.168 -06:00 | INFO     | tests.test_loguru:test_serialize:164 - before capture\\n", "record": {"elapsed": {"repr": "0:00:01.681518", "seconds": 1.681518}, "exception": null, "extra": {}, "file": {"name": "test_loguru.py", "path": "/tmp/py-smell-t8vrgvda/worktree/tests/test_loguru.py"}, "function": "test_serialize", "level": {"icon": "ℹ️", "name": "INFO", "no": 20}, "line": 164, "message": "before capture", "module": "test_loguru", "name": "tests.test_loguru", "process": {"id": 17180, "name": "MainProcess"}, "template": "before capture", "thread": {"id": 133916305925952, "name": "MainThread"}, "time": {"repr": "2026-11-18 21:38:12.168518-06:00", "timestamp": 1795059492.168518}}}\n'),
+E        call.flush(),
+E        call.write('{"text": "2026-11-18 21:38:12.171 -06:00 | INFO     | tests.test_loguru:test_serialize:167 - after capture\\n", "record": {"elapsed": {"repr": "0:00:01.684702", "seconds": 1.684702}, "exception": null, "extra": {}, "file": {"name": "test_loguru.py", "path": "/tmp/py-smell-t8vrgvda/worktree/tests/test_loguru.py"}, "function": "test_serialize", "level": {"icon": "ℹ️", "name": "INFO", "no": 20}, "line": 167, "message": "after capture", "module": "test_loguru", "name": "tests.test_loguru", "process": {"id": 17180, "name": "MainProcess"}, "template": "after capture", "thread": {"id": 133916305925952, "name": "MainThread"}, "time": {"repr": "2026-11-18 21:38:12.171702-06:00", "timestamp": 1795059492.171702}}}\n'),
+E        call.flush()]
+E       
+E       While comparing [0]: 
+E       --- expected
+E       +++ actual
+E       @@ -1,2 +1 @@
+E       -call.write(<S:{"text": ".+ \| INFO +\| tests.test_loguru:test_serialize:\d+ - before capture\\n", "record": {"elapsed": {"repr": "0.+", "seconds": .+}, "exception": null, "extra": {}, "file": {"name": "test_loguru.py", "path": ".+"}, "function": "test_serialize", "level": {"icon": "ℹ️", "name": "INFO", "no": 20}, "line": \d+, "message": "before capture", "module": "test_loguru", "name": "tests.test_loguru", "process": {.+}, "thread": {.+}, "time": {"repr": ".+", "timestamp": .+}}}
+E       ->)
+E       +call.write('{"text": "2026-11-18 21:38:12.168 -06:00 | INFO     | tests.test_loguru:test_serialize:164 - before capture\\n", "record": {"elapsed": {"repr": "0:00:01.681518", "seconds": 1.681518}, "exception": null, "extra": {}, "file": {"name": "test_loguru.py", "path": "/tmp/py-smell-t8vrgvda/worktree/tests/test_loguru.py"}, "function": "test_serialize", "level": {"icon": "ℹ️", "name": "INFO", "no": 20}, "line": 164, "message": "before capture", "module": "test_loguru", "name": "tests.test_loguru", "process": {"id": 17180, "name": "MainProcess"}, "template": "before capture", "thread": {"id": 133916305925952, "name": "MainThread"}, "time": {"repr": "2026-11-18 21:38:12.168518-06:00", "timestamp": 1795059492.168518}}}\n')
+
+tests/test_loguru.py:188: AssertionError
+______________________ test_strict_requires_exact_floats _______________________
+
+    def test_strict_requires_exact_floats():
+        df1 = pd.DataFrame({"x": [1.0, 2.0]})
+        df2 = pd.DataFrame({"x": [1.0 + 1e-9, 2.0]})
+        with ShouldAssert(
+            'DataFrame.iloc[:, 0] (column name="x") are different\n'
+            "\n"
+            'DataFrame.iloc[:, 0] (column name="x") values are different (50.0 %)\n'
+            "[index]: [0, 1]\n"
+            "[left]:  [1.000000001, 2.0]\n"
+            "[right]: [1.0, 2.0]"
+        ):
+>           compare(df1, expected=df2, strict=True)
+E           AssertionError: DataFrame.iloc[:, 0] (column name="x") are different
+E           
+E           DataFrame.iloc[:, 0] (column name="x") values are different (50.0 %)
+E           [index]: [0, 1]
+E           [left]:  [1.0, 2.0]
+E           [right]: [1.0, 2.0]
+
+tests/test_pandas.py:75: AssertionError
+
+During handling of the above exception, another exception occurred:
+
+    def test_strict_requires_exact_floats():
+        df1 = pd.DataFrame({"x": [1.0, 2.0]})
+        df2 = pd.DataFrame({"x": [1.0 + 1e-9, 2.0]})
+>       with ShouldAssert(
+            'DataFrame.iloc[:, 0] (column name="x") are different\n'
+            "\n"
+            'DataFrame.iloc[:, 0] (column name="x") values are different (50.0 %)\n'
+            "[index]: [0, 1]\n"
+            "[left]:  [1.000000001, 2.0]\n"
+            "[right]: [1.0, 2.0]"
+        ):
+
+tests/test_pandas.py:67: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <contextlib._GeneratorContextManager object at 0x79cb9379aac0>
+typ = <class 'AssertionError'>
+value = AssertionError('DataFrame.iloc[:, 0] (column name="x") are different\n\nDataFrame.iloc[:, 0] (column name="x") values are different (50.0 %)\n[index]: [0, 1]\n[left]:  [1.0, 2.0]\n[right]: [1.0, 2.0]')
+traceback = <traceback object at 0x79cb93778a80>
+
+    def __exit__(self, typ, value, traceback):
+        if typ is None:
+            try:
+                next(self.gen)
+            except StopIteration:
+                return False
+            else:
+                try:
+                    raise RuntimeError("generator didn't stop")
+                finally:
+                    self.gen.close()
+        else:
+            if value is None:
+                # Need to force instantiation so we can reliably
+                # tell if we get the same exception back
+                value = typ()
+            try:
+>               self.gen.throw(value)
+E               AssertionError: --- expected
+E               +++ actual
+E               @@ -2,5 +2,5 @@
+E                
+E                DataFrame.iloc[:, 0] (column name="x") values are different (50.0 %)
+E                [index]: [0, 1]
+E               -[left]:  [1.000000001, 2.0]
+E               +[left]:  [1.0, 2.0]
+E                [right]: [1.0, 2.0]
+
+/projects/.python/cpython-3.14.5-linux-x86_64-gnu/lib/python3.14/contextlib.py:162: AssertionError
+_________________________ pandas.rst line=64 column=1 __________________________
+
+Example at /tmp/py-smell-t8vrgvda/worktree/docs/pandas.rst, line 64, column 1 did not evaluate as expected:
+Differences (ndiff with -expected +actual):
+      Traceback (most recent call last):
+    -  ...
+    +   File "<doctest /tmp/py-smell-t8vrgvda/worktree/docs/pandas.rst[0]>", line 1, in <module>
+    +     compare(fa, expected=fb, strict=True)
+    +     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    +   File "/tmp/py-smell-t8vrgvda/worktree/src/testfixtures/comparing.py", line 473, in compare
+    +     raise AssertionError(message)
+      AssertionError: DataFrame.iloc[:, 0] (column name="x") are different
+      <BLANKLINE>
+      DataFrame.iloc[:, 0] (column name="x") values are different (100.0 %)
+      [index]: [0]
+    - [left]:  [1.000000001]
+    ?              --------
+    + [left]:  [1.0]
+      [right]: [1.0]
+
+pandas.rst:64: SybilFailure
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.14.5-final-0 ________________
+
+Name                            Stmts   Miss  Cover   Missing
+-------------------------------------------------------------
+src/testfixtures/comparers.py     320      1    99%   352
+src/testfixtures/comparing.py     244     11    95%   339, 480-481, 489-490, 498-499, 508-509, 518-519
+src/testfixtures/compat.py          9      1    89%   14
+src/testfixtures/formats.py        46      5    89%   16-17, 22-23, 98
+src/testfixtures/mock.py           17      7    59%   20-26
+tests/test_compare.py             932      1    99%   2777
+tests/test_logcapture.py          487      1    99%   20
+tests/test_numpy.py                94      1    99%   16
+tests/test_shouldwarn.py           87      1    99%   152
+-------------------------------------------------------------
+TOTAL                           10013     29    99%
+
+67 files skipped due to complete coverage.
+=========================== short test summary info ============================
+FAILED tests/test_loguru.py::TestLogCapture::test_serialize - AssertionError:...
+FAILED tests/test_pandas.py::test_strict_requires_exact_floats - AssertionErr...
+FAILED docs/pandas.rst::line:64,column:1
+======================== 3 failed, 2129 passed in 8.69s ========================
+[0m
+The 3 failures are in `test_loguru.py`, `test_pandas.py`, and `docs/pandas.rst` — none related to my changes (which are only in `popen.py`, `test_popen.py`, and `test_popen_docs.py`). All popen tests pass. Let me verify these are pre-existing:
+[0m$ [0mgit stash && ./happy.sh 2>&1 | tail -20
+Saved working directory and index state WIP on opencode/src.testfixtures.popen/run-2: f2693b9 Update build-and-inspect-python-package to 3.0.1
+
+Name                            Stmts   Miss  Cover   Missing
+-------------------------------------------------------------
+src/testfixtures/comparers.py     320      1    99%   352
+src/testfixtures/comparing.py     244     11    95%   339, 480-481, 489-490, 498-499, 508-509, 518-519
+src/testfixtures/compat.py          9      1    89%   14
+src/testfixtures/formats.py        46      5    89%   16-17, 22-23, 98
+src/testfixtures/mock.py           17      7    59%   20-26
+tests/test_compare.py             932      1    99%   2777
+tests/test_numpy.py                94      1    99%   16
+tests/test_shouldwarn.py           87      1    99%   152
+-------------------------------------------------------------
+TOTAL                           10010     28    99%
+
+68 files skipped due to complete coverage.
+=========================== short test summary info ============================
+FAILED tests/test_loguru.py::TestLogCapture::test_serialize - AssertionError:...
+FAILED tests/test_pandas.py::test_strict_requires_exact_floats - AssertionErr...
+FAILED docs/pandas.rst::line:64,column:1
+======================== 3 failed, 2129 passed in 7.76s ========================
+[0m
+Pre-existing — same 3 failures on clean tree. Let me restore my changes:
+[0m$ [0mgit stash pop
+On branch opencode/src.testfixtures.popen/run-2
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   src/testfixtures/popen.py
+	modified:   tests/test_popen.py
+	modified:   tests/test_popen_docs.py
+
+no changes added to commit (use "git add" and/or "git commit -a")
+Dropped refs/stash@{0} (7e18c3faab0b0f598e0f84509ed869846172c724)
+[0m
+[0m$ [0muv run mypy src/testfixtures
+Bytecode compiled 5854 files in 568ms
+Success: no issues found in 28 source files
+[0m
+[0m$ [0muv run pytest tests/test_popen.py tests/test_popen_docs.py -v 2>&1 | tail -50
+tests/test_popen.py::Tests::test_invalid_attribute PASSED                [ 31%]
+tests/test_popen.py::Tests::test_invalid_communicate_call PASSED         [ 33%]
+tests/test_popen.py::Tests::test_invalid_kill PASSED                     [ 34%]
+tests/test_popen.py::Tests::test_invalid_method_or_attr PASSED           [ 36%]
+tests/test_popen.py::Tests::test_invalid_parameters PASSED               [ 37%]
+tests/test_popen.py::Tests::test_invalid_poll PASSED                     [ 39%]
+tests/test_popen.py::Tests::test_invalid_send_signal PASSED              [ 40%]
+tests/test_popen.py::Tests::test_invalid_terminate PASSED                [ 42%]
+tests/test_popen.py::Tests::test_invalid_wait_call PASSED                [ 43%]
+tests/test_popen.py::Tests::test_kill PASSED                             [ 44%]
+tests/test_popen.py::Tests::test_multiple_uses PASSED                    [ 46%]
+tests/test_popen.py::Tests::test_non_pipe PASSED                         [ 47%]
+tests/test_popen.py::Tests::test_pass_executable PASSED                  [ 49%]
+tests/test_popen.py::Tests::test_poll_no_setup PASSED                    [ 50%]
+tests/test_popen.py::Tests::test_poll_setup PASSED                       [ 52%]
+tests/test_popen.py::Tests::test_poll_until_result PASSED                [ 53%]
+tests/test_popen.py::Tests::test_read_from_stderr PASSED                 [ 55%]
+tests/test_popen.py::Tests::test_read_from_stdout PASSED                 [ 56%]
+tests/test_popen.py::Tests::test_read_from_stdout_and_stderr PASSED      [ 57%]
+tests/test_popen.py::Tests::test_read_from_stdout_and_stderr_text_mode PASSED [ 59%]
+tests/test_popen.py::Tests::test_read_from_stdout_with_stderr_redirected_check_stdout_contents PASSED [ 60%]
+tests/test_popen.py::Tests::test_read_from_stdout_with_stderr_redirected_check_stdout_stderr_interleaved PASSED [ 62%]
+tests/test_popen.py::Tests::test_send_signal PASSED                      [ 63%]
+tests/test_popen.py::Tests::test_set_command_with_list PASSED            [ 65%]
+tests/test_popen.py::Tests::test_simultaneous_processes PASSED           [ 66%]
+tests/test_popen.py::Tests::test_start_new_session PASSED                [ 68%]
+tests/test_popen.py::Tests::test_terminate PASSED                        [ 69%]
+tests/test_popen.py::Tests::test_use_as_context_manager PASSED           [ 71%]
+tests/test_popen.py::Tests::test_wait_and_return_code PASSED             [ 72%]
+tests/test_popen.py::Tests::test_wait_timeout PASSED                     [ 73%]
+tests/test_popen.py::Tests::test_write_to_stdin PASSED                   [ 75%]
+tests/test_popen.py::IntegrationTests::test_command_called_with_check_call_check_returncode PASSED [ 76%]
+tests/test_popen.py::IntegrationTests::test_command_called_with_check_call_failing_command_check_exception PASSED [ 78%]
+tests/test_popen.py::IntegrationTests::test_command_called_with_check_output_check_stdout_returned PASSED [ 79%]
+tests/test_popen.py::IntegrationTests::test_command_called_with_check_output_stderr_to_stdout_check_returned PASSED [ 81%]
+tests/test_popen_docs.py::TestMyFunc::test_communicate_with_input PASSED [ 82%]
+tests/test_popen_docs.py::TestMyFunc::test_count_down PASSED             [ 84%]
+tests/test_popen_docs.py::TestMyFunc::test_default_behaviour PASSED      [ 85%]
+tests/test_popen_docs.py::TestMyFunc::test_example PASSED                [ 86%]
+tests/test_popen_docs.py::TestMyFunc::test_example_bad_returncode PASSED [ 88%]
+tests/test_popen_docs.py::TestMyFunc::test_multiple_processes PASSED     [ 89%]
+tests/test_popen_docs.py::TestMyFunc::test_multiple_processes_unordered PASSED [ 91%]
+tests/test_popen_docs.py::TestMyFunc::test_multiple_responses PASSED     [ 92%]
+tests/test_popen_docs.py::TestMyFunc::test_poll_until_result PASSED      [ 94%]
+tests/test_popen_docs.py::TestMyFunc::test_read_from_stdout_and_stderr PASSED [ 95%]
+tests/test_popen_docs.py::TestMyFunc::test_send_signal PASSED            [ 97%]
+tests/test_popen_docs.py::TestMyFunc::test_wait_and_return_code PASSED   [ 98%]
+tests/test_popen_docs.py::TestMyFunc::test_write_to_stdin PASSED         [100%]
+
+============================== 69 passed in 0.18s ==============================
+[0m
+[0m# [0mTodos
+[✓] Add DEFAULT_PID constant and replace magic number 1234 in PopenBehaviour.__init__, set_command, set_default
+[✓] Refactor _resolve_behaviour to accept a single PopenBehaviour parameter instead of 6 params
+[✓] Refactor set_default to accept a single PopenBehaviour|CallableBehaviour|None parameter
+[✓] Update set_command to create PopenBehaviour before calling _resolve_behaviour
+[✓] Update test calls to match new set_default signature
+[✓] Run ./happy.sh to verify everything passes
+[0m
+All changes complete. Here's a summary of what was done:
+
+**Smell 1 — Magic number 1234** (`PopenBehaviour.__init__`, line 56):
+- Added module-level constant `DEFAULT_PID: int = 1234`
+- Replaced all 3 occurrences of `pid: int = 1234` with `pid: int = DEFAULT_PID`
+
+**Smell 2 — Long parameter list** (`MockPopen._resolve_behaviour`, lines 272-286):
+- Reduced from 6 params (stdout, stderr, returncode, pid, poll_count, behaviour) to 1 param (`behaviour: PopenBehaviour | CallableBehaviour`)
+- The method now simply returns the passed-in behaviour (the caller constructs `PopenBehaviour` if needed)
+
+**Smell 3 — Long parameter list** (`MockPopen.set_default`, lines 308-323):
+- Reduced from 6 params to 1 param (`behaviour: PopenBehaviour | CallableBehaviour | None = None`)
+- When `None`, creates a `PopenBehaviour()` with defaults
+- Updated callers in tests (`test_popen.py:500`, `test_popen_docs.py:141`) to wrap args in `PopenBehaviour(...)`
+- Added its own docstring for the `behaviour` param and removed it from the shared `extend_docstring` call

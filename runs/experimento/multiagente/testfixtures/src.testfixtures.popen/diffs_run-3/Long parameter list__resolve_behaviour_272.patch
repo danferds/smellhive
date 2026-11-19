@@ -1,0 +1,44 @@
+diff --git a/src/testfixtures/popen.py b/src/testfixtures/popen.py
+index c1aa28a..1f56492 100644
+--- a/src/testfixtures/popen.py
++++ b/src/testfixtures/popen.py
+@@ -272,17 +272,11 @@ class MockPopen:
+ 
+     def _resolve_behaviour(
+             self,
+-            stdout: bytes,
+-            stderr: bytes,
+-            returncode: int,
+-            pid: int,
+-            poll_count: int,
++            popen_behaviour: PopenBehaviour,
+             behaviour: PopenBehaviour | CallableBehaviour | None
+     ) -> PopenBehaviour | CallableBehaviour:
+         if behaviour is None:
+-            return PopenBehaviour(
+-                stdout, stderr, returncode, pid, poll_count
+-            )
++            return popen_behaviour
+         else:
+             return behaviour
+ 
+@@ -303,7 +297,8 @@ class MockPopen:
+         :param command: A :class:`str` representing the command to be simulated.
+         """
+         self.commands[shell_join(command)] = self._resolve_behaviour(
+-            stdout, stderr, returncode, pid, poll_count, behaviour
++            PopenBehaviour(stdout, stderr, returncode, pid, poll_count),
++            behaviour
+         )
+ 
+     def set_default(
+@@ -321,7 +316,8 @@ class MockPopen:
+         :meth:`~MockPopen.set_command`.
+         """
+         self.default_behaviour = self._resolve_behaviour(
+-            stdout, stderr, returncode, pid, poll_count, behaviour
++            PopenBehaviour(stdout, stderr, returncode, pid, poll_count),
++            behaviour
+         )
+ 
+     def __call__(self, *args: Any, **kw: Any) -> MockPopenInstance:

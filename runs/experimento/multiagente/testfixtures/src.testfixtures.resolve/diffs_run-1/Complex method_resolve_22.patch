@@ -1,0 +1,65 @@
+diff --git a/src/testfixtures/resolve.py b/src/testfixtures/resolve.py
+index c3c5885..501cdae 100644
+--- a/src/testfixtures/resolve.py
++++ b/src/testfixtures/resolve.py
+@@ -19,6 +19,31 @@ class Resolved:
+         return id(self.container), self.setter, self.name
+ 
+ 
++def _handle_attr_error(found: Any, name: Any, used: str, sep: str, setter: Setter) -> tuple[Any, Setter, Any]:
++    try:
++        if sep != '.':
++            raise ImportError
++        __import__(used)
++    except ImportError:
++        setter = setitem
++        try:
++            found = found[name]
++        except KeyError:
++            found = not_there
++        except TypeError:
++            try:
++                name = int(name)
++            except ValueError:
++                setter = setattr
++                found = not_there
++            else:
++                found = found[name]
++    else:
++        found = getattr(found, name)
++        setter = getattr
++    return found, setter, name
++
++
+ def resolve(dotted_name: str, container: Any | None = None, sep: str = '.') -> Resolved:
+     names = dotted_name.split(sep)
+     used = names.pop(0)
+@@ -39,27 +64,7 @@ def resolve(dotted_name: str, container: Any | None = None, sep: str = '.') -> R
+             found = getattr(found, name)
+             setter = setattr
+         except AttributeError:
+-            try:
+-                if sep != '.':
+-                    raise ImportError
+-                __import__(used)
+-            except ImportError:
+-                setter = setitem
+-                try:
+-                    found = found[name]
+-                except KeyError:
+-                    found = not_there
+-                except TypeError:
+-                    try:
+-                        name = int(name)
+-                    except ValueError:
+-                        setter = setattr
+-                        found = not_there
+-                    else:
+-                        found = found[name]
+-            else:
+-                found = getattr(found, name)
+-                setter = getattr
++            found, setter, name = _handle_attr_error(found, name, used, sep, setter)
+             if found is not_there:
+                 break
+     return Resolved(container, setter, name, found)

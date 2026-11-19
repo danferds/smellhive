@@ -1,0 +1,60 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/testfixtures/datetime.py[90m [offset=300, limit=30][0m
+[0m✱ [0mGrep "^def mock_datetime"[90m in src/testfixtures/datetime.py · 1 match[0m
+[0m→ [0mRead src/testfixtures/datetime.py[90m [offset=240, limit=80][0m
+[0m→ [0mRead src/testfixtures/datetime.py[90m [limit=50][0m
+[0m
+[0m← [0mEdit src/testfixtures/datetime.py
+Index: /tmp/py-smell-82530r2z/worktree/src/testfixtures/datetime.py
+===================================================================
+--- /tmp/py-smell-82530r2z/worktree/src/testfixtures/datetime.py
++++ /tmp/py-smell-82530r2z/worktree/src/testfixtures/datetime.py
+@@ -4,9 +4,11 @@
+ import datetime as datetime_module
+ 
+ T = TypeVar('T', bound=datetime | date)
+ 
++_TZINFO_INDEX = 7
+ 
++
+ class Queue(list[T]):
+ 
+     delta: float
+     delta_delta: float
+
+[0m
+[0m← [0mEdit src/testfixtures/datetime.py
+Index: /tmp/py-smell-82530r2z/worktree/src/testfixtures/datetime.py
+===================================================================
+--- /tmp/py-smell-82530r2z/worktree/src/testfixtures/datetime.py
++++ /tmp/py-smell-82530r2z/worktree/src/testfixtures/datetime.py
+@@ -309,11 +309,11 @@
+ 
+ The mock returned will behave exactly as the :class:`datetime.datetime` class
+ as well as being a subclass of :class:`~testfixtures.datetime.MockDateTime`.
+ """
+-if len(args) > 7:
+-    tzinfo = args[7]  # type: ignore[assignment]
+-    args = args[:7]
++if len(args) > _TZINFO_INDEX:
++    tzinfo = args[_TZINFO_INDEX]  # type: ignore[assignment]
++    args = args[:_TZINFO_INDEX]
+ else:
+     tzinfo = tzinfo or (getattr(args[0], 'tzinfo', None) if args else None)
+ return mock_factory(
+     'MockDateTime',
+
+[0m
+[0m$ [0muv run pytest tests/test_datetime.py -x -q 2>&1 | tail -20
+Using CPython 3.14.5
+Creating virtual environment at: .venv
+   Building testfixtures @ file:///tmp/py-smell-82530r2z/worktree
+      Built testfixtures @ file:///tmp/py-smell-82530r2z/worktree
+Installed 15 packages in 1.21s
+Bytecode compiled 882 files in 728ms
+...................................................                      [100%]
+51 passed in 0.13s
+[0m
+All 51 datetime tests pass. The magic number `7` has been replaced with a named constant `_TZINFO_INDEX = 7` at the module level.
