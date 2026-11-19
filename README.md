@@ -39,21 +39,23 @@ resultado se o código compila, o smell sumiu e os testes continuam passando.
 
 ## Agentes
 
-| Agente | Smell¹ | Técnica de refatoração² |
-| --- | --- | --- |
-| ComplexConditionalAgent | Complex conditional | Decompose Conditional |
-| ComplexMethodAgent | Complex method | Extract Method |
-| EmptyCatchAgent | Empty catch block | registro da exceção (`logging`) ou `contextlib.suppress` |
-| LongIdentifierAgent | Long identifier | Rename |
-| LongLambdaAgent | Long Lambda Function | função nomeada no lugar do lambda |
-| LongMessageChainAgent | Long message chain | Hide Delegate ou Extract Variable |
-| LongMethodAgent | Long method | Extract Method |
-| LongParameterAgent | Long parameter list | Introduce Parameter Object ou Preserve Whole Object |
-| LongStatementAgent | Long statement | Extract Variable |
-| MagicNumberAgent | Magic number | Replace Magic Number with Symbolic Constant |
-| MissingDefaultAgent | Missing default | `case _` com o comportamento atual |
+| Agente | Smell¹ | Descrição¹ | Técnica de refatoração² |
+| --- | --- | --- | --- |
+| ComplexConditionalAgent | Complex conditional | Uma instrução condicional complexa | Decompose Conditional |
+| ComplexMethodAgent | Complex method | Um método com alta complexidade ciclomática | Extract Method |
+| EmptyCatchAgent | Empty catch block | Um bloco *catch* (`except`) de exceção vazio | registro da exceção (`logging`) ou `contextlib.suppress` |
+| LongIdentifierAgent | Long identifier | Um identificador de tamanho excessivo | Rename |
+| LongLambdaAgent | Long Lambda Function | Uma função lambda longa | função nomeada no lugar do lambda |
+| LongMessageChainAgent | Long message chain | Um longo acesso em cadeia aos atributos de um objeto | Hide Delegate ou Extract Variable |
+| LongMethodAgent | Long method | Um método excessivamente longo | Extract Method |
+| LongParameterAgent | Long parameter list | Um método com uma longa lista de parâmetros | Introduce Parameter Object ou Preserve Whole Object |
+| LongStatementAgent | Long statement | Uma instrução excessivamente longa | Extract Variable |
+| MagicNumberAgent | Magic number | Um número sem explicação usado em uma expressão | Replace Magic Number with Symbolic Constant |
+| MissingDefaultAgent | Missing default | Uma instrução *switch* (`match`) sem o caso *default* (`case _`) | `case _` com o comportamento atual |
 
-¹ *Implementation smells* do DPy (Boloori e Sharma, 2024).
+¹ *Implementation smells* do DPy, com as descrições de Boloori e Sharma (2024), traduzidas.
+Entre parênteses, o equivalente em Python.
+
 ² Técnicas do catálogo de Fowler (2018). As do EmptyCatch, LongLambda e MissingDefault são
 específicas do smell.
 
