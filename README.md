@@ -39,25 +39,25 @@ resultado se o código compila, o smell sumiu e os testes continuam passando.
 
 ## Agentes
 
-| Agente | Smell¹ | Descrição¹ | Técnica de refatoração² |
-| --- | --- | --- | --- |
-| ComplexConditionalAgent | Complex conditional | Uma instrução condicional complexa | Decompose Conditional |
-| ComplexMethodAgent | Complex method | Um método com alta complexidade ciclomática | Extract Method |
-| EmptyCatchAgent | Empty catch block | Um bloco *catch* (`except`) de exceção vazio | registro da exceção (`logging`) ou `contextlib.suppress` |
-| LongIdentifierAgent | Long identifier | Um identificador de tamanho excessivo | Rename |
-| LongLambdaAgent | Long Lambda Function | Uma função lambda longa | função nomeada no lugar do lambda |
-| LongMessageChainAgent | Long message chain | Um longo acesso em cadeia aos atributos de um objeto | Hide Delegate ou Extract Variable |
-| LongMethodAgent | Long method | Um método excessivamente longo | Extract Method |
-| LongParameterAgent | Long parameter list | Um método com uma longa lista de parâmetros | Introduce Parameter Object ou Preserve Whole Object |
-| LongStatementAgent | Long statement | Uma instrução excessivamente longa | Extract Variable |
-| MagicNumberAgent | Magic number | Um número sem explicação usado em uma expressão | Replace Magic Number with Symbolic Constant |
-| MissingDefaultAgent | Missing default | Uma instrução *switch* (`match`) sem o caso *default* (`case _`) | `case _` com o comportamento atual |
+| Agente | Smell¹ | Descrição¹ | Técnica de refatoração² | Fonte |
+| --- | --- | --- | --- | --- |
+| ComplexConditionalAgent | Complex conditional | Uma instrução condicional complexa | Decompose Conditional | Fowler (1999; 2018) |
+| ComplexMethodAgent | Complex method | Um método com alta complexidade ciclomática | Extract Method | Fowler (1999) |
+| EmptyCatchAgent | Empty catch block | Um bloco *catch* (`except`) de exceção vazio | Make Error Handling Explicit (`logging` ou `contextlib.suppress`) | PEP 20 |
+| LongIdentifierAgent | Long identifier | Um identificador de tamanho excessivo | Rename | Fowler (2018) |
+| LongLambdaAgent | Long Lambda Function | Uma função lambda longa | Replace Lambda with Named Function | PEP 8 |
+| LongMessageChainAgent | Long message chain | Um longo acesso em cadeia aos atributos de um objeto | Hide Delegate ou Extract Variable | Fowler (1999; 2018) |
+| LongMethodAgent | Long method | Um método excessivamente longo | Extract Method | Fowler (1999) |
+| LongParameterAgent | Long parameter list | Um método com uma longa lista de parâmetros | Introduce Parameter Object ou Preserve Whole Object | Fowler (1999; 2018) |
+| LongStatementAgent | Long statement | Uma instrução excessivamente longa | Extract Variable | Fowler (2018) |
+| MagicNumberAgent | Magic number | Um número sem explicação usado em uma expressão | Replace Magic Number with Symbolic Constant | Fowler (1999) |
+| MissingDefaultAgent | Missing default | Uma instrução *switch* (`match`) sem o caso *default* (`case _`) | Add Default Case (`case _` com o comportamento atual) | PEP 636 |
 
 ¹ *Implementation smells* do DPy, com as descrições de Boloori e Sharma (2024), traduzidas.
 Entre parênteses, o equivalente em Python.
 
-² Técnicas do catálogo de Fowler (2018). As do EmptyCatch, LongLambda e MissingDefault são
-específicas do smell.
+² Nomes usados nos prompts dos agentes. As técnicas do EmptyCatch, LongLambda e MissingDefault
+não estão em catálogo: os nomes são deste trabalho, com base nas PEPs indicadas.
 
 ### Configuração dos agentes
 
@@ -214,8 +214,12 @@ tests/             testes do sistema
 - Boloori, A.; Sharma, T. (2024). *DPy*. Zenodo. [doi:10.5281/zenodo.14283946](https://doi.org/10.5281/zenodo.14283946)
 - Chen, M. et al. (2021). *Evaluating Large Language Models Trained on Code*. [arXiv:2107.03374](https://arxiv.org/abs/2107.03374)
 - Cordeiro, Noei e Zou (2026). *An Empirical Study on the Code Refactoring Capability of LLMs*. ACM TOSEM. [doi:10.1145/3801158](https://doi.org/10.1145/3801158)
+- Fowler, M. (1999). *Refactoring: Improving the Design of Existing Code*. Addison-Wesley.
 - Fowler, M. (2018). *Refactoring: Improving the Design of Existing Code*. 2. ed. Addison-Wesley. Catálogo: [refactoring.com/catalog](https://refactoring.com/catalog/)
 - Midolo, A.; Tramontana, E.; Di Penta, M. (2026). *From Human to Machine Refactoring: Assessing GPT-4's Impact on Python Class Quality and Readability*. FORGE '26. [doi:10.1145/3793655.3793733](https://doi.org/10.1145/3793655.3793733)
+- Moisset, D. F. (2020). *PEP 636 – Structural Pattern Matching: Tutorial*. [peps.python.org/pep-0636](https://peps.python.org/pep-0636/)
+- Peters, T. (2004). *PEP 20 – The Zen of Python*. [peps.python.org/pep-0020](https://peps.python.org/pep-0020/)
+- van Rossum, G.; Warsaw, B.; Coghlan, A. (2001). *PEP 8 – Style Guide for Python Code*. [peps.python.org/pep-0008](https://peps.python.org/pep-0008/)
 
 ## Autor e licença
 
