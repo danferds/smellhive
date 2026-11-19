@@ -4,6 +4,7 @@ import httpx
 import openai
 import pytest
 from helpers import MAGIC_10, SERVICE
+from langchain.agents.middleware import model_retry
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 
@@ -34,9 +35,11 @@ CALL_IDS = count()
 
 class FakeModel(GenericFakeChatModel):
     """Modelo com respostas pré-definidas; aceita as ferramentas sem usá-las.
-    As primeiras `rejections` chamadas são recusadas pelo "provedor" (400)."""
+    As primeiras `rejections` chamadas são recusadas pelo "provedor" (400) e as
+    `rate_limits` seguintes esbarram no limite de uso (429)."""
 
     rejections: int = 0
+    rate_limits: int = 0
     calls: int = 0
     received: list = []
 
@@ -47,13 +50,27 @@ class FakeModel(GenericFakeChatModel):
         self.calls += 1
         self.received = messages
         if self.calls <= self.rejections:
-            request = httpx.Request("POST", "https://llm.test/chat/completions")
-            raise openai.BadRequestError(
+            raise status_error(
+                openai.BadRequestError,
+                400,
                 "Tool choice is required, but model did not call a tool",
-                response=httpx.Response(400, request=request),
-                body=None,
             )
+        if self.calls <= self.rejections + self.rate_limits:
+            raise status_error(openai.RateLimitError, 429, "Provider returned error")
         return super()._generate(messages, *args, **kwargs)
+
+
+def status_error(error, status, message):
+    request = httpx.Request("POST", "https://llm.test/chat/completions")
+    return error(message, response=httpx.Response(status, request=request), body=None)
+
+
+@pytest.fixture
+def waits(monkeypatch):
+    """As pausas entre as repetições, registradas sem esperar de verdade."""
+    waited = []
+    monkeypatch.setattr(model_retry.time, "sleep", waited.append)
+    return waited
 
 
 def ai(*calls, text="", finish_reason=None):
@@ -68,8 +85,12 @@ def ai(*calls, text="", finish_reason=None):
     )
 
 
-def refactor(project, *messages, rejections=0, max_model_calls=10, model=None):
-    model = model or FakeModel(messages=iter(messages), rejections=rejections)
+def refactor(
+    project, *messages, rejections=0, rate_limits=0, max_model_calls=10, model=None
+):
+    model = model or FakeModel(
+        messages=iter(messages), rejections=rejections, rate_limits=rate_limits
+    )
     agent = MagicNumberAgent(model, project, max_model_calls)
     request = AgentRequest(
         occurrence=MAGIC_10,
@@ -145,6 +166,20 @@ def test_provider_rejection_after_the_retries_is_no_output(smelly_copy):
     assert response.output is None
     assert response.error.startswith("The provider rejected the model's response:")
     assert "did not call a tool" in response.error
+
+
+def test_rate_limit_waits_and_repeats_the_same_call(smelly_copy, waits):
+    response = refactor(
+        smelly_copy, ai(("RefactoringOutput", ANSWER)), rate_limits=3, max_model_calls=1
+    )
+    assert response.output.model_dump() == ANSWER
+    assert waits == pytest.approx([30, 60, 120], rel=0.25)
+
+
+def test_rate_limit_that_persists_interrupts_the_run(smelly_copy, waits):
+    with pytest.raises(openai.RateLimitError):
+        refactor(smelly_copy, rate_limits=9)
+    assert waits == pytest.approx([30, 60, 120, 240, 300, 300, 300, 300], rel=0.25)
 
 
 def test_provider_error_midway_is_retried_in_the_same_attempt(smelly_copy):

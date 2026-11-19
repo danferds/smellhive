@@ -35,6 +35,9 @@ from py_smell_agents.contracts import RefactoringOutput, TokenUsage
 
 MAX_MODEL_CALLS = 20  # por tentativa: leituras de contexto + resposta final
 PROVIDER_RETRIES = 2
+RATE_LIMIT_RETRIES = 8
+RATE_LIMIT_WAIT_S = 30
+RATE_LIMIT_MAX_WAIT_S = 300
 OUTPUT_TOOL = RefactoringOutput.__name__
 MAX_ERROR_CHARS = 500
 
@@ -42,6 +45,21 @@ MAX_ERROR_CHARS = 500
 class ProviderError(Exception):
     """O provedor interrompeu a geração no meio (finish_reason "error", como o
     OpenRouter informa). É falha de infraestrutura, não do modelo."""
+
+
+class _RateLimitRetry(ModelRetryMiddleware):
+    """Espera o limite de uso do provedor (429) passar e repete a mesma chamada,
+    em vez de interromper a execução. As repetições não contam no limite de
+    chamadas da tentativa."""
+
+    def __init__(self):
+        super().__init__(
+            max_retries=RATE_LIMIT_RETRIES,
+            retry_on=(openai.RateLimitError,),
+            on_failure="error",
+            initial_delay=RATE_LIMIT_WAIT_S,
+            max_delay=RATE_LIMIT_MAX_WAIT_S,
+        )
 
 
 @wrap_model_call
@@ -113,6 +131,7 @@ class SmellAgent:
                     retry_on=(openai.BadRequestError, ProviderError),
                     on_failure="error",
                 ),
+                _RateLimitRetry(),
                 _provider_error,
                 _repeated_call,
             ],
