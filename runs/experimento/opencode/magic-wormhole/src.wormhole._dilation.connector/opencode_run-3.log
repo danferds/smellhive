@@ -1,0 +1,37 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/_dilation/connector.py[90m [offset=300, limit=30][0m
+[0m
+[0m← [0mEdit src/wormhole/_dilation/connector.py
+Index: /tmp/py-smell-alo3oz3a/worktree/src/wormhole/_dilation/connector.py
+===================================================================
+--- /tmp/py-smell-alo3oz3a/worktree/src/wormhole/_dilation/connector.py
++++ /tmp/py-smell-alo3oz3a/worktree/src/wormhole/_dilation/connector.py
+@@ -303,16 +303,14 @@
+ desc = describe_hint_obj(h, is_relay, self._tor)
+ d = deferLater(self._reactor, delay,
+                self._connect, ep, desc, is_relay)
+ 
+-# "ConnectError" is a base-class in Twisted, but can be raised
+-# directly when the "errno to class" mapping doesn't have an
+-# error-number mapped
+-d.addErrback(lambda f: f.trap(ConnectingCancelledError,
+-                              ConnectionRefusedError,
+-                              CancelledError,
+-                              ConnectError,
+-                              ))
++def _trap_connection_errors(f):
++    return f.trap(ConnectingCancelledError,
++                  ConnectionRefusedError,
++                  CancelledError,
++                  ConnectError)
++d.addErrback(_trap_connection_errors)
+ # TODO: HostnameEndpoint.connect catches CancelledError and replaces
+ # it with DNSLookupError. Remove this workaround when
+ # https://twistedmatrix.com/trac/ticket/9696 is fixed.
+ d.addErrback(lambda f: f.trap(DNSLookupError))
+
+[0m
+[0m→ [0mRead src/wormhole/_dilation/connector.py[90m [limit=30, offset=301][0m
+Done. The long lambda on line 310 was extracted into a named inner function `_trap_connection_errors`, which eliminates the line length violation while preserving exact behavior.

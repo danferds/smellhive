@@ -1,0 +1,24 @@
+diff --git a/src/wormhole/_hints.py b/src/wormhole/_hints.py
+index be75890..fc3ab70 100644
+--- a/src/wormhole/_hints.py
++++ b/src/wormhole/_hints.py
+@@ -1,5 +1,6 @@
+ import sys
+ import re
++from contextlib import suppress
+ from collections import namedtuple
+ from twisted.internet.endpoints import TCP4ClientEndpoint, TCP6ClientEndpoint, HostnameEndpoint
+ from twisted.internet.abstract import isIPAddress, isIPv6Address
+@@ -94,10 +95,9 @@ def endpoint_from_hint_obj(hint, tor, reactor):
+         if isinstance(hint, (DirectTCPV1Hint, TorTCPV1Hint)):
+             # this Tor object will throw ValueError for non-public IPv4
+             # addresses and any IPv6 address
+-            try:
++            with suppress(ValueError):
+                 return tor.stream_via(hint.hostname, hint.port)
+-            except ValueError:
+-                return None
++            return None
+         return None
+     if isinstance(hint, DirectTCPV1Hint):
+         # avoid DNS lookup unless necessary

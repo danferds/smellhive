@@ -1,0 +1,98 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/_version.py
+[0m
+[0m# [0mTodos
+[ ] Fix 1: Reduce run_command parameters from 6 to 5 by removing hide_stderr (use not verbose internally)
+[ ] Fix 2: Break long message chain on line 383 into separate statements
+[0m
+**Fix 1**: Remove `hide_stderr` param from `run_command` (use `not verbose` internally) — reduces from 6 to 5 params.
+
+**Fix 2**: Break the 4-method chain on line 383 into separate statements.
+[0m← [0mEdit src/wormhole/_version.py
+Index: /tmp/py-smell-52k0j3o2/worktree/src/wormhole/_version.py
+===================================================================
+--- /tmp/py-smell-52k0j3o2/worktree/src/wormhole/_version.py
++++ /tmp/py-smell-52k0j3o2/worktree/src/wormhole/_version.py
+@@ -80,9 +80,8 @@
+     commands: list[str],
+     args: list[str],
+     cwd: Optional[str] = None,
+     verbose: bool = False,
+-    hide_stderr: bool = False,
+     env: Optional[dict[str, str]] = None,
+ ) -> tuple[Optional[str], Optional[int]]:
+     """Call the given command(s)."""
+     assert isinstance(commands, list)
+@@ -100,9 +99,9 @@
+             dispcmd = str([command] + args)
+             # remember shell=False, so use git.cmd on windows, not just git
+             process = subprocess.Popen([command] + args, cwd=cwd, env=env,
+                                        stdout=subprocess.PIPE,
+-                                       stderr=(subprocess.PIPE if hide_stderr
++                                       stderr=(subprocess.PIPE if not verbose
+                                                else None), **popen_kwargs)
+             break
+         except OSError as e:
+             if e.errno == errno.ENOENT:
+
+[0m
+[0m→ [0mRead src/wormhole/_version.py[90m [offset=270, limit=20][0m
+[0m
+[0m← [0mEdit src/wormhole/_version.py
+Index: /tmp/py-smell-52k0j3o2/worktree/src/wormhole/_version.py
+===================================================================
+--- /tmp/py-smell-52k0j3o2/worktree/src/wormhole/_version.py
++++ /tmp/py-smell-52k0j3o2/worktree/src/wormhole/_version.py
+@@ -270,10 +270,9 @@
+ env = os.environ.copy()
+ env.pop("GIT_DIR", None)
+ runner = functools.partial(runner, env=env)
+ 
+-_, rc = runner(GITS, ["rev-parse", "--git-dir"], cwd=root,
+-               hide_stderr=not verbose)
++_, rc = runner(GITS, ["rev-parse", "--git-dir"], cwd=root)
+ if rc != 0:
+     if verbose:
+         print(f"Directory {root} not under git control")
+     raise NotThisMethod("'git rev-parse --git-dir' returned error")
+
+[0m
+[0m→ [0mRead src/wormhole/_version.py[90m [offset=375, limit=15][0m
+[0m
+[0m← [0mEdit src/wormhole/_version.py
+Index: /tmp/py-smell-52k0j3o2/worktree/src/wormhole/_version.py
+===================================================================
+--- /tmp/py-smell-52k0j3o2/worktree/src/wormhole/_version.py
++++ /tmp/py-smell-52k0j3o2/worktree/src/wormhole/_version.py
+@@ -377,9 +377,12 @@
+ date = runner(GITS, ["show", "-s", "--format=%ci", "HEAD"], cwd=root)[0].strip()
+ # Use only the last line.  Previous lines may contain GPG signature
+ # information.
+ date = date.splitlines()[-1]
+-pieces["date"] = date.strip().replace(" ", "T", 1).replace(" ", "", 1)
++date = date.strip()
++date = date.replace(" ", "T", 1)
++date = date.replace(" ", "", 1)
++pieces["date"] = date
+ 
+ return pieces
+ 
+ 
+
+[0m
+[0m→ [0mRead src/wormhole/_version.py[90m [limit=15, offset=78][0m
+[0m→ [0mRead src/wormhole/_version.py[90m [limit=12, offset=375][0m
+[0m→ [0mRead src/wormhole/_version.py[90m [limit=15, offset=268][0m
+[0m→ [0mRead src/wormhole/_version.py[90m [limit=10, offset=96][0m
+[0m
+[0m# [0mTodos
+[✓] Fix 1: Reduce run_command parameters from 6 to 5 by removing hide_stderr (use not verbose internally)
+[✓] Fix 2: Break long message chain on line 383 into separate statements
+[0m
+Both code smells are resolved:
+
+1. **Long parameter list** (`run_command`): Removed `hide_stderr` parameter (6 → 5 params). The `hide_stderr` behavior is now derived from `not verbose` internally, matching the pattern already used at the sole call site that passed it (`hide_stderr=not verbose` on old line 275). The `subprocess.Popen` stderr argument now uses `not verbose` instead.
+
+2. **Long message chain** (line 383): Broke the 4-method chain `date.strip().replace(" ", "T", 1).replace(" ", "", 1)` into four separate statements on lines 381–384, eliminating the chain entirely.

@@ -1,0 +1,83 @@
+diff --git a/src/wormhole/transit.py b/src/wormhole/transit.py
+index 2773793..fbbb427 100644
+--- a/src/wormhole/transit.py
++++ b/src/wormhole/transit.py
+@@ -152,26 +152,17 @@ class Connection(protocol.Protocol, policies.TimeoutMixin):
+         self.buf = self.buf[len(expected):]
+         return True
+ 
+-    def _dataReceived(self, data):
+-        # protocol is:
+-        #  (maybe: send relay handshake, wait for ok)
+-        #  send (send|receive)_handshake
+-        #  wait for (receive|send)_handshake
+-        #  sender: decide, send "go" or hang up
+-        #  receiver: wait for "go"
+-        self.buf += data
+-
+-        assert self.state != "too-early"
++    def _handleHandshake(self):
+         if self.state == "relay":
+             if not self._check_and_remove(b"ok\n"):
+-                return
++                return False
+             self.state = "start"
+         if self.state == "start":
+             self.transport.write(self.owner._send_this())
+             self.state = "handshake"
+         if self.state == "handshake":
+             if not self._check_and_remove(self.owner._expect_this()):
+-                return
++                return False
+             self.state = self.owner.connection_ready(self)
+             # If we're the receiver, we'll be moved to state
+             # "wait-for-decision", which means we're waiting for the other
+@@ -179,10 +170,12 @@ class Connection(protocol.Protocol, policies.TimeoutMixin):
+             # we'll either be moved to state "go" (send GO and move directly
+             # to state "records") or state "nevermind" (send NEVERMIND and
+             # hang up).
++        return True
+ 
++    def _handleDecision(self):
+         if self.state == "wait-for-decision":
+             if not self._check_and_remove(b"go\n"):
+-                return
++                return False
+             self._negotiationSuccessful()
+         if self.state == "go":
+             GO = b"go\n"
+@@ -191,14 +184,33 @@ class Connection(protocol.Protocol, policies.TimeoutMixin):
+         if self.state == "nevermind":
+             self.transport.write(b"nevermind\n")
+             raise BadHandshake("abandoned")
++        return True
++
++    def _handleTerminal(self):
+         if self.state == "records":
+             return self.dataReceivedRECORDS()
+         if self.state == "hung up":
+-            return
++            return None
+         if isinstance(self.state, Exception):  # for tests
+             raise self.state
+         raise ValueError(f"internal error: unknown state {self.state}")
+ 
++    def _dataReceived(self, data):
++        # protocol is:
++        #  (maybe: send relay handshake, wait for ok)
++        #  send (send|receive)_handshake
++        #  wait for (receive|send)_handshake
++        #  sender: decide, send "go" or hang up
++        #  receiver: wait for "go"
++        self.buf += data
++
++        assert self.state != "too-early"
++        if not self._handleHandshake():
++            return
++        if not self._handleDecision():
++            return
++        return self._handleTerminal()
++
+     def _negotiationSuccessful(self):
+         self.state = "records"
+         self.setTimeout(None)

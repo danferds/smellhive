@@ -1,0 +1,29 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/cli/cli.py
+The issue is the method chain on line 141-142: `cfg.timing.add(...).finish(...)`. I'll break it with a local variable.
+[0m
+[0m← [0mEdit src/wormhole/cli/cli.py
+Index: /tmp/py-smell-zcsyrn2h/worktree/src/wormhole/cli/cli.py
+===================================================================
+--- /tmp/py-smell-zcsyrn2h/worktree/src/wormhole/cli/cli.py
++++ /tmp/py-smell-zcsyrn2h/worktree/src/wormhole/cli/cli.py
+@@ -137,10 +137,11 @@
+ callable) with the Config instance in cfg and interprets any
+ errors for the user.
+ """
+ cfg.timing.add("command dispatch")
+-cfg.timing.add(
+-    "import", when=start, which="top").finish(when=top_import_finish)
++import_event = cfg.timing.add(
++    "import", when=start, which="top")
++import_event.finish(when=top_import_finish)
+ 
+ try:
+     yield maybeDeferred(command)
+ except (WrongPasswordError, NoTorError) as e:
+
+[0m
+[0m→ [0mRead src/wormhole/cli/cli.py[90m [offset=139, limit=6][0m
+Done. The chain `cfg.timing.add(...).finish(...)` on line 141-142 was broken by introducing a local variable `import_event`, eliminating the 4-deep attribute chain.

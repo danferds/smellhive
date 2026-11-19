@@ -1,0 +1,130 @@
+diff --git a/src/wormhole/_version.py b/src/wormhole/_version.py
+index 2f9e88f..bce23cf 100644
+--- a/src/wormhole/_version.py
++++ b/src/wormhole/_version.py
+@@ -16,6 +16,7 @@ import re
+ import subprocess
+ import sys
+ from typing import Any, Callable, Optional
++from dataclasses import dataclass
+ import functools
+ 
+ 
+@@ -76,13 +77,18 @@ def register_vcs_handler(vcs: str, method: str) -> Callable:  # decorator
+     return decorate
+ 
+ 
++@dataclass(frozen=True)
++class RunCommandOptions:
++    cwd: Optional[str] = None
++    verbose: bool = False
++    hide_stderr: bool = False
++    env: Optional[dict[str, str]] = None
++
++
+ def run_command(
+     commands: list[str],
+     args: list[str],
+-    cwd: Optional[str] = None,
+-    verbose: bool = False,
+-    hide_stderr: bool = False,
+-    env: Optional[dict[str, str]] = None,
++    options: RunCommandOptions = RunCommandOptions(),
+ ) -> tuple[Optional[str], Optional[int]]:
+     """Call the given command(s)."""
+     assert isinstance(commands, list)
+@@ -99,25 +105,25 @@ def run_command(
+         try:
+             dispcmd = str([command] + args)
+             # remember shell=False, so use git.cmd on windows, not just git
+-            process = subprocess.Popen([command] + args, cwd=cwd, env=env,
++            process = subprocess.Popen([command] + args, cwd=options.cwd, env=options.env,
+                                        stdout=subprocess.PIPE,
+-                                       stderr=(subprocess.PIPE if hide_stderr
++                                       stderr=(subprocess.PIPE if options.hide_stderr
+                                                else None), **popen_kwargs)
+             break
+         except OSError as e:
+             if e.errno == errno.ENOENT:
+                 continue
+-            if verbose:
++            if options.verbose:
+                 print(f"unable to run {dispcmd}")
+                 print(e)
+             return None, None
+     else:
+-        if verbose:
++        if options.verbose:
+             print(f"unable to find command, tried {commands}")
+         return None, None
+     stdout = process.communicate()[0].strip().decode()
+     if process.returncode != 0:
+-        if verbose:
++        if options.verbose:
+             print(f"unable to run {dispcmd} (error)")
+             print(f"stdout was {stdout}")
+         return None, process.returncode
+@@ -270,10 +276,9 @@ def git_pieces_from_vcs(
+     # but that should not change where we get our version from.
+     env = os.environ.copy()
+     env.pop("GIT_DIR", None)
+-    runner = functools.partial(runner, env=env)
+ 
+-    _, rc = runner(GITS, ["rev-parse", "--git-dir"], cwd=root,
+-                   hide_stderr=not verbose)
++    _, rc = runner(GITS, ["rev-parse", "--git-dir"],
++                   options=RunCommandOptions(cwd=root, hide_stderr=not verbose, env=env))
+     if rc != 0:
+         if verbose:
+             print(f"Directory {root} not under git control")
+@@ -284,12 +289,13 @@ def git_pieces_from_vcs(
+     describe_out, rc = runner(GITS, [
+         "describe", "--tags", "--dirty", "--always", "--long",
+         "--match", f"{tag_prefix}[[:digit:]]*"
+-    ], cwd=root)
++    ], options=RunCommandOptions(cwd=root, env=env))
+     # --long was added in git-1.5.5
+     if describe_out is None:
+         raise NotThisMethod("'git describe' failed")
+     describe_out = describe_out.strip()
+-    full_out, rc = runner(GITS, ["rev-parse", "HEAD"], cwd=root)
++    full_out, rc = runner(GITS, ["rev-parse", "HEAD"],
++                          options=RunCommandOptions(cwd=root, env=env))
+     if full_out is None:
+         raise NotThisMethod("'git rev-parse' failed")
+     full_out = full_out.strip()
+@@ -300,7 +306,7 @@ def git_pieces_from_vcs(
+     pieces["error"] = None
+ 
+     branch_name, rc = runner(GITS, ["rev-parse", "--abbrev-ref", "HEAD"],
+-                             cwd=root)
++                             options=RunCommandOptions(cwd=root, env=env))
+     # --abbrev-ref was added in git-1.6.3
+     if rc != 0 or branch_name is None:
+         raise NotThisMethod("'git rev-parse --abbrev-ref' returned error")
+@@ -310,7 +316,8 @@ def git_pieces_from_vcs(
+         # If we aren't exactly on a branch, pick a branch which represents
+         # the current commit. If all else fails, we are on a branchless
+         # commit.
+-        branches, rc = runner(GITS, ["branch", "--contains"], cwd=root)
++        branches, rc = runner(GITS, ["branch", "--contains"],
++                              options=RunCommandOptions(cwd=root, env=env))
+         # --contains was added in git-1.5.4
+         if rc != 0 or branches is None:
+             raise NotThisMethod("'git branch --contains' returned error")
+@@ -372,11 +379,13 @@ def git_pieces_from_vcs(
+     else:
+         # HEX: no tags
+         pieces["closest-tag"] = None
+-        out, rc = runner(GITS, ["rev-list", "HEAD", "--left-right"], cwd=root)
++        out, rc = runner(GITS, ["rev-list", "HEAD", "--left-right"],
++                         options=RunCommandOptions(cwd=root, env=env))
+         pieces["distance"] = len(out.split())  # total number of commits
+ 
+     # commit date: see ISO-8601 comment in git_versions_from_keywords()
+-    date = runner(GITS, ["show", "-s", "--format=%ci", "HEAD"], cwd=root)[0].strip()
++    date = runner(GITS, ["show", "-s", "--format=%ci", "HEAD"],
++                  options=RunCommandOptions(cwd=root, env=env))[0].strip()
+     # Use only the last line.  Previous lines may contain GPG signature
+     # information.
+     date = date.splitlines()[-1]

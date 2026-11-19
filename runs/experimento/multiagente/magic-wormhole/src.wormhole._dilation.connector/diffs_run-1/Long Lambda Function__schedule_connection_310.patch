@@ -1,0 +1,32 @@
+diff --git a/src/wormhole/_dilation/connector.py b/src/wormhole/_dilation/connector.py
+index f7a520a..bf0b669 100644
+--- a/src/wormhole/_dilation/connector.py
++++ b/src/wormhole/_dilation/connector.py
+@@ -45,6 +45,14 @@ def build_noise():
+     return NoiseConnection.from_name(NOISEPROTO)
+ 
+ 
++def _trap_connection_errors(f):
++    return f.trap(ConnectingCancelledError,
++                  ConnectionRefusedError,
++                  CancelledError,
++                  ConnectError,
++                  )
++
++
+ @attrs(eq=False)
+ @implementer(IDilationConnector)
+ class Connector:
+@@ -307,11 +315,7 @@ class Connector:
+         # "ConnectError" is a base-class in Twisted, but can be raised
+         # directly when the "errno to class" mapping doesn't have an
+         # error-number mapped
+-        d.addErrback(lambda f: f.trap(ConnectingCancelledError,
+-                                      ConnectionRefusedError,
+-                                      CancelledError,
+-                                      ConnectError,
+-                                      ))
++        d.addErrback(_trap_connection_errors)
+         # TODO: HostnameEndpoint.connect catches CancelledError and replaces
+         # it with DNSLookupError. Remove this workaround when
+         # https://twistedmatrix.com/trac/ticket/9696 is fixed.

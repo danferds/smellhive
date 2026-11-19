@@ -1,0 +1,36 @@
+diff --git a/src/wormhole/cli/cmd_receive.py b/src/wormhole/cli/cmd_receive.py
+index 05238da..3545a35 100644
+--- a/src/wormhole/cli/cmd_receive.py
++++ b/src/wormhole/cli/cmd_receive.py
+@@ -170,13 +170,7 @@ class Receiver:
+         self._old_status = status
+ 
+     @inlineCallbacks
+-    def _go(self, w):
+-        welcome = yield w.get_welcome()
+-        handle_welcome(welcome, self.args.relay_url, __version__,
+-                       self.args.stderr)
+-
+-        yield self._handle_code(w)
+-
++    def _get_and_show_verifier(self, w):
+         # this prints a pacifier message unless we get a key quickly
+         self._start_on_slow_key_timer()
+ 
+@@ -200,6 +194,16 @@ class Receiver:
+ 
+         self._show_verifier(verifier_bytes)
+ 
++    @inlineCallbacks
++    def _go(self, w):
++        welcome = yield w.get_welcome()
++        handle_welcome(welcome, self.args.relay_url, __version__,
++                       self.args.stderr)
++
++        yield self._handle_code(w)
++
++        yield self._get_and_show_verifier(w)
++
+         want_offer = True
+ 
+         while True:

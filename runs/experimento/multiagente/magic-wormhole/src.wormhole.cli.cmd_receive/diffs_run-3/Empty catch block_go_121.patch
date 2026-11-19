@@ -1,0 +1,25 @@
+diff --git a/src/wormhole/cli/cmd_receive.py b/src/wormhole/cli/cmd_receive.py
+index e923b1e..e66d3c4 100644
+--- a/src/wormhole/cli/cmd_receive.py
++++ b/src/wormhole/cli/cmd_receive.py
+@@ -11,6 +11,8 @@ from twisted.internet.defer import inlineCallbacks
+ from twisted.python import log
+ from wormhole import __version__, create, input_with_completion
+ 
++import contextlib
++
+ from ..errors import TransferError
+ from .._status import WormholeStatus, AllegedSharedKey, ConfirmedKey
+ from ..transit import TransitReceiver
+@@ -118,10 +120,8 @@ class Receiver:
+         # as the original one)
+         @inlineCallbacks
+         def _bad(f):
+-            try:
++            with contextlib.suppress(Exception):
+                 yield w.close()  # might be an error too
+-            except Exception:
+-                pass
+             return f
+ 
+         d.addCallbacks(_good, _bad)

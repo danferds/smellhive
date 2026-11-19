@@ -1,0 +1,25 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/_hints.py
+The issue is that the `except ValueError:` block on line 99 silently swallows the exception without any logging or handling. The fix is to add a log message so the error isn't silently ignored.
+[0m
+[0m← [0mEdit src/wormhole/_hints.py
+Index: /tmp/py-smell-zmakgfjk/worktree/src/wormhole/_hints.py
+===================================================================
+--- /tmp/py-smell-zmakgfjk/worktree/src/wormhole/_hints.py
++++ /tmp/py-smell-zmakgfjk/worktree/src/wormhole/_hints.py
+@@ -96,8 +96,9 @@
+         # addresses and any IPv6 address
+         try:
+             return tor.stream_via(hint.hostname, hint.port)
+         except ValueError:
++            log.msg(f"tor stream_via failed for {hint.hostname}:{hint.port}")
+             return None
+     return None
+ if isinstance(hint, DirectTCPV1Hint):
+     # avoid DNS lookup unless necessary
+
+[0m
+[0m→ [0mRead src/wormhole/_hints.py[90m [offset=92, limit=12][0m
+Fixed. The `except ValueError:` block now logs the failure before returning `None`, preserving behavior while eliminating the empty catch block code smell.

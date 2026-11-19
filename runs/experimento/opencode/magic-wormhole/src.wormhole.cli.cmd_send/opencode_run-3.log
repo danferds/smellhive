@@ -1,0 +1,62 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/cli/cmd_send.py
+[0m
+[0m← [0mEdit src/wormhole/cli/cmd_send.py
+Index: /tmp/py-smell-hwct_lxm/worktree/src/wormhole/cli/cmd_send.py
+===================================================================
+--- /tmp/py-smell-hwct_lxm/worktree/src/wormhole/cli/cmd_send.py
++++ /tmp/py-smell-hwct_lxm/worktree/src/wormhole/cli/cmd_send.py
+@@ -92,10 +92,10 @@
+ @inlineCallbacks
+ def _bad(f):
+     try:
+         yield w.close()  # might be an error too
+-    except Exception:
+-        pass
++    except Exception as e:
++        log.msg(f"error during close: {e}")
+     return f
+ 
+ d.addCallbacks(_good, _bad)
+ yield d
+
+[0m
+[0m← [0mEdit src/wormhole/cli/cmd_send.py
+Index: /tmp/py-smell-hwct_lxm/worktree/src/wormhole/cli/cmd_send.py
+===================================================================
+--- /tmp/py-smell-hwct_lxm/worktree/src/wormhole/cli/cmd_send.py
++++ /tmp/py-smell-hwct_lxm/worktree/src/wormhole/cli/cmd_send.py
+@@ -121,14 +121,18 @@
+     if status.code != self._old_status.code:
+         match status.code:
+             case ConsumedCode():
+                 print("Note: code has been consumed and can no longer be used.", file=self._args.stdout)
++            case _:
++                pass
+     if status.peer_key != self._old_status.peer_key:
+         match status.peer_key:
+             case AllegedSharedKey():
+                 self._start_on_slow_verification_timer()
+             case ConfirmedKey():
+                 self._cancel_on_slow_verification_timer()
++            case _:
++                pass
+     self._old_status = status
+ 
+ @inlineCallbacks
+ def _go(self, w):
+
+[0m
+[0m→ [0mRead src/wormhole/cli/cmd_send.py[90m [offset=120, limit=15][0m
+[0m→ [0mRead src/wormhole/cli/cmd_send.py[90m [offset=92, limit=10][0m
+[0m
+[0m$ [0mpython -m py_compile src/wormhole/cli/cmd_send.py
+(no output)
+[0m
+Both fixes compile cleanly. Here's a summary of the changes:
+
+1. **Empty catch block** (line 96): Replaced `except Exception: pass` with `except Exception as e: log.msg(f"error during close: {e}")` to log the error instead of silently swallowing it.
+
+2. **Missing default** (`_on_status`, line 120): Added `case _: pass` wildcard arms to both `match` statements (`status.code` and `status.peer_key`), so all possible enum values are covered.

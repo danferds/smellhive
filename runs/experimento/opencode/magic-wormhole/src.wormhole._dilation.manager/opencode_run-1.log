@@ -1,0 +1,48 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/_dilation/manager.py[90m [offset=1025, limit=25][0m
+[0m→ [0mRead src/wormhole/_dilation/manager.py[90m [limit=60][0m
+I'll replace the magic number `32` with a named constant defined at the module level.
+[0m
+[0m← [0mEdit src/wormhole/_dilation/manager.py
+Index: /tmp/py-smell-vwnz_rb0/worktree/src/wormhole/_dilation/manager.py
+===================================================================
+--- /tmp/py-smell-vwnz_rb0/worktree/src/wormhole/_dilation/manager.py
++++ /tmp/py-smell-vwnz_rb0/worktree/src/wormhole/_dilation/manager.py
+@@ -31,9 +31,11 @@
+ # "can-dilate" is important!
+ # versions shall be named after wizards from the "Earthsea" series by le Guin
+ DILATION_VERSIONS = ["ged"]
+ 
++DILATION_KEY_LENGTH = 32  # bytes, length of the derived dilation key
+ 
++
+ class OldPeerCannotDilateError(Exception):
+     pass
+ 
+ 
+
+[0m
+[0m← [0mEdit src/wormhole/_dilation/manager.py
+Index: /tmp/py-smell-vwnz_rb0/worktree/src/wormhole/_dilation/manager.py
+===================================================================
+--- /tmp/py-smell-vwnz_rb0/worktree/src/wormhole/_dilation/manager.py
++++ /tmp/py-smell-vwnz_rb0/worktree/src/wormhole/_dilation/manager.py
+@@ -1032,10 +1032,9 @@
+ def got_verified_key(self, key):
+     # TODO: verify this happens before got_wormhole_versions, or add a gate
+     # to tolerate either ordering
+     purpose = b"dilation-v1"
+-    LENGTH = 32  # TODO: whatever Noise wants, I guess
+-    dilation_key = derive_key(key, purpose, LENGTH)
++    dilation_key = derive_key(key, purpose, DILATION_KEY_LENGTH)
+     if self._manager:
+         self._manager.got_dilation_key(dilation_key)
+     else:
+         self._pending_dilation_key = dilation_key
+
+[0m
+[0m→ [0mRead src/wormhole/_dilation/manager.py[90m [offset=1029, limit=9][0m
+[0m→ [0mRead src/wormhole/_dilation/manager.py[90m [offset=32, limit=5][0m
+Done. The magic number `32` has been replaced with a named constant `DILATION_KEY_LENGTH` defined at module level (line 35) and used in `got_verified_key` (line 1036).

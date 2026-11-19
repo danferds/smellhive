@@ -1,0 +1,36 @@
+diff --git a/src/wormhole/tor_manager.py b/src/wormhole/tor_manager.py
+index 1cc165c..1e65f86 100644
+--- a/src/wormhole/tor_manager.py
++++ b/src/wormhole/tor_manager.py
+@@ -28,6 +28,16 @@ class SocksOnlyTor:
+         )
+ 
+ 
++def _validate_args(launch_tor, tor_control_port):
++    if not isinstance(launch_tor, bool):  # note: False is int
++        raise TypeError("launch_tor= must be boolean")
++    if not isinstance(tor_control_port, (str, type(None))):
++        raise TypeError("tor_control_port= must be str or None")
++    assert tor_control_port != ""
++    if launch_tor and tor_control_port is not None:
++        raise ValueError("cannot combine --launch-tor and --tor-control-port=")
++
++
+ @inlineCallbacks
+ def get_tor(reactor,
+             launch_tor=False,
+@@ -67,13 +77,7 @@ def get_tor(reactor,
+     if not txtorcon:
+         raise errors.NoTorError()
+ 
+-    if not isinstance(launch_tor, bool):  # note: False is int
+-        raise TypeError("launch_tor= must be boolean")
+-    if not isinstance(tor_control_port, (str, type(None))):
+-        raise TypeError("tor_control_port= must be str or None")
+-    assert tor_control_port != ""
+-    if launch_tor and tor_control_port is not None:
+-        raise ValueError("cannot combine --launch-tor and --tor-control-port=")
++    _validate_args(launch_tor, tor_control_port)
+     timing = timing or DebugTiming()
+ 
+     # Connect to an existing Tor, or create a new one. If we need to

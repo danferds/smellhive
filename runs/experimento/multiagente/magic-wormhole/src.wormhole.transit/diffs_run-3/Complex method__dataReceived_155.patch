@@ -1,0 +1,61 @@
+diff --git a/src/wormhole/transit.py b/src/wormhole/transit.py
+index 2773793..bed914c 100644
+--- a/src/wormhole/transit.py
++++ b/src/wormhole/transit.py
+@@ -152,6 +152,29 @@ class Connection(protocol.Protocol, policies.TimeoutMixin):
+         self.buf = self.buf[len(expected):]
+         return True
+ 
++    def _handle_decision(self):
++        if self.state == "wait-for-decision":
++            if not self._check_and_remove(b"go\n"):
++                return False
++            self._negotiationSuccessful()
++        if self.state == "go":
++            GO = b"go\n"
++            self.transport.write(GO)
++            self._negotiationSuccessful()
++        return True
++
++    def _handle_ending(self):
++        if self.state == "nevermind":
++            self.transport.write(b"nevermind\n")
++            raise BadHandshake("abandoned")
++        if self.state == "records":
++            return self.dataReceivedRECORDS()
++        if self.state == "hung up":
++            return
++        if isinstance(self.state, Exception):  # for tests
++            raise self.state
++        raise ValueError(f"internal error: unknown state {self.state}")
++
+     def _dataReceived(self, data):
+         # protocol is:
+         #  (maybe: send relay handshake, wait for ok)
+@@ -180,24 +203,9 @@ class Connection(protocol.Protocol, policies.TimeoutMixin):
+             # to state "records") or state "nevermind" (send NEVERMIND and
+             # hang up).
+ 
+-        if self.state == "wait-for-decision":
+-            if not self._check_and_remove(b"go\n"):
+-                return
+-            self._negotiationSuccessful()
+-        if self.state == "go":
+-            GO = b"go\n"
+-            self.transport.write(GO)
+-            self._negotiationSuccessful()
+-        if self.state == "nevermind":
+-            self.transport.write(b"nevermind\n")
+-            raise BadHandshake("abandoned")
+-        if self.state == "records":
+-            return self.dataReceivedRECORDS()
+-        if self.state == "hung up":
++        if not self._handle_decision():
+             return
+-        if isinstance(self.state, Exception):  # for tests
+-            raise self.state
+-        raise ValueError(f"internal error: unknown state {self.state}")
++        self._handle_ending()
+ 
+     def _negotiationSuccessful(self):
+         self.state = "records"

@@ -1,0 +1,169 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/transit.py
+[0m→ [0mRead src/wormhole/transit.py[90m [offset=91, limit=115][0m
+Now I'll refactor `_dataReceived` to reduce its cyclomatic complexity by extracting each state's logic into separate handler methods and using a dispatch loop.
+[0m
+[0m← [0mEdit src/wormhole/transit.py
+Index: /tmp/py-smell-utt6r6or/worktree/src/wormhole/transit.py
+===================================================================
+--- /tmp/py-smell-utt6r6or/worktree/src/wormhole/transit.py
++++ /tmp/py-smell-utt6r6or/worktree/src/wormhole/transit.py
+@@ -107,8 +107,18 @@
+     self._consumer_bytes_expected = None
+     self._consumer_deferred = None
+     self._inbound_records = deque()
+     self._waiting_reads = deque()
++    self._state_handlers = {
++        "relay": self._handle_relay_state,
++        "start": self._handle_start_state,
++        "handshake": self._handle_handshake_state,
++        "wait-for-decision": self._handle_wait_for_decision_state,
++        "go": self._handle_go_state,
++        "nevermind": self._handle_nevermind_state,
++        "records": self._handle_records_state,
++        "hung up": self._handle_hung_up_state,
++    }
+ 
+ def connectionMade(self):
+     self.setTimeout(TIMEOUT)  # does timeoutConnection() when it expires
+     self.factory.connectionWasMade(self)
+
+[0m
+[0m← [0mEdit src/wormhole/transit.py
+Index: /tmp/py-smell-utt6r6or/worktree/src/wormhole/transit.py
+===================================================================
+--- /tmp/py-smell-utt6r6or/worktree/src/wormhole/transit.py
++++ /tmp/py-smell-utt6r6or/worktree/src/wormhole/transit.py
+@@ -162,54 +162,63 @@
+     self.buf = self.buf[len(expected):]
+     return True
+ 
+ def _dataReceived(self, data):
+-    # protocol is:
+-    #  (maybe: send relay handshake, wait for ok)
+-    #  send (send|receive)_handshake
+-    #  wait for (receive|send)_handshake
+-    #  sender: decide, send "go" or hang up
+-    #  receiver: wait for "go"
+     self.buf += data
+-
+     assert self.state != "too-early"
+-    if self.state == "relay":
+-        if not self._check_and_remove(b"ok\n"):
+-            return
+-        self.state = "start"
+-    if self.state == "start":
+-        self.transport.write(self.owner._send_this())
+-        self.state = "handshake"
+-    if self.state == "handshake":
+-        if not self._check_and_remove(self.owner._expect_this()):
+-            return
+-        self.state = self.owner.connection_ready(self)
+-        # If we're the receiver, we'll be moved to state
+-        # "wait-for-decision", which means we're waiting for the other
+-        # side (the sender) to make a decision. If we're the sender,
+-        # we'll either be moved to state "go" (send GO and move directly
+-        # to state "records") or state "nevermind" (send NEVERMIND and
+-        # hang up).
++    self._process_states()
+ 
+-    if self.state == "wait-for-decision":
+-        if not self._check_and_remove(b"go\n"):
++def _process_states(self):
++    while True:
++        handler = self._state_handlers.get(self.state)
++        if handler is None:
++            if isinstance(self.state, Exception):
++                raise self.state
++            raise ValueError(
++                f"internal error: unknown state {self.state}")
++        if not handler():
+             return
+-        self._negotiationSuccessful()
+-    if self.state == "go":
+-        GO = b"go\n"
+-        self.transport.write(GO)
+-        self._negotiationSuccessful()
+-    if self.state == "nevermind":
+-        self.transport.write(b"nevermind\n")
+-        raise BadHandshake("abandoned")
+-    if self.state == "records":
+-        return self.dataReceivedRECORDS()
+-    if self.state == "hung up":
+-        return
+-    if isinstance(self.state, Exception):  # for tests
+-        raise self.state
+-    raise ValueError(f"internal error: unknown state {self.state}")
+ 
++def _handle_relay_state(self):
++    if not self._check_and_remove(b"ok\n"):
++        return False
++    self.state = "start"
++    return True
++
++def _handle_start_state(self):
++    self.transport.write(self.owner._send_this())
++    self.state = "handshake"
++    return True
++
++def _handle_handshake_state(self):
++    if not self._check_and_remove(self.owner._expect_this()):
++        return False
++    self.state = self.owner.connection_ready(self)
++    return True
++
++def _handle_wait_for_decision_state(self):
++    if not self._check_and_remove(b"go\n"):
++        return False
++    self._negotiationSuccessful()
++    return True
++
++def _handle_go_state(self):
++    GO = b"go\n"
++    self.transport.write(GO)
++    self._negotiationSuccessful()
++    return True
++
++def _handle_nevermind_state(self):
++    self.transport.write(b"nevermind\n")
++    raise BadHandshake("abandoned")
++
++def _handle_records_state(self):
++    self.dataReceivedRECORDS()
++    return False
++
++def _handle_hung_up_state(self):
++    return False
++
+ def _negotiationSuccessful(self):
+     self.state = "records"
+     self.setTimeout(None)
+     send_key = self.owner._sender_record_key()
+
+[0m
+Let me verify the changes look correct and run the tests:
+[0m→ [0mRead src/wormhole/transit.py[90m [offset=95, limit=130][0m
+[0m✱ [0mGlob "**/test*transit*"[90m 1 match[0m
+[0m
+[0m$ [0mcd /tmp/py-smell-utt6r6or/worktree && python -m pytest src/wormhole/test/test_transit.py -x -q 2>&1 | tail -30
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /tmp/py-smell-utt6r6or/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, twisted-1.14.3
+collected 66 items
+
+src/wormhole/test/test_transit.py ...................................... [ 57%]
+............................                                             [100%]
+
+============================== 66 passed in 7.64s ==============================
+[0m
+All 66 tests pass. The refactoring is complete.
+
+Key changes:
+- `_dataReceived` (was complexity 9) now just buffers data and calls `_process_states`
+- `_process_states` (complexity 5) uses a dict dispatch loop with handler methods
+- Each state handler (`_handle_relay_state`, `_handle_start_state`, etc.) has complexity ≤ 3
+- The `while True` loop with dict dispatch replaces the chain of 10+ `if` statements, preserving the cascading state transitions via return values (`True` = continue processing, `False` = wait for more data)

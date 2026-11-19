@@ -1,0 +1,72 @@
+diff --git a/src/wormhole/_version.py b/src/wormhole/_version.py
+index 2f9e88f..5cd3d61 100644
+--- a/src/wormhole/_version.py
++++ b/src/wormhole/_version.py
+@@ -15,6 +15,7 @@ import os
+ import re
+ import subprocess
+ import sys
++from dataclasses import dataclass
+ from typing import Any, Callable, Optional
+ import functools
+ 
+@@ -76,13 +77,18 @@ def register_vcs_handler(vcs: str, method: str) -> Callable:  # decorator
+     return decorate
+ 
+ 
++@dataclass(frozen=True)
++class RunOptions:
++    verbose: bool = False
++    env: Optional[dict[str, str]] = None
++
++
+ def run_command(
+     commands: list[str],
+     args: list[str],
+     cwd: Optional[str] = None,
+-    verbose: bool = False,
+     hide_stderr: bool = False,
+-    env: Optional[dict[str, str]] = None,
++    options: RunOptions = RunOptions(),
+ ) -> tuple[Optional[str], Optional[int]]:
+     """Call the given command(s)."""
+     assert isinstance(commands, list)
+@@ -99,7 +105,7 @@ def run_command(
+         try:
+             dispcmd = str([command] + args)
+             # remember shell=False, so use git.cmd on windows, not just git
+-            process = subprocess.Popen([command] + args, cwd=cwd, env=env,
++            process = subprocess.Popen([command] + args, cwd=cwd, env=options.env,
+                                        stdout=subprocess.PIPE,
+                                        stderr=(subprocess.PIPE if hide_stderr
+                                                else None), **popen_kwargs)
+@@ -107,17 +113,17 @@ def run_command(
+         except OSError as e:
+             if e.errno == errno.ENOENT:
+                 continue
+-            if verbose:
++            if options.verbose:
+                 print(f"unable to run {dispcmd}")
+                 print(e)
+             return None, None
+     else:
+-        if verbose:
++        if options.verbose:
+             print(f"unable to find command, tried {commands}")
+         return None, None
+     stdout = process.communicate()[0].strip().decode()
+     if process.returncode != 0:
+-        if verbose:
++        if options.verbose:
+             print(f"unable to run {dispcmd} (error)")
+             print(f"stdout was {stdout}")
+         return None, process.returncode
+@@ -270,7 +276,7 @@ def git_pieces_from_vcs(
+     # but that should not change where we get our version from.
+     env = os.environ.copy()
+     env.pop("GIT_DIR", None)
+-    runner = functools.partial(runner, env=env)
++    runner = functools.partial(runner, options=RunOptions(env=env))
+ 
+     _, rc = runner(GITS, ["rev-parse", "--git-dir"], cwd=root,
+                    hide_stderr=not verbose)

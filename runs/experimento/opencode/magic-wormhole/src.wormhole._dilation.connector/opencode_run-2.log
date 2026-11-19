@@ -1,0 +1,54 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/_dilation/connector.py[90m [offset=300, limit=30][0m
+The lambda on line 310 is too long. I'll extract it into a named helper method.
+[0m
+[0m← [0mEdit src/wormhole/_dilation/connector.py
+Index: /tmp/py-smell-m4jzhkrc/worktree/src/wormhole/_dilation/connector.py
+===================================================================
+--- /tmp/py-smell-m4jzhkrc/worktree/src/wormhole/_dilation/connector.py
++++ /tmp/py-smell-m4jzhkrc/worktree/src/wormhole/_dilation/connector.py
+@@ -306,13 +306,9 @@
+ 
+ # "ConnectError" is a base-class in Twisted, but can be raised
+ # directly when the "errno to class" mapping doesn't have an
+ # error-number mapped
+-d.addErrback(lambda f: f.trap(ConnectingCancelledError,
+-                              ConnectionRefusedError,
+-                              CancelledError,
+-                              ConnectError,
+-                              ))
++d.addErrback(self._trap_connection_errors)
+ # TODO: HostnameEndpoint.connect catches CancelledError and replaces
+ # it with DNSLookupError. Remove this workaround when
+ # https://twistedmatrix.com/trac/ticket/9696 is fixed.
+ d.addErrback(lambda f: f.trap(DNSLookupError))
+
+[0m
+Now I'll add the helper method right before `_schedule_connection`:
+[0m← [0mEdit src/wormhole/_dilation/connector.py
+Index: /tmp/py-smell-m4jzhkrc/worktree/src/wormhole/_dilation/connector.py
+===================================================================
+--- /tmp/py-smell-m4jzhkrc/worktree/src/wormhole/_dilation/connector.py
++++ /tmp/py-smell-m4jzhkrc/worktree/src/wormhole/_dilation/connector.py
+@@ -297,8 +297,14 @@
+         self.listener_ready(direct_hints)
+     d.addCallback(_listening)
+     d.addErrback(log.err)
+ 
++def _trap_connection_errors(self, f):
++    f.trap(ConnectingCancelledError,
++           ConnectionRefusedError,
++           CancelledError,
++           ConnectError)
++
+ def _schedule_connection(self, delay, h, is_relay):
+     ep = endpoint_from_hint_obj(h, self._tor, self._reactor)
+     desc = describe_hint_obj(h, is_relay, self._tor)
+     d = deferLater(self._reactor, delay,
+
+[0m
+Let me verify the result:
+[0m→ [0mRead src/wormhole/_dilation/connector.py[90m [offset=298, limit=30][0m
+Done. The long lambda (98 chars) on the old line 310 was extracted into the `_trap_connection_errors` helper method at line 301, and the `addErrback` call now references it at line 316. Behavior is preserved.

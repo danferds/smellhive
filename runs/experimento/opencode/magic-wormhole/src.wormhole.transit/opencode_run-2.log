@@ -1,0 +1,246 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/transit.py
+[0m
+[0m# [0mTodos
+[•] Refactor Connection._dataReceived to reduce cyclomatic complexity below 7
+[0m
+[0m← [0mEdit src/wormhole/transit.py
+Index: /tmp/py-smell-plo2vr_z/worktree/src/wormhole/transit.py
+===================================================================
+--- /tmp/py-smell-plo2vr_z/worktree/src/wormhole/transit.py
++++ /tmp/py-smell-plo2vr_z/worktree/src/wormhole/transit.py
+@@ -152,54 +152,55 @@
+     self.buf = self.buf[len(expected):]
+     return True
+ 
+ def _dataReceived(self, data):
+-    # protocol is:
+-    #  (maybe: send relay handshake, wait for ok)
+-    #  send (send|receive)_handshake
+-    #  wait for (receive|send)_handshake
+-    #  sender: decide, send "go" or hang up
+-    #  receiver: wait for "go"
+     self.buf += data
+ 
+     assert self.state != "too-early"
+-    if self.state == "relay":
+-        if not self._check_and_remove(b"ok\n"):
+-            return
+-        self.state = "start"
+-    if self.state == "start":
+-        self.transport.write(self.owner._send_this())
+-        self.state = "handshake"
+-    if self.state == "handshake":
+-        if not self._check_and_remove(self.owner._expect_this()):
+-            return
+-        self.state = self.owner.connection_ready(self)
+-        # If we're the receiver, we'll be moved to state
+-        # "wait-for-decision", which means we're waiting for the other
+-        # side (the sender) to make a decision. If we're the sender,
+-        # we'll either be moved to state "go" (send GO and move directly
+-        # to state "records") or state "nevermind" (send NEVERMIND and
+-        # hang up).
++    handler = self._STATE_HANDLERS.get(self.state)
++    if handler:
++        handler(self)
++    elif isinstance(self.state, Exception):
++        raise self.state
++    else:
++        raise ValueError(f"internal error: unknown state {self.state}")
+ 
+-    if self.state == "wait-for-decision":
+-        if not self._check_and_remove(b"go\n"):
+-            return
+-        self._negotiationSuccessful()
+-    if self.state == "go":
+-        GO = b"go\n"
+-        self.transport.write(GO)
+-        self._negotiationSuccessful()
+-    if self.state == "nevermind":
+-        self.transport.write(b"nevermind\n")
+-        raise BadHandshake("abandoned")
+-    if self.state == "records":
+-        return self.dataReceivedRECORDS()
+-    if self.state == "hung up":
++def _handle_state_relay(self):
++    if not self._check_and_remove(b"ok\n"):
+         return
+-    if isinstance(self.state, Exception):  # for tests
+-        raise self.state
+-    raise ValueError(f"internal error: unknown state {self.state}")
++    self.state = "start"
++    self._dataReceived(b"")
+ 
++def _handle_state_start(self):
++    self.transport.write(self.owner._send_this())
++    self.state = "handshake"
++    self._dataReceived(b"")
++
++def _handle_state_handshake(self):
++    if not self._check_and_remove(self.owner._expect_this()):
++        return
++    self.state = self.owner.connection_ready(self)
++    self._dataReceived(b"")
++
++def _handle_state_wait_for_decision(self):
++    if not self._check_and_remove(b"go\n"):
++        return
++    self._negotiationSuccessful()
++
++def _handle_state_go(self):
++    self.transport.write(b"go\n")
++    self._negotiationSuccessful()
++
++def _handle_state_nevermind(self):
++    self.transport.write(b"nevermind\n")
++    raise BadHandshake("abandoned")
++
++def _handle_state_records(self):
++    self.dataReceivedRECORDS()
++
++def _handle_state_hung_up(self):
++    return
++
+ def _negotiationSuccessful(self):
+     self.state = "records"
+     self.setTimeout(None)
+     send_key = self.owner._sender_record_key()
+
+[0m
+[0m→ [0mRead src/wormhole/transit.py[90m [offset=94, limit=20][0m
+[0m
+[0m← [0mEdit src/wormhole/transit.py
+Index: /tmp/py-smell-plo2vr_z/worktree/src/wormhole/transit.py
+===================================================================
+--- /tmp/py-smell-plo2vr_z/worktree/src/wormhole/transit.py
++++ /tmp/py-smell-plo2vr_z/worktree/src/wormhole/transit.py
+@@ -92,8 +92,20 @@
+ 
+ 
+ @implementer(interfaces.IProducer, interfaces.IConsumer)
+ class Connection(protocol.Protocol, policies.TimeoutMixin):
++
++    _STATE_HANDLERS = {
++        "relay": _handle_state_relay,
++        "start": _handle_state_start,
++        "handshake": _handle_state_handshake,
++        "wait-for-decision": _handle_state_wait_for_decision,
++        "go": _handle_state_go,
++        "nevermind": _handle_state_nevermind,
++        "records": _handle_state_records,
++        "hung up": _handle_state_hung_up,
++    }
++
+     def __init__(self, owner, relay_handshake, start, description):
+         self.state = "too-early"
+         self.buf = b""
+         self.owner = owner
+
+[0m
+[0m→ [0mRead src/wormhole/transit.py[90m [offset=94, limit=140][0m
+[0m
+[0m← [0mEdit src/wormhole/transit.py
+Index: /tmp/py-smell-plo2vr_z/worktree/src/wormhole/transit.py
+===================================================================
+--- /tmp/py-smell-plo2vr_z/worktree/src/wormhole/transit.py
++++ /tmp/py-smell-plo2vr_z/worktree/src/wormhole/transit.py
+@@ -92,20 +92,8 @@
+ 
+ 
+ @implementer(interfaces.IProducer, interfaces.IConsumer)
+ class Connection(protocol.Protocol, policies.TimeoutMixin):
+-
+-    _STATE_HANDLERS = {
+-        "relay": _handle_state_relay,
+-        "start": _handle_state_start,
+-        "handshake": _handle_state_handshake,
+-        "wait-for-decision": _handle_state_wait_for_decision,
+-        "go": _handle_state_go,
+-        "nevermind": _handle_state_nevermind,
+-        "records": _handle_state_records,
+-        "hung up": _handle_state_hung_up,
+-    }
+-
+     def __init__(self, owner, relay_handshake, start, description):
+         self.state = "too-early"
+         self.buf = b""
+         self.owner = owner
+
+[0m
+Now I need to add `_STATE_HANDLERS` after the handler methods but before `_negotiationSuccessful`. Let me find the exact insertion point.
+[0m→ [0mRead src/wormhole/transit.py[90m [offset=205, limit=20][0m
+[0m✱ [0mGrep "def _handle_state_hung_up"[90m 1 match[0m
+[0m
+[0m← [0mEdit src/wormhole/transit.py
+Index: /tmp/py-smell-plo2vr_z/worktree/src/wormhole/transit.py
+===================================================================
+--- /tmp/py-smell-plo2vr_z/worktree/src/wormhole/transit.py
++++ /tmp/py-smell-plo2vr_z/worktree/src/wormhole/transit.py
+@@ -199,8 +199,19 @@
+ 
+ def _handle_state_hung_up(self):
+     return
+ 
++_STATE_HANDLERS = {
++    "relay": _handle_state_relay,
++    "start": _handle_state_start,
++    "handshake": _handle_state_handshake,
++    "wait-for-decision": _handle_state_wait_for_decision,
++    "go": _handle_state_go,
++    "nevermind": _handle_state_nevermind,
++    "records": _handle_state_records,
++    "hung up": _handle_state_hung_up,
++}
++
+ def _negotiationSuccessful(self):
+     self.state = "records"
+     self.setTimeout(None)
+     send_key = self.owner._sender_record_key()
+
+[0m
+Let me verify the refactored method and surrounding code:
+[0m→ [0mRead src/wormhole/transit.py[90m [offset=94, limit=135][0m
+Now let me run the tests to verify the behavior is preserved:
+[0m
+[0m$ [0mcd /tmp/py-smell-plo2vr_z/worktree && python -m pytest src/wormhole/test/ -x -q 2>&1 | tail -30
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /tmp/py-smell-plo2vr_z/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, twisted-1.14.3
+collected 108 items / 1 error
+
+==================================== ERRORS ====================================
+_________ ERROR collecting src/wormhole/test/dilate/test_subchannel.py _________
+ImportError while importing test module '/tmp/py-smell-plo2vr_z/worktree/src/wormhole/test/dilate/test_subchannel.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/wormhole/test/dilate/test_subchannel.py:15: in <module>
+    from hypothesis import given
+E   ModuleNotFoundError: No module named 'hypothesis'
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.55s ===============================
+[0m
+[0m$ [0mcd /tmp/py-smell-plo2vr_z/worktree && python -m pytest src/wormhole/test/test_transit.py -x -q 2>&1 | tail -30
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /tmp/py-smell-plo2vr_z/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, twisted-1.14.3
+collected 66 items
+
+src/wormhole/test/test_transit.py ...................................... [ 57%]
+............................                                             [100%]
+
+============================== 66 passed in 5.14s ==============================
+[0m
+[0m# [0mTodos
+[✓] Refactor Connection._dataReceived to reduce cyclomatic complexity below 7
+[0m
+All 66 transit tests pass. The refactored `_dataReceived` now has a cyclomatic complexity of 3 (down from 9), well below the max of 6.
+**Summary:** Replaced the monolithic state machine in `_dataReceived` (complexity 9) with a dispatch table pattern. Each state's logic was extracted into its own `_handle_state_*` method, and `_dataReceived` now uses `_STATE_HANDLERS` dict lookup (complexity 3). The `relay`, `start`, and `handshake` handlers recursively call `_dataReceived(b"")` to preserve the original fall-through behavior between states.

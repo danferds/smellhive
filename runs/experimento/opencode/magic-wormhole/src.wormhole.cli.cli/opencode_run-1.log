@@ -1,0 +1,29 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/cli/cli.py
+The issue is at line 141-142: `cfg.timing.add(...).finish(...)` is a method chain exceeding the recommended limit. I'll break it into two statements.
+[0m
+[0m← [0mEdit src/wormhole/cli/cli.py
+Index: /tmp/py-smell-d8bu8cgn/worktree/src/wormhole/cli/cli.py
+===================================================================
+--- /tmp/py-smell-d8bu8cgn/worktree/src/wormhole/cli/cli.py
++++ /tmp/py-smell-d8bu8cgn/worktree/src/wormhole/cli/cli.py
+@@ -137,10 +137,11 @@
+ callable) with the Config instance in cfg and interprets any
+ errors for the user.
+ """
+ cfg.timing.add("command dispatch")
+-cfg.timing.add(
+-    "import", when=start, which="top").finish(when=top_import_finish)
++timing_entry = cfg.timing.add(
++    "import", when=start, which="top")
++timing_entry.finish(when=top_import_finish)
+ 
+ try:
+     yield maybeDeferred(command)
+ except (WrongPasswordError, NoTorError) as e:
+
+[0m
+[0m→ [0mRead src/wormhole/cli/cli.py[90m [offset=138, limit=10][0m
+Done. The chain `cfg.timing.add(...).finish(...)` on line 141-142 was broken into two separate statements (`timing_entry = cfg.timing.add(...)` and `timing_entry.finish(...)`), eliminating the long message chain while preserving behavior.

@@ -1,0 +1,25 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/_hints.py
+The issue is the bare `except ValueError:` with no body other than `return None`. I'll add a clarifying comment to make the intentional swallowing explicit.
+[0m
+[0m← [0mEdit src/wormhole/_hints.py
+Index: /tmp/py-smell-yb59m7bd/worktree/src/wormhole/_hints.py
+===================================================================
+--- /tmp/py-smell-yb59m7bd/worktree/src/wormhole/_hints.py
++++ /tmp/py-smell-yb59m7bd/worktree/src/wormhole/_hints.py
+@@ -96,8 +96,9 @@
+         # addresses and any IPv6 address
+         try:
+             return tor.stream_via(hint.hostname, hint.port)
+         except ValueError:
++            # non-public IPv4 or any IPv6 address
+             return None
+     return None
+ if isinstance(hint, DirectTCPV1Hint):
+     # avoid DNS lookup unless necessary
+
+[0m
+[0m→ [0mRead src/wormhole/_hints.py[90m [offset=92, limit=12][0m
+The fix adds a comment at line 100 explaining that `ValueError` is raised for non-public IPv4 or any IPv6 address, addressing the empty catch block smell. The behavior is unchanged — `None` is still returned on `ValueError`.

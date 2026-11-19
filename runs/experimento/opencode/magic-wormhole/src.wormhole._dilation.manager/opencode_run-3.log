@@ -1,0 +1,45 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/_dilation/manager.py[90m [offset=1020, limit=30][0m
+[0m→ [0mRead src/wormhole/_dilation/manager.py[90m [limit=40][0m
+I'll add a module-level constant `DILATION_KEY_LENGTH` and use it in `got_verified_key` to eliminate the magic number.
+[0m
+[0m← [0mEdit src/wormhole/_dilation/manager.py
+Index: /tmp/py-smell-vhpkggxs/worktree/src/wormhole/_dilation/manager.py
+===================================================================
+--- /tmp/py-smell-vhpkggxs/worktree/src/wormhole/_dilation/manager.py
++++ /tmp/py-smell-vhpkggxs/worktree/src/wormhole/_dilation/manager.py
+@@ -30,8 +30,9 @@
+ # experimentation or non-standard versions; the _order_ of versions in
+ # "can-dilate" is important!
+ # versions shall be named after wizards from the "Earthsea" series by le Guin
+ DILATION_VERSIONS = ["ged"]
++DILATION_KEY_LENGTH = 32
+ 
+ 
+ class OldPeerCannotDilateError(Exception):
+     pass
+
+[0m
+[0m← [0mEdit src/wormhole/_dilation/manager.py
+Index: /tmp/py-smell-vhpkggxs/worktree/src/wormhole/_dilation/manager.py
+===================================================================
+--- /tmp/py-smell-vhpkggxs/worktree/src/wormhole/_dilation/manager.py
++++ /tmp/py-smell-vhpkggxs/worktree/src/wormhole/_dilation/manager.py
+@@ -1031,10 +1031,9 @@
+ def got_verified_key(self, key):
+     # TODO: verify this happens before got_wormhole_versions, or add a gate
+     # to tolerate either ordering
+     purpose = b"dilation-v1"
+-    LENGTH = 32  # TODO: whatever Noise wants, I guess
+-    dilation_key = derive_key(key, purpose, LENGTH)
++    dilation_key = derive_key(key, purpose, DILATION_KEY_LENGTH)
+     if self._manager:
+         self._manager.got_dilation_key(dilation_key)
+     else:
+         self._pending_dilation_key = dilation_key
+
+[0m
+[0m→ [0mRead src/wormhole/_dilation/manager.py[90m [offset=1030, limit=15][0m
+Done. The magic number `32` was replaced with the module-level constant `DILATION_KEY_LENGTH = 32` at `manager.py:34`. The inline `LENGTH` variable was also removed since it's no longer needed.

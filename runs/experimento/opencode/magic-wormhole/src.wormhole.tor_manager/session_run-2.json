@@ -1,0 +1,599 @@
+{
+  "info": {
+    "id": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+    "slug": "proud-cactus",
+    "projectID": "f7193eb02ae4402e8154e2abbd89e1df515afeeb",
+    "directory": "/tmp/py-smell-jgys8eg9/worktree",
+    "path": "",
+    "title": "Refactor tor_manager.py code smells",
+    "agent": "build",
+    "model": {
+      "id": "deepseek/deepseek-v4-flash",
+      "providerID": "openrouter",
+      "variant": "default"
+    },
+    "version": "1.19.5",
+    "summary": {
+      "additions": 0,
+      "deletions": 0,
+      "files": 0
+    },
+    "cost": 0.002963988,
+    "tokens": {
+      "input": 15186,
+      "output": 2295,
+      "reasoning": 3865,
+      "cache": {
+        "read": 27136,
+        "write": 0
+      }
+    },
+    "permission": [
+      {
+        "permission": "question",
+        "pattern": "*",
+        "action": "deny"
+      },
+      {
+        "permission": "plan_enter",
+        "pattern": "*",
+        "action": "deny"
+      },
+      {
+        "permission": "plan_exit",
+        "pattern": "*",
+        "action": "deny"
+      }
+    ],
+    "time": {
+      "created": 1795083883941,
+      "updated": 1795083934533
+    }
+  },
+  "messages": [
+    {
+      "info": {
+        "role": "user",
+        "time": {
+          "created": 1795083883980
+        },
+        "agent": "build",
+        "model": {
+          "providerID": "openrouter",
+          "modelID": "deepseek/deepseek-v4-flash"
+        },
+        "id": "msg_1f35655cc001wQnbgTxcU2Ecrx",
+        "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX"
+      },
+      "parts": [
+        {
+          "type": "text",
+          "text": "\"Refactor the file src/wormhole/tor_manager.py to remove the code smells listed below.\nThey were reported by DPy, a static analysis tool for Python. The refactoring\nmust preserve the behavior of the program.\n\n## Code smells\n\n1. Complex method\n   - DPy: Method 'get_tor' has a cyclomatic complexity of 10, exceeding the max of 6.\n   - scope: get_tor\n   - lines: 32-116\n\n2. Long method\n   - DPy: Method 'get_tor' is too long (46 lines).\n   - scope: get_tor\n   - lines: 32-116\n\nOnly these occurrences are in scope. Edit the files in this repository directly.\n\"",
+          "id": "prt_1f35655d6001hCyosvIsXAOdzg",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f35655cc001wQnbgTxcU2Ecrx"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1f35655cc001wQnbgTxcU2Ecrx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-jgys8eg9/worktree",
+          "root": "/tmp/py-smell-jgys8eg9/worktree"
+        },
+        "cost": 0.00058221,
+        "tokens": {
+          "total": 6389,
+          "input": 6309,
+          "output": 66,
+          "reasoning": 14,
+          "cache": {
+            "write": 0,
+            "read": 0
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795083884561,
+          "completed": 1795083888095
+        },
+        "finish": "tool-calls",
+        "id": "msg_1f3565811001YQtSKN7yeKn6bm",
+        "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_1f35660020016B0iCc5jRzTgdB",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f3565811001YQtSKN7yeKn6bm"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me start by reading the file to understand the current code structure.",
+          "time": {
+            "start": 1795083886596,
+            "end": 1795083887483
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me start by reading the file to understand the current code structure.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1f3566004001n8W65Yd84W5fgR",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f3565811001YQtSKN7yeKn6bm"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_8f5548f1ada94c23b0b7115b",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-jgys8eg9/worktree/src/wormhole/tor_manager.py"
+            },
+            "output": "<path>/tmp/py-smell-jgys8eg9/worktree/src/wormhole/tor_manager.py</path>\n<type>file</type>\n<content>\n1: import sys\n2: \n3: from attr import attrib, attrs\n4: from twisted.internet.defer import inlineCallbacks\n5: from twisted.internet.endpoints import clientFromString\n6: from zope.interface.declarations import directlyProvides\n7: \n8: from . import _interfaces, errors\n9: from .timing import DebugTiming\n10: \n11: try:\n12:     import txtorcon\n13: except ImportError:\n14:     txtorcon = None\n15: \n16: \n17: @attrs\n18: class SocksOnlyTor:\n19:     _reactor = attrib()\n20: \n21:     def stream_via(self, host, port, tls=False):\n22:         return txtorcon.TorClientEndpoint(\n23:             host,\n24:             port,\n25:             socks_endpoint=None,  # tries localhost:9050 and 9150\n26:             tls=tls,\n27:             reactor=self._reactor,\n28:         )\n29: \n30: \n31: @inlineCallbacks\n32: def get_tor(reactor,\n33:             launch_tor=False,\n34:             tor_control_port=None,\n35:             timing=None,\n36:             stderr=sys.stderr):\n37:     \"\"\"\n38:     If launch_tor=True, I will try to launch a new Tor process, ask it\n39:     for its SOCKS and control ports, and use those for outbound\n40:     connections (and inbound onion-service listeners, if necessary).\n41: \n42:     Otherwise if tor_control_port is provided, I will attempt to connect\n43:     to an existing Tor's control port at the endpoint it specifies.  I'll\n44:     ask that Tor for its SOCKS port.\n45: \n46:     With no arguments, I will try to connect to an existing Tor's control\n47:     port at the usual places: [unix:/var/run/tor/control,\n48:     tcp:127.0.0.1:9051, tcp:127.0.0.1:9151].  If any are successful, I'll\n49:     ask that Tor for its SOCKS port.  If none are successful, I'll\n50:     attempt to do SOCKS to the usual places: [tcp:127.0.0.1:9050,\n51:     tcp:127.0.0.1:9150].\n52: \n53:     If I am unable to make a SOCKS connection, the initial connection to\n54:     the Rendezvous Server will fail, and the program will terminate.\n55: \n56:     Control-port connections can only succeed if I can authenticate (by\n57:     reading a cookie file named by the Tor process), so the current user\n58:     must have permission to read that file (either they started Tor, e.g.\n59:     TorBrowser, or they are in a unix group that's been given access,\n60:     e.g. debian-tor).\n61:     \"\"\"\n62:     # rationale: launching a new Tor takes a long time, so only do it if\n63:     # the user specifically asks for it with --launch-tor. Using an\n64:     # existing Tor should be much faster, but still requires general\n65:     # permission via --tor.\n66: \n67:     if not txtorcon:\n68:         raise errors.NoTorError()\n69: \n70:     if not isinstance(launch_tor, bool):  # note: False is int\n71:         raise TypeError(\"launch_tor= must be boolean\")\n72:     if not isinstance(tor_control_port, (str, type(None))):\n73:         raise TypeError(\"tor_control_port= must be str or None\")\n74:     assert tor_control_port != \"\"\n75:     if launch_tor and tor_control_port is not None:\n76:         raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n77:     timing = timing or DebugTiming()\n78: \n79:     # Connect to an existing Tor, or create a new one. If we need to\n80:     # launch an onion service, then we need a working control port (and\n81:     # authentication cookie). If we're only acting as a client, we don't\n82:     # need the control port.\n83: \n84:     if launch_tor:\n85:         print(\n86:             \" launching a new Tor process, this may take a while..\",\n87:             file=stderr)\n88:         with timing.add(\"launch tor\"):\n89:             tor = yield txtorcon.launch(reactor,\n90:                                         # data_directory=,\n91:                                         # tor_binary=,\n92:                                         )\n93:     elif tor_control_port:\n94:         with timing.add(\"find tor\"):\n95:             control_ep = clientFromString(reactor, tor_control_port)\n96:             tor = yield txtorcon.connect(reactor, control_ep)  # might raise\n97:             print(\n98:                 f\" using Tor via control port at {tor_control_port}\",\n99:                 file=stderr)\n100:     else:\n101:         # Let txtorcon look through a list of usual places. If that fails,\n102:         # we'll arrange to attempt the default SOCKS port\n103:         with timing.add(\"find tor\"):\n104:             try:\n105:                 tor = yield txtorcon.connect(reactor)\n106:                 print(\" using Tor via default control port\", file=stderr)\n107:             except Exception:\n108:                 # TODO: make this more specific. I think connect() is\n109:                 # likely to throw a reactor.connectTCP -type error, like\n110:                 # ConnectionFailed or ConnectionRefused or something\n111:                 print(\n112:                     \" unable to find default Tor control port, using SOCKS\",\n113:                     file=stderr)\n114:                 tor = SocksOnlyTor(reactor)\n115:     directlyProvides(tor, _interfaces.ITorManager)\n116:     return tor\n\n(End of file - total 116 lines)\n</content>",
+            "metadata": {
+              "preview": "import sys\n\nfrom attr import attrib, attrs\nfrom twisted.internet.defer import inlineCallbacks\nfrom twisted.internet.endpoints import clientFromString\nfrom zope.interface.declarations import directlyProvides\n\nfrom . import _interfaces, errors\nfrom .timing import DebugTiming\n\ntry:\n    import txtorcon\nexcept ImportError:\n    txtorcon = None\n\n\n@attrs\nclass SocksOnlyTor:\n    _reactor = attrib()\n",
+              "truncated": false,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-jgys8eg9/worktree/src/wormhole/tor_manager.py",
+                "text": "import sys\n\nfrom attr import attrib, attrs\nfrom twisted.internet.defer import inlineCallbacks\nfrom twisted.internet.endpoints import clientFromString\nfrom zope.interface.declarations import directlyProvides\n\nfrom . import _interfaces, errors\nfrom .timing import DebugTiming\n\ntry:\n    import txtorcon\nexcept ImportError:\n    txtorcon = None\n\n\n@attrs\nclass SocksOnlyTor:\n    _reactor = attrib()\n\n    def stream_via(self, host, port, tls=False):\n        return txtorcon.TorClientEndpoint(\n            host,\n            port,\n            socks_endpoint=None,  # tries localhost:9050 and 9150\n            tls=tls,\n            reactor=self._reactor,\n        )\n\n\n@inlineCallbacks\ndef get_tor(reactor,\n            launch_tor=False,\n            tor_control_port=None,\n            timing=None,\n            stderr=sys.stderr):\n    \"\"\"\n    If launch_tor=True, I will try to launch a new Tor process, ask it\n    for its SOCKS and control ports, and use those for outbound\n    connections (and inbound onion-service listeners, if necessary).\n\n    Otherwise if tor_control_port is provided, I will attempt to connect\n    to an existing Tor's control port at the endpoint it specifies.  I'll\n    ask that Tor for its SOCKS port.\n\n    With no arguments, I will try to connect to an existing Tor's control\n    port at the usual places: [unix:/var/run/tor/control,\n    tcp:127.0.0.1:9051, tcp:127.0.0.1:9151].  If any are successful, I'll\n    ask that Tor for its SOCKS port.  If none are successful, I'll\n    attempt to do SOCKS to the usual places: [tcp:127.0.0.1:9050,\n    tcp:127.0.0.1:9150].\n\n    If I am unable to make a SOCKS connection, the initial connection to\n    the Rendezvous Server will fail, and the program will terminate.\n\n    Control-port connections can only succeed if I can authenticate (by\n    reading a cookie file named by the Tor process), so the current user\n    must have permission to read that file (either they started Tor, e.g.\n    TorBrowser, or they are in a unix group that's been given access,\n    e.g. debian-tor).\n    \"\"\"\n    # rationale: launching a new Tor takes a long time, so only do it if\n    # the user specifically asks for it with --launch-tor. Using an\n    # existing Tor should be much faster, but still requires general\n    # permission via --tor.\n\n    if not txtorcon:\n        raise errors.NoTorError()\n\n    if not isinstance(launch_tor, bool):  # note: False is int\n        raise TypeError(\"launch_tor= must be boolean\")\n    if not isinstance(tor_control_port, (str, type(None))):\n        raise TypeError(\"tor_control_port= must be str or None\")\n    assert tor_control_port != \"\"\n    if launch_tor and tor_control_port is not None:\n        raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n    timing = timing or DebugTiming()\n\n    # Connect to an existing Tor, or create a new one. If we need to\n    # launch an onion service, then we need a working control port (and\n    # authentication cookie). If we're only acting as a client, we don't\n    # need the control port.\n\n    if launch_tor:\n        print(\n            \" launching a new Tor process, this may take a while..\",\n            file=stderr)\n        with timing.add(\"launch tor\"):\n            tor = yield txtorcon.launch(reactor,\n                                        # data_directory=,\n                                        # tor_binary=,\n                                        )\n    elif tor_control_port:\n        with timing.add(\"find tor\"):\n            control_ep = clientFromString(reactor, tor_control_port)\n            tor = yield txtorcon.connect(reactor, control_ep)  # might raise\n            print(\n                f\" using Tor via control port at {tor_control_port}\",\n                file=stderr)\n    else:\n        # Let txtorcon look through a list of usual places. If that fails,\n        # we'll arrange to attempt the default SOCKS port\n        with timing.add(\"find tor\"):\n            try:\n                tor = yield txtorcon.connect(reactor)\n                print(\" using Tor via default control port\", file=stderr)\n            except Exception:\n                # TODO: make this more specific. I think connect() is\n                # likely to throw a reactor.connectTCP -type error, like\n                # ConnectionFailed or ConnectionRefused or something\n                print(\n                    \" unable to find default Tor control port, using SOCKS\",\n                    file=stderr)\n                tor = SocksOnlyTor(reactor)\n    directlyProvides(tor, _interfaces.ITorManager)\n    return tor",
+                "lineStart": 1,
+                "lineEnd": 116,
+                "totalLines": 116,
+                "truncated": false
+              }
+            },
+            "title": "src/wormhole/tor_manager.py",
+            "time": {
+              "start": 1795083887480,
+              "end": 1795083888082
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me start by reading the file to understand the current code structure.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1f356636b001a6h4swGFffQLCW",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f3565811001YQtSKN7yeKn6bm"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 6389,
+            "input": 6309,
+            "output": 66,
+            "reasoning": 14,
+            "cache": {
+              "write": 0,
+              "read": 0
+            }
+          },
+          "cost": 0.00058221,
+          "id": "prt_1f35665d70019f936mnEYZjxo8",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f3565811001YQtSKN7yeKn6bm"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1f35655cc001wQnbgTxcU2Ecrx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-jgys8eg9/worktree",
+          "root": "/tmp/py-smell-jgys8eg9/worktree"
+        },
+        "cost": 0.001252602,
+        "tokens": {
+          "total": 13316,
+          "input": 1655,
+          "output": 1946,
+          "reasoning": 3571,
+          "cache": {
+            "write": 0,
+            "read": 6144
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795083888102,
+          "completed": 1795083927515
+        },
+        "finish": "tool-calls",
+        "id": "msg_1f35665e5001SzybU4aGqvgv2u",
+        "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_1f3566ac3001MOLxsMAErZ7uqA",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f35665e5001SzybU4aGqvgv2u"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me analyze the code smells:\n\n1. **Complex method** - cyclomatic complexity of 10, exceeding max of 6\n2. **Long method** - 46 lines (from line 32 to 116, that's 85 lines including docstring, or about 46 lines of actual code)\n\nLooking at the `get_tor` function, I can see several ways to break it down:\n\nThe function has three main branches based on how to connect to Tor:\n1. `launch_tor` - launch a new Tor process\n2. `tor_control_port` - connect via specified control port\n3. `else` - try default control ports, fall back to SOCKS\n\nI can extract:\n- Input validation into a separate method\n- Each of the three branches into separate methods\n\nLet me think about the cyclomatic complexity. The current method has:\n1. `if not txtorcon` - 1\n2. `if not isinstance(launch_tor, bool)` - 2\n3. `if not isinstance(tor_control_port, (str, type(None)))` - 3\n4. `if launch_tor and tor_control_port is not None` - 4\n5. `if launch_tor` - 5\n6. `elif tor_control_port` - 6\n7. `else` - not counted\n8. `try` inside else - 7 (or is try counted differently?)\n9. `except Exception` - 8\n\nActually, cyclomatic complexity for Python: base = 1, plus 1 for each:\n- `if`, `elif` (but not `else`)\n- `for`, `while`\n- `and`, `or`\n- `except`\n- `with` (maybe not in all tools)\n\nLet me be more careful:\n1. `if not txtorcon` - +1\n2. `if not isinstance(launch_tor, bool)` - +1\n3. `if not isinstance(tor_control_port, ...)` - +1\n4. `if launch_tor and tor_control_port is not None` - +2 (if + and)\n5. `if launch_tor` - +1\n6. `elif tor_control_port` - +1\n7. `try:` - +1\n8. `except Exception` - +1\n9. The `and` in `tor_control_port is not None` - already counted\n\nTotal: 1 + 8 = 9... Hmm, DPy says 10. Let me recount.\n\nActually, let me look at this differently. The `and` in `if launch_tor and tor_control_port is not None` adds 1 more. So:\n\nBase: 1\n- `if not txtorcon`: +1 = 2\n- `if not isinstance(launch_tor, bool)`: +1 = 3\n- `if not isinstance(tor_control_port, (str, type(None)))`: +1 = 4\n- `if launch_tor and tor_control_port is not None`: +2 (if + and) = 6\n- `if launch_tor`: +1 = 7\n- `elif tor_control_port`: +1 = 8\n- `try:`: +1 = 9\n- `except Exception`: +1 = 10\n\nYes, 10. To reduce to <= 6, I need to extract some of this logic.\n\nLet me plan the refactoring:\n\n1. Extract input validation to a helper function `_validate_get_tor_args` or similar\n2. Extract each of the three connection strategies into their own functions\n\nAfter extraction, the main `get_tor` function would have complexity:\n- `if not txtorcon` - 1\n- `if launch_tor` - 1\n- `elif tor_control_port` - 1\n- `else` - not counted\n\nThat's base 1 + 3 = 4, well under 6.\n\nBut each helper would also have its own complexity. Let me design this:\n\n**Helper 1: `_validate_get_tor_args`** - validates inputs\n- `if not isinstance(launch_tor, bool)` - +1\n- `if not isinstance(tor_control_port, (str, type(None)))` - +1\n- `if launch_tor and tor_control_port is not None` - +2 (if + and)\n- base 1 + 4 = 5, under 6. Good.\n\n**Helper 2: `_connect_launch_tor`** - launches new Tor\n- `with timing.add` - might count\n- base 1 + 1 (yield maybe?) = under 6. Fine.\n\nActually, let me think about what makes the most sense. I'll extract:\n\n1. Input validation into `_validate_get_tor_args`\n2. Each branch into its own method\n\nLet me design the extracted functions:\n\n```python\ndef _validate_get_tor_args(launch_tor, tor_control_port):\n    if not isinstance(launch_tor, bool):\n        raise TypeError(\"launch_tor= must be boolean\")\n    if not isinstance(tor_control_port, (str, type(None))):\n        raise TypeError(\"tor_control_port= must be str or None\")\n    assert tor_control_port != \"\"\n    if launch_tor and tor_control_port is not None:\n        raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n\n\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        return txtorcon.launch(reactor)\n\n\ndef _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        tor = txtorcon.connect(reactor, control_ep)\n        print(f\" using Tor via control port at {tor_control_port}\", file=stderr)\n        return tor\n\n\ndef _connect_default(reactor, timing, stderr):\n    with timing.add(\"find tor\"):\n        try:\n            tor = txtorcon.connect(reactor)\n            print(\" using Tor via default control port\", file=stderr)\n            return tor\n        except Exception:\n            print(\" unable to find default Tor control port, using SOCKS\", file=stderr)\n            return SocksOnlyTor(reactor)\n```\n\nWait, but the yield is important. These are inlineCallbacks functions. So the extracted methods need to be generators that yield too, or I need to handle the Deferreds differently.\n\nActually, with `@inlineCallbacks`, `yield` on a Deferred returns the result. The sub-functions can also be `@inlineCallbacks` and yield, or they can just return Deferreds.\n\nLooking at the code:\n- `txtorcon.launch(reactor, ...)` returns a Deferred\n- `txtorcon.connect(reactor, control_ep)` returns a Deferred\n- `txtorcon.connect(reactor)` returns a Deferred\n\nSo the extracted functions can just return the Deferred directly, and the main function can yield them. Or I can make them `@inlineCallbacks` too.\n\nLet me keep it simple - make the sub-functions return Deferreds (or be inlineCallbacks if they need to yield themselves).\n\nActually, looking more carefully:\n- `_launch_new_tor`: `tor = yield txtorcon.launch(...)` - the function yields, waits for the Deferred, then assigns to tor\n- `_connect_via_control_port`: similar pattern\n- `_connect_default`: similar pattern, with try/except\n\nFor `_launch_new_tor`, I can just return `txtorcon.launch(...)` as a Deferred, and the caller yields it.\nFor `_connect_via_control_port`, same - return the Deferred from `txtorcon.connect(...)`.\nFor `_connect_default`, I need the try/except, so I'll use `@inlineCallbacks`.\n\nWait, actually, for `_connect_default`, the `except` clause creates `SocksOnlyTor(reactor)` directly (not a Deferred). So if I just return `txtorcon.connect(reactor)`, the exception would propagate to the caller. I need to handle it in the helper.\n\nLet me make `_connect_default` an `@inlineCallbacks` function:\n\n```python\n@inlineCallbacks\ndef _connect_default(reactor, timing, stderr):\n    with timing.add(\"find tor\"):\n        try:\n            tor = yield txtorcon.connect(reactor)\n            print(\" using Tor via default control port\", file=stderr)\n            return tor\n        except Exception:\n            print(\" unable to find default Tor control port, using SOCKS\", file=stderr)\n            return SocksOnlyTor(reactor)\n```\n\nFor the others, I can keep them simple since they don't need error handling:\n\n```python\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        return txtorcon.launch(reactor)\n\ndef _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        print(f\" using Tor via control port at {tor_control_port}\", file=stderr)\n        return txtorcon.connect(reactor, control_ep)\n```\n\nWait, but the print in `_connect_via_control_port` happens after the connection succeeds. Let me look again:\n\n```python\nelif tor_control_port:\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        tor = yield txtorcon.connect(reactor, control_ep)  # might raise\n        print(\n            f\" using Tor via control port at {tor_control_port}\",\n            file=stderr)\n```\n\nThe print happens AFTER the yield, meaning after the connection succeeds. So I need to make this an `@inlineCallbacks` function too, or use a callback. Let me make it inlineCallbacks:\n\n```python\n@inlineCallbacks\ndef _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        tor = yield txtorcon.connect(reactor, control_ep)\n        print(f\" using Tor via control port at {tor_control_port}\", file=stderr)\n        return tor\n```\n\nAnd `_launch_new_tor` doesn't have anything after the yield except the context manager exit, so:\n\n```python\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        return txtorcon.launch(reactor)\n```\n\nThis should work - the Deferred from `txtorcon.launch` is returned, and the `with` block is exited immediately since it's not actually waiting. Wait, but with `inlineCallbacks`, the generator is paused at `yield`, so the `with` block is active during the async operation. If I just return the Deferred, the `with` block exits immediately.\n\nHmm, but looking at the original code:\n```python\nwith timing.add(\"launch tor\"):\n    tor = yield txtorcon.launch(reactor, ...)\n```\n\nThe `with timing.add(...)` wraps the entire async operation. If I move this to a helper and return the Deferred, the `with` block would close before the Deferred completes.\n\nSo for `_launch_new_tor`, I should use `@inlineCallbacks` too:\n\n```python\n@inlineCallbacks\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        tor = yield txtorcon.launch(reactor)\n    return tor\n```\n\nOK, let me plan the final structure:\n\n```python\n@inlineCallbacks\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        tor = yield txtorcon.launch(reactor)\n    return tor\n\n\n@inlineCallbacks\ndef _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        tor = yield txtorcon.connect(reactor, control_ep)\n        print(f\" using Tor via control port at {tor_control_port}\", file=stderr)\n    return tor\n\n\n@inlineCallbacks\ndef _connect_default(reactor, timing, stderr):\n    with timing.add(\"find tor\"):\n        try:\n            tor = yield txtorcon.connect(reactor)\n            print(\" using Tor via default control port\", file=stderr)\n            return tor\n        except Exception:\n            print(\" unable to find default Tor control port, using SOCKS\", file=stderr)\n            return SocksOnlyTor(reactor)\n\n\ndef _validate_get_tor_args(launch_tor, tor_control_port):\n    if not isinstance(launch_tor, bool):\n        raise TypeError(\"launch_tor= must be boolean\")\n    if not isinstance(tor_control_port, (str, type(None))):\n        raise TypeError(\"tor_control_port= must be str or None\")\n    assert tor_control_port != \"\"\n    if launch_tor and tor_control_port is not None:\n        raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n\n\n@inlineCallbacks\ndef get_tor(reactor,\n            launch_tor=False,\n            tor_control_port=None,\n            timing=None,\n            stderr=sys.stderr):\n    if not txtorcon:\n        raise errors.NoTorError()\n\n    _validate_get_tor_args(launch_tor, tor_control_port)\n    timing = timing or DebugTiming()\n\n    if launch_tor:\n        tor = yield _launch_new_tor(reactor, timing, stderr)\n    elif tor_control_port:\n        tor = yield _connect_via_control_port(reactor, tor_control_port, timing, stderr)\n    else:\n        tor = yield _connect_default(reactor, timing, stderr)\n\n    directlyProvides(tor, _interfaces.ITorManager)\n    return tor\n```\n\nLet me check the cyclomatic complexity of the new `get_tor`:\n- Base: 1\n- `if not txtorcon`: +1 = 2\n- `if launch_tor`: +1 = 3\n- `elif tor_control_port`: +1 = 4\n- Total: 4, well under 6.\n\nAnd `_validate_get_tor_args`:\n- Base: 1\n- `if not isinstance(launch_tor, bool)`: +1 = 2\n- `if not isinstance(tor_control_port, (str, type(None)))`: +1 = 3\n- `if launch_tor and tor_control_port is not None`: +2 (if + and) = 5\n- Total: 5, under 6. Good.\n\n`_connect_default`:\n- Base: 1\n- `try`: +1 = 2\n- `except Exception`: +1 = 3\n- Total: 3, under 6. Good.\n\nThe other two helpers have base 1 complexity each (no branches).\n\nLine count: the original `get_tor` is 85 lines (32-116). The new `get_tor` would be much shorter. Let me count the helper lines too, but each individual function is under the limit.\n\nNow let me think about whether I need `from twisted.internet.defer import inlineCallbacks` - it's already imported. Good.\n\nLet me now write the edit.",
+          "time": {
+            "start": 1795083889362,
+            "end": 1795083916037
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me analyze the code smells:\n\n1. **Complex method** - cyclomatic complexity of 10, exceeding max of 6\n2. **Long method** - 46 lines (from line 32 to 116, that's 85 lines including docstring, or about 46 lines of actual code)\n\nLooking at the `get_tor` function, I can see several ways to break it down:\n\nThe function has three main branches based on how to connect to Tor:\n1. `launch_tor` - launch a new Tor process\n2. `tor_control_port` - connect via specified control port\n3. `else` - try default control ports, fall back to SOCKS\n\nI can extract:\n- Input validation into a separate method\n- Each of the three branches into separate methods\n\nLet me think about the cyclomatic complexity. The current method has:\n1. `if not txtorcon` - 1\n2. `if not isinstance(launch_tor, bool)` - 2\n3. `if not isinstance(tor_control_port, (str, type(None)))` - 3\n4. `if launch_tor and tor_control_port is not None` - 4\n5. `if launch_tor` - 5\n6. `elif tor_control_port` - 6\n7. `else` - not counted\n8. `try` inside else - 7 (or is try counted differently?)\n9. `except Exception` - 8\n\nActually, cyclomatic complexity for Python: base = 1, plus 1 for each:\n- `if`, `elif` (but not `else`)\n- `for`, `while`\n- `and`, `or`\n- `except`\n- `with` (maybe not in all tools)\n\nLet me be more careful:\n1. `if not txtorcon` - +1\n2. `if not isinstance(launch_tor, bool)` - +1\n3. `if not isinstance(tor_control_port, ...)` - +1\n4. `if launch_tor and tor_control_port is not None` - +2 (if + and)\n5. `if launch_tor` - +1\n6. `elif tor_control_port` - +1\n7. `try:` - +1\n8. `except Exception` - +1\n9. The `and` in `tor_control_port is not None` - already counted\n\nTotal: 1 + 8 = 9... Hmm, DPy says 10. Let me recount.\n\nActually, let me look at this differently. The `and` in `if launch_tor and tor_control_port is not None` adds 1 more. So:\n\nBase: 1\n- `if not txtorcon`: +1 = 2\n- `if not isinstance(launch_tor, bool)`: +1 = 3\n- `if not isinstance(tor_control_port, (str, type(None)))`: +1 = 4\n- `if launch_tor and tor_control_port is not None`: +2 (if + and) = 6\n- `if launch_tor`: +1 = 7\n- `elif tor_control_port`: +1 = 8\n- `try:`: +1 = 9\n- `except Exception`: +1 = 10\n\nYes, 10. To reduce to <= 6, I need to extract some of this logic.\n\nLet me plan the refactoring:\n\n1. Extract input validation to a helper function `_validate_get_tor_args` or similar\n2. Extract each of the three connection strategies into their own functions\n\nAfter extraction, the main `get_tor` function would have complexity:\n- `if not txtorcon` - 1\n- `if launch_tor` - 1\n- `elif tor_control_port` - 1\n- `else` - not counted\n\nThat's base 1 + 3 = 4, well under 6.\n\nBut each helper would also have its own complexity. Let me design this:\n\n**Helper 1: `_validate_get_tor_args`** - validates inputs\n- `if not isinstance(launch_tor, bool)` - +1\n- `if not isinstance(tor_control_port, (str, type(None)))` - +1\n- `if launch_tor and tor_control_port is not None` - +2 (if + and)\n- base 1 + 4 = 5, under 6. Good.\n\n**Helper 2: `_connect_launch_tor`** - launches new Tor\n- `with timing.add` - might count\n- base 1 + 1 (yield maybe?) = under 6. Fine.\n\nActually, let me think about what makes the most sense. I'll extract:\n\n1. Input validation into `_validate_get_tor_args`\n2. Each branch into its own method\n\nLet me design the extracted functions:\n\n```python\ndef _validate_get_tor_args(launch_tor, tor_control_port):\n    if not isinstance(launch_tor, bool):\n        raise TypeError(\"launch_tor= must be boolean\")\n    if not isinstance(tor_control_port, (str, type(None))):\n        raise TypeError(\"tor_control_port= must be str or None\")\n    assert tor_control_port != \"\"\n    if launch_tor and tor_control_port is not None:\n        raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n\n\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        return txtorcon.launch(reactor)\n\n\ndef _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        tor = txtorcon.connect(reactor, control_ep)\n        print(f\" using Tor via control port at {tor_control_port}\", file=stderr)\n        return tor\n\n\ndef _connect_default(reactor, timing, stderr):\n    with timing.add(\"find tor\"):\n        try:\n            tor = txtorcon.connect(reactor)\n            print(\" using Tor via default control port\", file=stderr)\n            return tor\n        except Exception:\n            print(\" unable to find default Tor control port, using SOCKS\", file=stderr)\n            return SocksOnlyTor(reactor)\n```\n\nWait, but the yield is important. These are inlineCallbacks functions. So the extracted methods need to be generators that yield too, or I need to handle the Deferreds differently.\n\nActually, with `@inlineCallbacks`, `yield` on a Deferred returns the result. The sub-functions can also be `@inlineCallbacks` and yield, or they can just return Deferreds.\n\nLooking at the code:\n- `txtorcon.launch(reactor, ...)` returns a Deferred\n- `txtorcon.connect(reactor, control_ep)` returns a Deferred\n- `txtorcon.connect(reactor)` returns a Deferred\n\nSo the extracted functions can just return the Deferred directly, and the main function can yield them. Or I can make them `@inlineCallbacks` too.\n\nLet me keep it simple - make the sub-functions return Deferreds (or be inlineCallbacks if they need to yield themselves).\n\nActually, looking more carefully:\n- `_launch_new_tor`: `tor = yield txtorcon.launch(...)` - the function yields, waits for the Deferred, then assigns to tor\n- `_connect_via_control_port`: similar pattern\n- `_connect_default`: similar pattern, with try/except\n\nFor `_launch_new_tor`, I can just return `txtorcon.launch(...)` as a Deferred, and the caller yields it.\nFor `_connect_via_control_port`, same - return the Deferred from `txtorcon.connect(...)`.\nFor `_connect_default`, I need the try/except, so I'll use `@inlineCallbacks`.\n\nWait, actually, for `_connect_default`, the `except` clause creates `SocksOnlyTor(reactor)` directly (not a Deferred). So if I just return `txtorcon.connect(reactor)`, the exception would propagate to the caller. I need to handle it in the helper.\n\nLet me make `_connect_default` an `@inlineCallbacks` function:\n\n```python\n@inlineCallbacks\ndef _connect_default(reactor, timing, stderr):\n    with timing.add(\"find tor\"):\n        try:\n            tor = yield txtorcon.connect(reactor)\n            print(\" using Tor via default control port\", file=stderr)\n            return tor\n        except Exception:\n            print(\" unable to find default Tor control port, using SOCKS\", file=stderr)\n            return SocksOnlyTor(reactor)\n```\n\nFor the others, I can keep them simple since they don't need error handling:\n\n```python\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        return txtorcon.launch(reactor)\n\ndef _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        print(f\" using Tor via control port at {tor_control_port}\", file=stderr)\n        return txtorcon.connect(reactor, control_ep)\n```\n\nWait, but the print in `_connect_via_control_port` happens after the connection succeeds. Let me look again:\n\n```python\nelif tor_control_port:\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        tor = yield txtorcon.connect(reactor, control_ep)  # might raise\n        print(\n            f\" using Tor via control port at {tor_control_port}\",\n            file=stderr)\n```\n\nThe print happens AFTER the yield, meaning after the connection succeeds. So I need to make this an `@inlineCallbacks` function too, or use a callback. Let me make it inlineCallbacks:\n\n```python\n@inlineCallbacks\ndef _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        tor = yield txtorcon.connect(reactor, control_ep)\n        print(f\" using Tor via control port at {tor_control_port}\", file=stderr)\n        return tor\n```\n\nAnd `_launch_new_tor` doesn't have anything after the yield except the context manager exit, so:\n\n```python\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        return txtorcon.launch(reactor)\n```\n\nThis should work - the Deferred from `txtorcon.launch` is returned, and the `with` block is exited immediately since it's not actually waiting. Wait, but with `inlineCallbacks`, the generator is paused at `yield`, so the `with` block is active during the async operation. If I just return the Deferred, the `with` block exits immediately.\n\nHmm, but looking at the original code:\n```python\nwith timing.add(\"launch tor\"):\n    tor = yield txtorcon.launch(reactor, ...)\n```\n\nThe `with timing.add(...)` wraps the entire async operation. If I move this to a helper and return the Deferred, the `with` block would close before the Deferred completes.\n\nSo for `_launch_new_tor`, I should use `@inlineCallbacks` too:\n\n```python\n@inlineCallbacks\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        tor = yield txtorcon.launch(reactor)\n    return tor\n```\n\nOK, let me plan the final structure:\n\n```python\n@inlineCallbacks\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        tor = yield txtorcon.launch(reactor)\n    return tor\n\n\n@inlineCallbacks\ndef _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        tor = yield txtorcon.connect(reactor, control_ep)\n        print(f\" using Tor via control port at {tor_control_port}\", file=stderr)\n    return tor\n\n\n@inlineCallbacks\ndef _connect_default(reactor, timing, stderr):\n    with timing.add(\"find tor\"):\n        try:\n            tor = yield txtorcon.connect(reactor)\n            print(\" using Tor via default control port\", file=stderr)\n            return tor\n        except Exception:\n            print(\" unable to find default Tor control port, using SOCKS\", file=stderr)\n            return SocksOnlyTor(reactor)\n\n\ndef _validate_get_tor_args(launch_tor, tor_control_port):\n    if not isinstance(launch_tor, bool):\n        raise TypeError(\"launch_tor= must be boolean\")\n    if not isinstance(tor_control_port, (str, type(None))):\n        raise TypeError(\"tor_control_port= must be str or None\")\n    assert tor_control_port != \"\"\n    if launch_tor and tor_control_port is not None:\n        raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n\n\n@inlineCallbacks\ndef get_tor(reactor,\n            launch_tor=False,\n            tor_control_port=None,\n            timing=None,\n            stderr=sys.stderr):\n    if not txtorcon:\n        raise errors.NoTorError()\n\n    _validate_get_tor_args(launch_tor, tor_control_port)\n    timing = timing or DebugTiming()\n\n    if launch_tor:\n        tor = yield _launch_new_tor(reactor, timing, stderr)\n    elif tor_control_port:\n        tor = yield _connect_via_control_port(reactor, tor_control_port, timing, stderr)\n    else:\n        tor = yield _connect_default(reactor, timing, stderr)\n\n    directlyProvides(tor, _interfaces.ITorManager)\n    return tor\n```\n\nLet me check the cyclomatic complexity of the new `get_tor`:\n- Base: 1\n- `if not txtorcon`: +1 = 2\n- `if launch_tor`: +1 = 3\n- `elif tor_control_port`: +1 = 4\n- Total: 4, well under 6.\n\nAnd `_validate_get_tor_args`:\n- Base: 1\n- `if not isinstance(launch_tor, bool)`: +1 = 2\n- `if not isinstance(tor_control_port, (str, type(None)))`: +1 = 3\n- `if launch_tor and tor_control_port is not None`: +2 (if + and) = 5\n- Total: 5, under 6. Good.\n\n`_connect_default`:\n- Base: 1\n- `try`: +1 = 2\n- `except Exception`: +1 = 3\n- Total: 3, under 6. Good.\n\nThe other two helpers have base 1 complexity each (no branches).\n\nLine count: the original `get_tor` is 85 lines (32-116). The new `get_tor` would be much shorter. Let me count the helper lines too, but each individual function is under the limit.\n\nNow let me think about whether I need `from twisted.internet.defer import inlineCallbacks` - it's already imported. Good.\n\nLet me now write the edit.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1f3566ad2001LcPj4kTCnH7eH3",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f35665e5001SzybU4aGqvgv2u"
+        },
+        {
+          "type": "text",
+          "text": "I'll refactor `get_tor` by extracting input validation and each connection strategy into separate helper functions.\n\n",
+          "time": {
+            "start": 1795083916046,
+            "end": 1795083927473
+          },
+          "id": "prt_1f356d30e001NPQZVmM12bPBx9",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f35665e5001SzybU4aGqvgv2u"
+        },
+        {
+          "type": "tool",
+          "tool": "edit",
+          "callID": "call_0c937e17b2b04505bffb0b31",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-jgys8eg9/worktree/src/wormhole/tor_manager.py",
+              "oldString": "@inlineCallbacks\ndef get_tor(reactor,\n            launch_tor=False,\n            tor_control_port=None,\n            timing=None,\n            stderr=sys.stderr):\n    \"\"\"\n    If launch_tor=True, I will try to launch a new Tor process, ask it\n    for its SOCKS and control ports, and use those for outbound\n    connections (and inbound onion-service listeners, if necessary).\n\n    Otherwise if tor_control_port is provided, I will attempt to connect\n    to an existing Tor's control port at the endpoint it specifies.  I'll\n    ask that Tor for its SOCKS port.\n\n    With no arguments, I will try to connect to an existing Tor's control\n    port at the usual places: [unix:/var/run/tor/control,\n    tcp:127.0.0.1:9051, tcp:127.0.0.1:9151].  If any are successful, I'll\n    ask that Tor for its SOCKS port.  If none are successful, I'll\n    attempt to do SOCKS to the usual places: [tcp:127.0.0.1:9050,\n    tcp:127.0.0.1:9150].\n\n    If I am unable to make a SOCKS connection, the initial connection to\n    the Rendezvous Server will fail, and the program will terminate.\n\n    Control-port connections can only succeed if I can authenticate (by\n    reading a cookie file named by the Tor process), so the current user\n    must have permission to read that file (either they started Tor, e.g.\n    TorBrowser, or they are in a unix group that's been given access,\n    e.g. debian-tor).\n    \"\"\"\n    # rationale: launching a new Tor takes a long time, so only do it if\n    # the user specifically asks for it with --launch-tor. Using an\n    # existing Tor should be much faster, but still requires general\n    # permission via --tor.\n\n    if not txtorcon:\n        raise errors.NoTorError()\n\n    if not isinstance(launch_tor, bool):  # note: False is int\n        raise TypeError(\"launch_tor= must be boolean\")\n    if not isinstance(tor_control_port, (str, type(None))):\n        raise TypeError(\"tor_control_port= must be str or None\")\n    assert tor_control_port != \"\"\n    if launch_tor and tor_control_port is not None:\n        raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n    timing = timing or DebugTiming()\n\n    # Connect to an existing Tor, or create a new one. If we need to\n    # launch an onion service, then we need a working control port (and\n    # authentication cookie). If we're only acting as a client, we don't\n    # need the control port.\n\n    if launch_tor:\n        print(\n            \" launching a new Tor process, this may take a while..\",\n            file=stderr)\n        with timing.add(\"launch tor\"):\n            tor = yield txtorcon.launch(reactor,\n                                        # data_directory=,\n                                        # tor_binary=,\n                                        )\n    elif tor_control_port:\n        with timing.add(\"find tor\"):\n            control_ep = clientFromString(reactor, tor_control_port)\n            tor = yield txtorcon.connect(reactor, control_ep)  # might raise\n            print(\n                f\" using Tor via control port at {tor_control_port}\",\n                file=stderr)\n    else:\n        # Let txtorcon look through a list of usual places. If that fails,\n        # we'll arrange to attempt the default SOCKS port\n        with timing.add(\"find tor\"):\n            try:\n                tor = yield txtorcon.connect(reactor)\n                print(\" using Tor via default control port\", file=stderr)\n            except Exception:\n                # TODO: make this more specific. I think connect() is\n                # likely to throw a reactor.connectTCP -type error, like\n                # ConnectionFailed or ConnectionRefused or something\n                print(\n                    \" unable to find default Tor control port, using SOCKS\",\n                    file=stderr)\n                tor = SocksOnlyTor(reactor)\n    directlyProvides(tor, _interfaces.ITorManager)\n    return tor",
+              "newString": "def _validate_get_tor_args(launch_tor, tor_control_port):\n    if not isinstance(launch_tor, bool):\n        raise TypeError(\"launch_tor= must be boolean\")\n    if not isinstance(tor_control_port, (str, type(None))):\n        raise TypeError(\"tor_control_port= must be str or None\")\n    assert tor_control_port != \"\"\n    if launch_tor and tor_control_port is not None:\n        raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n\n\n@inlineCallbacks\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\n        \" launching a new Tor process, this may take a while..\",\n        file=stderr)\n    with timing.add(\"launch tor\"):\n        tor = yield txtorcon.launch(reactor)\n    return tor\n\n\n@inlineCallbacks\ndef _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        tor = yield txtorcon.connect(reactor, control_ep)\n        print(\n            f\" using Tor via control port at {tor_control_port}\",\n            file=stderr)\n    return tor\n\n\n@inlineCallbacks\ndef _connect_default(reactor, timing, stderr):\n    with timing.add(\"find tor\"):\n        try:\n            tor = yield txtorcon.connect(reactor)\n            print(\" using Tor via default control port\", file=stderr)\n            return tor\n        except Exception:\n            print(\n                \" unable to find default Tor control port, using SOCKS\",\n                file=stderr)\n            return SocksOnlyTor(reactor)\n\n\n@inlineCallbacks\ndef get_tor(reactor,\n            launch_tor=False,\n            tor_control_port=None,\n            timing=None,\n            stderr=sys.stderr):\n    \"\"\"\n    If launch_tor=True, I will try to launch a new Tor process, ask it\n    for its SOCKS and control ports, and use those for outbound\n    connections (and inbound onion-service listeners, if necessary).\n\n    Otherwise if tor_control_port is provided, I will attempt to connect\n    to an existing Tor's control port at the endpoint it specifies.  I'll\n    ask that Tor for its SOCKS port.\n\n    With no arguments, I will try to connect to an existing Tor's control\n    port at the usual places: [unix:/var/run/tor/control,\n    tcp:127.0.0.1:9051, tcp:127.0.0.1:9151].  If any are successful, I'll\n    ask that Tor for its SOCKS port.  If none are successful, I'll\n    attempt to do SOCKS to the usual places: [tcp:127.0.0.1:9050,\n    tcp:127.0.0.1:9150].\n\n    If I am unable to make a SOCKS connection, the initial connection to\n    the Rendezvous Server will fail, and the program will terminate.\n\n    Control-port connections can only succeed if I can authenticate (by\n    reading a cookie file named by the Tor process), so the current user\n    must have permission to read that file (either they started Tor, e.g.\n    TorBrowser, or they are in a unix group that's been given access,\n    e.g. debian-tor).\n    \"\"\"\n    if not txtorcon:\n        raise errors.NoTorError()\n\n    _validate_get_tor_args(launch_tor, tor_control_port)\n    timing = timing or DebugTiming()\n\n    if launch_tor:\n        tor = yield _launch_new_tor(reactor, timing, stderr)\n    elif tor_control_port:\n        tor = yield _connect_via_control_port(reactor, tor_control_port, timing, stderr)\n    else:\n        tor = yield _connect_default(reactor, timing, stderr)\n\n    directlyProvides(tor, _interfaces.ITorManager)\n    return tor"
+            },
+            "output": "Edit applied successfully.",
+            "metadata": {
+              "diagnostics": {},
+              "diff": "Index: /tmp/py-smell-jgys8eg9/worktree/src/wormhole/tor_manager.py\n===================================================================\n--- /tmp/py-smell-jgys8eg9/worktree/src/wormhole/tor_manager.py\n+++ /tmp/py-smell-jgys8eg9/worktree/src/wormhole/tor_manager.py\n@@ -27,9 +27,54 @@\n             reactor=self._reactor,\n         )\n \n \n+def _validate_get_tor_args(launch_tor, tor_control_port):\n+    if not isinstance(launch_tor, bool):\n+        raise TypeError(\"launch_tor= must be boolean\")\n+    if not isinstance(tor_control_port, (str, type(None))):\n+        raise TypeError(\"tor_control_port= must be str or None\")\n+    assert tor_control_port != \"\"\n+    if launch_tor and tor_control_port is not None:\n+        raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n+\n+\n @inlineCallbacks\n+def _launch_new_tor(reactor, timing, stderr):\n+    print(\n+        \" launching a new Tor process, this may take a while..\",\n+        file=stderr)\n+    with timing.add(\"launch tor\"):\n+        tor = yield txtorcon.launch(reactor)\n+    return tor\n+\n+\n+@inlineCallbacks\n+def _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n+    with timing.add(\"find tor\"):\n+        control_ep = clientFromString(reactor, tor_control_port)\n+        tor = yield txtorcon.connect(reactor, control_ep)\n+        print(\n+            f\" using Tor via control port at {tor_control_port}\",\n+            file=stderr)\n+    return tor\n+\n+\n+@inlineCallbacks\n+def _connect_default(reactor, timing, stderr):\n+    with timing.add(\"find tor\"):\n+        try:\n+            tor = yield txtorcon.connect(reactor)\n+            print(\" using Tor via default control port\", file=stderr)\n+            return tor\n+        except Exception:\n+            print(\n+                \" unable to find default Tor control port, using SOCKS\",\n+                file=stderr)\n+            return SocksOnlyTor(reactor)\n+\n+\n+@inlineCallbacks\n def get_tor(reactor,\n             launch_tor=False,\n             tor_control_port=None,\n             timing=None,\n@@ -58,59 +103,19 @@\n     must have permission to read that file (either they started Tor, e.g.\n     TorBrowser, or they are in a unix group that's been given access,\n     e.g. debian-tor).\n     \"\"\"\n-    # rationale: launching a new Tor takes a long time, so only do it if\n-    # the user specifically asks for it with --launch-tor. Using an\n-    # existing Tor should be much faster, but still requires general\n-    # permission via --tor.\n-\n     if not txtorcon:\n         raise errors.NoTorError()\n \n-    if not isinstance(launch_tor, bool):  # note: False is int\n-        raise TypeError(\"launch_tor= must be boolean\")\n-    if not isinstance(tor_control_port, (str, type(None))):\n-        raise TypeError(\"tor_control_port= must be str or None\")\n-    assert tor_control_port != \"\"\n-    if launch_tor and tor_control_port is not None:\n-        raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n+    _validate_get_tor_args(launch_tor, tor_control_port)\n     timing = timing or DebugTiming()\n \n-    # Connect to an existing Tor, or create a new one. If we need to\n-    # launch an onion service, then we need a working control port (and\n-    # authentication cookie). If we're only acting as a client, we don't\n-    # need the control port.\n-\n     if launch_tor:\n-        print(\n-            \" launching a new Tor process, this may take a while..\",\n-            file=stderr)\n-        with timing.add(\"launch tor\"):\n-            tor = yield txtorcon.launch(reactor,\n-                                        # data_directory=,\n-                                        # tor_binary=,\n-                                        )\n+        tor = yield _launch_new_tor(reactor, timing, stderr)\n     elif tor_control_port:\n-        with timing.add(\"find tor\"):\n-            control_ep = clientFromString(reactor, tor_control_port)\n-            tor = yield txtorcon.connect(reactor, control_ep)  # might raise\n-            print(\n-                f\" using Tor via control port at {tor_control_port}\",\n-                file=stderr)\n+        tor = yield _connect_via_control_port(reactor, tor_control_port, timing, stderr)\n     else:\n-        # Let txtorcon look through a list of usual places. If that fails,\n-        # we'll arrange to attempt the default SOCKS port\n-        with timing.add(\"find tor\"):\n-            try:\n-                tor = yield txtorcon.connect(reactor)\n-                print(\" using Tor via default control port\", file=stderr)\n-            except Exception:\n-                # TODO: make this more specific. I think connect() is\n-                # likely to throw a reactor.connectTCP -type error, like\n-                # ConnectionFailed or ConnectionRefused or something\n-                print(\n-                    \" unable to find default Tor control port, using SOCKS\",\n-                    file=stderr)\n-                tor = SocksOnlyTor(reactor)\n+        tor = yield _connect_default(reactor, timing, stderr)\n+\n     directlyProvides(tor, _interfaces.ITorManager)\n     return tor\n",
+              "filediff": {
+                "file": "/tmp/py-smell-jgys8eg9/worktree/src/wormhole/tor_manager.py",
+                "patch": "Index: /tmp/py-smell-jgys8eg9/worktree/src/wormhole/tor_manager.py\n===================================================================\n--- /tmp/py-smell-jgys8eg9/worktree/src/wormhole/tor_manager.py\n+++ /tmp/py-smell-jgys8eg9/worktree/src/wormhole/tor_manager.py\n@@ -27,9 +27,54 @@\n             reactor=self._reactor,\n         )\n \n \n+def _validate_get_tor_args(launch_tor, tor_control_port):\n+    if not isinstance(launch_tor, bool):\n+        raise TypeError(\"launch_tor= must be boolean\")\n+    if not isinstance(tor_control_port, (str, type(None))):\n+        raise TypeError(\"tor_control_port= must be str or None\")\n+    assert tor_control_port != \"\"\n+    if launch_tor and tor_control_port is not None:\n+        raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n+\n+\n @inlineCallbacks\n+def _launch_new_tor(reactor, timing, stderr):\n+    print(\n+        \" launching a new Tor process, this may take a while..\",\n+        file=stderr)\n+    with timing.add(\"launch tor\"):\n+        tor = yield txtorcon.launch(reactor)\n+    return tor\n+\n+\n+@inlineCallbacks\n+def _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n+    with timing.add(\"find tor\"):\n+        control_ep = clientFromString(reactor, tor_control_port)\n+        tor = yield txtorcon.connect(reactor, control_ep)\n+        print(\n+            f\" using Tor via control port at {tor_control_port}\",\n+            file=stderr)\n+    return tor\n+\n+\n+@inlineCallbacks\n+def _connect_default(reactor, timing, stderr):\n+    with timing.add(\"find tor\"):\n+        try:\n+            tor = yield txtorcon.connect(reactor)\n+            print(\" using Tor via default control port\", file=stderr)\n+            return tor\n+        except Exception:\n+            print(\n+                \" unable to find default Tor control port, using SOCKS\",\n+                file=stderr)\n+            return SocksOnlyTor(reactor)\n+\n+\n+@inlineCallbacks\n def get_tor(reactor,\n             launch_tor=False,\n             tor_control_port=None,\n             timing=None,\n@@ -58,59 +103,19 @@\n     must have permission to read that file (either they started Tor, e.g.\n     TorBrowser, or they are in a unix group that's been given access,\n     e.g. debian-tor).\n     \"\"\"\n-    # rationale: launching a new Tor takes a long time, so only do it if\n-    # the user specifically asks for it with --launch-tor. Using an\n-    # existing Tor should be much faster, but still requires general\n-    # permission via --tor.\n-\n     if not txtorcon:\n         raise errors.NoTorError()\n \n-    if not isinstance(launch_tor, bool):  # note: False is int\n-        raise TypeError(\"launch_tor= must be boolean\")\n-    if not isinstance(tor_control_port, (str, type(None))):\n-        raise TypeError(\"tor_control_port= must be str or None\")\n-    assert tor_control_port != \"\"\n-    if launch_tor and tor_control_port is not None:\n-        raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n+    _validate_get_tor_args(launch_tor, tor_control_port)\n     timing = timing or DebugTiming()\n \n-    # Connect to an existing Tor, or create a new one. If we need to\n-    # launch an onion service, then we need a working control port (and\n-    # authentication cookie). If we're only acting as a client, we don't\n-    # need the control port.\n-\n     if launch_tor:\n-        print(\n-            \" launching a new Tor process, this may take a while..\",\n-            file=stderr)\n-        with timing.add(\"launch tor\"):\n-            tor = yield txtorcon.launch(reactor,\n-                                        # data_directory=,\n-                                        # tor_binary=,\n-                                        )\n+        tor = yield _launch_new_tor(reactor, timing, stderr)\n     elif tor_control_port:\n-        with timing.add(\"find tor\"):\n-            control_ep = clientFromString(reactor, tor_control_port)\n-            tor = yield txtorcon.connect(reactor, control_ep)  # might raise\n-            print(\n-                f\" using Tor via control port at {tor_control_port}\",\n-                file=stderr)\n+        tor = yield _connect_via_control_port(reactor, tor_control_port, timing, stderr)\n     else:\n-        # Let txtorcon look through a list of usual places. If that fails,\n-        # we'll arrange to attempt the default SOCKS port\n-        with timing.add(\"find tor\"):\n-            try:\n-                tor = yield txtorcon.connect(reactor)\n-                print(\" using Tor via default control port\", file=stderr)\n-            except Exception:\n-                # TODO: make this more specific. I think connect() is\n-                # likely to throw a reactor.connectTCP -type error, like\n-                # ConnectionFailed or ConnectionRefused or something\n-                print(\n-                    \" unable to find default Tor control port, using SOCKS\",\n-                    file=stderr)\n-                tor = SocksOnlyTor(reactor)\n+        tor = yield _connect_default(reactor, timing, stderr)\n+\n     directlyProvides(tor, _interfaces.ITorManager)\n     return tor\n",
+                "additions": 50,
+                "deletions": 45
+              },
+              "truncated": false
+            },
+            "title": "src/wormhole/tor_manager.py",
+            "time": {
+              "start": 1795083927468,
+              "end": 1795083927503
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me analyze the code smells:\n\n1. **Complex method** - cyclomatic complexity of 10, exceeding max of 6\n2. **Long method** - 46 lines (from line 32 to 116, that's 85 lines including docstring, or about 46 lines of actual code)\n\nLooking at the `get_tor` function, I can see several ways to break it down:\n\nThe function has three main branches based on how to connect to Tor:\n1. `launch_tor` - launch a new Tor process\n2. `tor_control_port` - connect via specified control port\n3. `else` - try default control ports, fall back to SOCKS\n\nI can extract:\n- Input validation into a separate method\n- Each of the three branches into separate methods\n\nLet me think about the cyclomatic complexity. The current method has:\n1. `if not txtorcon` - 1\n2. `if not isinstance(launch_tor, bool)` - 2\n3. `if not isinstance(tor_control_port, (str, type(None)))` - 3\n4. `if launch_tor and tor_control_port is not None` - 4\n5. `if launch_tor` - 5\n6. `elif tor_control_port` - 6\n7. `else` - not counted\n8. `try` inside else - 7 (or is try counted differently?)\n9. `except Exception` - 8\n\nActually, cyclomatic complexity for Python: base = 1, plus 1 for each:\n- `if`, `elif` (but not `else`)\n- `for`, `while`\n- `and`, `or`\n- `except`\n- `with` (maybe not in all tools)\n\nLet me be more careful:\n1. `if not txtorcon` - +1\n2. `if not isinstance(launch_tor, bool)` - +1\n3. `if not isinstance(tor_control_port, ...)` - +1\n4. `if launch_tor and tor_control_port is not None` - +2 (if + and)\n5. `if launch_tor` - +1\n6. `elif tor_control_port` - +1\n7. `try:` - +1\n8. `except Exception` - +1\n9. The `and` in `tor_control_port is not None` - already counted\n\nTotal: 1 + 8 = 9... Hmm, DPy says 10. Let me recount.\n\nActually, let me look at this differently. The `and` in `if launch_tor and tor_control_port is not None` adds 1 more. So:\n\nBase: 1\n- `if not txtorcon`: +1 = 2\n- `if not isinstance(launch_tor, bool)`: +1 = 3\n- `if not isinstance(tor_control_port, (str, type(None)))`: +1 = 4\n- `if launch_tor and tor_control_port is not None`: +2 (if + and) = 6\n- `if launch_tor`: +1 = 7\n- `elif tor_control_port`: +1 = 8\n- `try:`: +1 = 9\n- `except Exception`: +1 = 10\n\nYes, 10. To reduce to <= 6, I need to extract some of this logic.\n\nLet me plan the refactoring:\n\n1. Extract input validation to a helper function `_validate_get_tor_args` or similar\n2. Extract each of the three connection strategies into their own functions\n\nAfter extraction, the main `get_tor` function would have complexity:\n- `if not txtorcon` - 1\n- `if launch_tor` - 1\n- `elif tor_control_port` - 1\n- `else` - not counted\n\nThat's base 1 + 3 = 4, well under 6.\n\nBut each helper would also have its own complexity. Let me design this:\n\n**Helper 1: `_validate_get_tor_args`** - validates inputs\n- `if not isinstance(launch_tor, bool)` - +1\n- `if not isinstance(tor_control_port, (str, type(None)))` - +1\n- `if launch_tor and tor_control_port is not None` - +2 (if + and)\n- base 1 + 4 = 5, under 6. Good.\n\n**Helper 2: `_connect_launch_tor`** - launches new Tor\n- `with timing.add` - might count\n- base 1 + 1 (yield maybe?) = under 6. Fine.\n\nActually, let me think about what makes the most sense. I'll extract:\n\n1. Input validation into `_validate_get_tor_args`\n2. Each branch into its own method\n\nLet me design the extracted functions:\n\n```python\ndef _validate_get_tor_args(launch_tor, tor_control_port):\n    if not isinstance(launch_tor, bool):\n        raise TypeError(\"launch_tor= must be boolean\")\n    if not isinstance(tor_control_port, (str, type(None))):\n        raise TypeError(\"tor_control_port= must be str or None\")\n    assert tor_control_port != \"\"\n    if launch_tor and tor_control_port is not None:\n        raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n\n\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        return txtorcon.launch(reactor)\n\n\ndef _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        tor = txtorcon.connect(reactor, control_ep)\n        print(f\" using Tor via control port at {tor_control_port}\", file=stderr)\n        return tor\n\n\ndef _connect_default(reactor, timing, stderr):\n    with timing.add(\"find tor\"):\n        try:\n            tor = txtorcon.connect(reactor)\n            print(\" using Tor via default control port\", file=stderr)\n            return tor\n        except Exception:\n            print(\" unable to find default Tor control port, using SOCKS\", file=stderr)\n            return SocksOnlyTor(reactor)\n```\n\nWait, but the yield is important. These are inlineCallbacks functions. So the extracted methods need to be generators that yield too, or I need to handle the Deferreds differently.\n\nActually, with `@inlineCallbacks`, `yield` on a Deferred returns the result. The sub-functions can also be `@inlineCallbacks` and yield, or they can just return Deferreds.\n\nLooking at the code:\n- `txtorcon.launch(reactor, ...)` returns a Deferred\n- `txtorcon.connect(reactor, control_ep)` returns a Deferred\n- `txtorcon.connect(reactor)` returns a Deferred\n\nSo the extracted functions can just return the Deferred directly, and the main function can yield them. Or I can make them `@inlineCallbacks` too.\n\nLet me keep it simple - make the sub-functions return Deferreds (or be inlineCallbacks if they need to yield themselves).\n\nActually, looking more carefully:\n- `_launch_new_tor`: `tor = yield txtorcon.launch(...)` - the function yields, waits for the Deferred, then assigns to tor\n- `_connect_via_control_port`: similar pattern\n- `_connect_default`: similar pattern, with try/except\n\nFor `_launch_new_tor`, I can just return `txtorcon.launch(...)` as a Deferred, and the caller yields it.\nFor `_connect_via_control_port`, same - return the Deferred from `txtorcon.connect(...)`.\nFor `_connect_default`, I need the try/except, so I'll use `@inlineCallbacks`.\n\nWait, actually, for `_connect_default`, the `except` clause creates `SocksOnlyTor(reactor)` directly (not a Deferred). So if I just return `txtorcon.connect(reactor)`, the exception would propagate to the caller. I need to handle it in the helper.\n\nLet me make `_connect_default` an `@inlineCallbacks` function:\n\n```python\n@inlineCallbacks\ndef _connect_default(reactor, timing, stderr):\n    with timing.add(\"find tor\"):\n        try:\n            tor = yield txtorcon.connect(reactor)\n            print(\" using Tor via default control port\", file=stderr)\n            return tor\n        except Exception:\n            print(\" unable to find default Tor control port, using SOCKS\", file=stderr)\n            return SocksOnlyTor(reactor)\n```\n\nFor the others, I can keep them simple since they don't need error handling:\n\n```python\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        return txtorcon.launch(reactor)\n\ndef _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        print(f\" using Tor via control port at {tor_control_port}\", file=stderr)\n        return txtorcon.connect(reactor, control_ep)\n```\n\nWait, but the print in `_connect_via_control_port` happens after the connection succeeds. Let me look again:\n\n```python\nelif tor_control_port:\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        tor = yield txtorcon.connect(reactor, control_ep)  # might raise\n        print(\n            f\" using Tor via control port at {tor_control_port}\",\n            file=stderr)\n```\n\nThe print happens AFTER the yield, meaning after the connection succeeds. So I need to make this an `@inlineCallbacks` function too, or use a callback. Let me make it inlineCallbacks:\n\n```python\n@inlineCallbacks\ndef _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        tor = yield txtorcon.connect(reactor, control_ep)\n        print(f\" using Tor via control port at {tor_control_port}\", file=stderr)\n        return tor\n```\n\nAnd `_launch_new_tor` doesn't have anything after the yield except the context manager exit, so:\n\n```python\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        return txtorcon.launch(reactor)\n```\n\nThis should work - the Deferred from `txtorcon.launch` is returned, and the `with` block is exited immediately since it's not actually waiting. Wait, but with `inlineCallbacks`, the generator is paused at `yield`, so the `with` block is active during the async operation. If I just return the Deferred, the `with` block exits immediately.\n\nHmm, but looking at the original code:\n```python\nwith timing.add(\"launch tor\"):\n    tor = yield txtorcon.launch(reactor, ...)\n```\n\nThe `with timing.add(...)` wraps the entire async operation. If I move this to a helper and return the Deferred, the `with` block would close before the Deferred completes.\n\nSo for `_launch_new_tor`, I should use `@inlineCallbacks` too:\n\n```python\n@inlineCallbacks\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        tor = yield txtorcon.launch(reactor)\n    return tor\n```\n\nOK, let me plan the final structure:\n\n```python\n@inlineCallbacks\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\" launching a new Tor process, this may take a while..\", file=stderr)\n    with timing.add(\"launch tor\"):\n        tor = yield txtorcon.launch(reactor)\n    return tor\n\n\n@inlineCallbacks\ndef _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        tor = yield txtorcon.connect(reactor, control_ep)\n        print(f\" using Tor via control port at {tor_control_port}\", file=stderr)\n    return tor\n\n\n@inlineCallbacks\ndef _connect_default(reactor, timing, stderr):\n    with timing.add(\"find tor\"):\n        try:\n            tor = yield txtorcon.connect(reactor)\n            print(\" using Tor via default control port\", file=stderr)\n            return tor\n        except Exception:\n            print(\" unable to find default Tor control port, using SOCKS\", file=stderr)\n            return SocksOnlyTor(reactor)\n\n\ndef _validate_get_tor_args(launch_tor, tor_control_port):\n    if not isinstance(launch_tor, bool):\n        raise TypeError(\"launch_tor= must be boolean\")\n    if not isinstance(tor_control_port, (str, type(None))):\n        raise TypeError(\"tor_control_port= must be str or None\")\n    assert tor_control_port != \"\"\n    if launch_tor and tor_control_port is not None:\n        raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n\n\n@inlineCallbacks\ndef get_tor(reactor,\n            launch_tor=False,\n            tor_control_port=None,\n            timing=None,\n            stderr=sys.stderr):\n    if not txtorcon:\n        raise errors.NoTorError()\n\n    _validate_get_tor_args(launch_tor, tor_control_port)\n    timing = timing or DebugTiming()\n\n    if launch_tor:\n        tor = yield _launch_new_tor(reactor, timing, stderr)\n    elif tor_control_port:\n        tor = yield _connect_via_control_port(reactor, tor_control_port, timing, stderr)\n    else:\n        tor = yield _connect_default(reactor, timing, stderr)\n\n    directlyProvides(tor, _interfaces.ITorManager)\n    return tor\n```\n\nLet me check the cyclomatic complexity of the new `get_tor`:\n- Base: 1\n- `if not txtorcon`: +1 = 2\n- `if launch_tor`: +1 = 3\n- `elif tor_control_port`: +1 = 4\n- Total: 4, well under 6.\n\nAnd `_validate_get_tor_args`:\n- Base: 1\n- `if not isinstance(launch_tor, bool)`: +1 = 2\n- `if not isinstance(tor_control_port, (str, type(None)))`: +1 = 3\n- `if launch_tor and tor_control_port is not None`: +2 (if + and) = 5\n- Total: 5, under 6. Good.\n\n`_connect_default`:\n- Base: 1\n- `try`: +1 = 2\n- `except Exception`: +1 = 3\n- Total: 3, under 6. Good.\n\nThe other two helpers have base 1 complexity each (no branches).\n\nLine count: the original `get_tor` is 85 lines (32-116). The new `get_tor` would be much shorter. Let me count the helper lines too, but each individual function is under the limit.\n\nNow let me think about whether I need `from twisted.internet.defer import inlineCallbacks` - it's already imported. Good.\n\nLet me now write the edit.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1f356ff9d001hPzo2CbPsFDY87",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f35665e5001SzybU4aGqvgv2u"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 13316,
+            "input": 1655,
+            "output": 1946,
+            "reasoning": 3571,
+            "cache": {
+              "write": 0,
+              "read": 6144
+            }
+          },
+          "cost": 0.001252602,
+          "id": "prt_1f356ffd5001GFLOj2KdtiEwWR",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f35665e5001SzybU4aGqvgv2u"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1f35655cc001wQnbgTxcU2Ecrx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-jgys8eg9/worktree",
+          "root": "/tmp/py-smell-jgys8eg9/worktree"
+        },
+        "cost": 0.00067608,
+        "tokens": {
+          "total": 13493,
+          "input": 5650,
+          "output": 154,
+          "reasoning": 9,
+          "cache": {
+            "write": 0,
+            "read": 7680
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795083927521,
+          "completed": 1795083930031
+        },
+        "finish": "tool-calls",
+        "id": "msg_1f356ffe1001H3yp3WIGMYt75C",
+        "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_1f357049b001EG7hEReyOhA1E7",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f356ffe1001H3yp3WIGMYt75C"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me verify the final file looks correct.",
+          "time": {
+            "start": 1795083928735,
+            "end": 1795083928828
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me verify the final file looks correct.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1f357049f001BZWRnxBCP2vbwi",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f356ffe1001H3yp3WIGMYt75C"
+        },
+        {
+          "type": "text",
+          "text": "Let me verify the result and run a quick syntax check:\n\n",
+          "time": {
+            "start": 1795083928832,
+            "end": 1795083929832
+          },
+          "id": "prt_1f3570500001SkDtpf98zOpHhA",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f356ffe1001H3yp3WIGMYt75C"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_27b6ddd24e7d43b5b48496ee",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-jgys8eg9/worktree/src/wormhole/tor_manager.py"
+            },
+            "output": "<path>/tmp/py-smell-jgys8eg9/worktree/src/wormhole/tor_manager.py</path>\n<type>file</type>\n<content>\n1: import sys\n2: \n3: from attr import attrib, attrs\n4: from twisted.internet.defer import inlineCallbacks\n5: from twisted.internet.endpoints import clientFromString\n6: from zope.interface.declarations import directlyProvides\n7: \n8: from . import _interfaces, errors\n9: from .timing import DebugTiming\n10: \n11: try:\n12:     import txtorcon\n13: except ImportError:\n14:     txtorcon = None\n15: \n16: \n17: @attrs\n18: class SocksOnlyTor:\n19:     _reactor = attrib()\n20: \n21:     def stream_via(self, host, port, tls=False):\n22:         return txtorcon.TorClientEndpoint(\n23:             host,\n24:             port,\n25:             socks_endpoint=None,  # tries localhost:9050 and 9150\n26:             tls=tls,\n27:             reactor=self._reactor,\n28:         )\n29: \n30: \n31: def _validate_get_tor_args(launch_tor, tor_control_port):\n32:     if not isinstance(launch_tor, bool):\n33:         raise TypeError(\"launch_tor= must be boolean\")\n34:     if not isinstance(tor_control_port, (str, type(None))):\n35:         raise TypeError(\"tor_control_port= must be str or None\")\n36:     assert tor_control_port != \"\"\n37:     if launch_tor and tor_control_port is not None:\n38:         raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n39: \n40: \n41: @inlineCallbacks\n42: def _launch_new_tor(reactor, timing, stderr):\n43:     print(\n44:         \" launching a new Tor process, this may take a while..\",\n45:         file=stderr)\n46:     with timing.add(\"launch tor\"):\n47:         tor = yield txtorcon.launch(reactor)\n48:     return tor\n49: \n50: \n51: @inlineCallbacks\n52: def _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n53:     with timing.add(\"find tor\"):\n54:         control_ep = clientFromString(reactor, tor_control_port)\n55:         tor = yield txtorcon.connect(reactor, control_ep)\n56:         print(\n57:             f\" using Tor via control port at {tor_control_port}\",\n58:             file=stderr)\n59:     return tor\n60: \n61: \n62: @inlineCallbacks\n63: def _connect_default(reactor, timing, stderr):\n64:     with timing.add(\"find tor\"):\n65:         try:\n66:             tor = yield txtorcon.connect(reactor)\n67:             print(\" using Tor via default control port\", file=stderr)\n68:             return tor\n69:         except Exception:\n70:             print(\n71:                 \" unable to find default Tor control port, using SOCKS\",\n72:                 file=stderr)\n73:             return SocksOnlyTor(reactor)\n74: \n75: \n76: @inlineCallbacks\n77: def get_tor(reactor,\n78:             launch_tor=False,\n79:             tor_control_port=None,\n80:             timing=None,\n81:             stderr=sys.stderr):\n82:     \"\"\"\n83:     If launch_tor=True, I will try to launch a new Tor process, ask it\n84:     for its SOCKS and control ports, and use those for outbound\n85:     connections (and inbound onion-service listeners, if necessary).\n86: \n87:     Otherwise if tor_control_port is provided, I will attempt to connect\n88:     to an existing Tor's control port at the endpoint it specifies.  I'll\n89:     ask that Tor for its SOCKS port.\n90: \n91:     With no arguments, I will try to connect to an existing Tor's control\n92:     port at the usual places: [unix:/var/run/tor/control,\n93:     tcp:127.0.0.1:9051, tcp:127.0.0.1:9151].  If any are successful, I'll\n94:     ask that Tor for its SOCKS port.  If none are successful, I'll\n95:     attempt to do SOCKS to the usual places: [tcp:127.0.0.1:9050,\n96:     tcp:127.0.0.1:9150].\n97: \n98:     If I am unable to make a SOCKS connection, the initial connection to\n99:     the Rendezvous Server will fail, and the program will terminate.\n100: \n101:     Control-port connections can only succeed if I can authenticate (by\n102:     reading a cookie file named by the Tor process), so the current user\n103:     must have permission to read that file (either they started Tor, e.g.\n104:     TorBrowser, or they are in a unix group that's been given access,\n105:     e.g. debian-tor).\n106:     \"\"\"\n107:     if not txtorcon:\n108:         raise errors.NoTorError()\n109: \n110:     _validate_get_tor_args(launch_tor, tor_control_port)\n111:     timing = timing or DebugTiming()\n112: \n113:     if launch_tor:\n114:         tor = yield _launch_new_tor(reactor, timing, stderr)\n115:     elif tor_control_port:\n116:         tor = yield _connect_via_control_port(reactor, tor_control_port, timing, stderr)\n117:     else:\n118:         tor = yield _connect_default(reactor, timing, stderr)\n119: \n120:     directlyProvides(tor, _interfaces.ITorManager)\n121:     return tor\n\n(End of file - total 121 lines)\n</content>",
+            "metadata": {
+              "preview": "import sys\n\nfrom attr import attrib, attrs\nfrom twisted.internet.defer import inlineCallbacks\nfrom twisted.internet.endpoints import clientFromString\nfrom zope.interface.declarations import directlyProvides\n\nfrom . import _interfaces, errors\nfrom .timing import DebugTiming\n\ntry:\n    import txtorcon\nexcept ImportError:\n    txtorcon = None\n\n\n@attrs\nclass SocksOnlyTor:\n    _reactor = attrib()\n",
+              "truncated": false,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-jgys8eg9/worktree/src/wormhole/tor_manager.py",
+                "text": "import sys\n\nfrom attr import attrib, attrs\nfrom twisted.internet.defer import inlineCallbacks\nfrom twisted.internet.endpoints import clientFromString\nfrom zope.interface.declarations import directlyProvides\n\nfrom . import _interfaces, errors\nfrom .timing import DebugTiming\n\ntry:\n    import txtorcon\nexcept ImportError:\n    txtorcon = None\n\n\n@attrs\nclass SocksOnlyTor:\n    _reactor = attrib()\n\n    def stream_via(self, host, port, tls=False):\n        return txtorcon.TorClientEndpoint(\n            host,\n            port,\n            socks_endpoint=None,  # tries localhost:9050 and 9150\n            tls=tls,\n            reactor=self._reactor,\n        )\n\n\ndef _validate_get_tor_args(launch_tor, tor_control_port):\n    if not isinstance(launch_tor, bool):\n        raise TypeError(\"launch_tor= must be boolean\")\n    if not isinstance(tor_control_port, (str, type(None))):\n        raise TypeError(\"tor_control_port= must be str or None\")\n    assert tor_control_port != \"\"\n    if launch_tor and tor_control_port is not None:\n        raise ValueError(\"cannot combine --launch-tor and --tor-control-port=\")\n\n\n@inlineCallbacks\ndef _launch_new_tor(reactor, timing, stderr):\n    print(\n        \" launching a new Tor process, this may take a while..\",\n        file=stderr)\n    with timing.add(\"launch tor\"):\n        tor = yield txtorcon.launch(reactor)\n    return tor\n\n\n@inlineCallbacks\ndef _connect_via_control_port(reactor, tor_control_port, timing, stderr):\n    with timing.add(\"find tor\"):\n        control_ep = clientFromString(reactor, tor_control_port)\n        tor = yield txtorcon.connect(reactor, control_ep)\n        print(\n            f\" using Tor via control port at {tor_control_port}\",\n            file=stderr)\n    return tor\n\n\n@inlineCallbacks\ndef _connect_default(reactor, timing, stderr):\n    with timing.add(\"find tor\"):\n        try:\n            tor = yield txtorcon.connect(reactor)\n            print(\" using Tor via default control port\", file=stderr)\n            return tor\n        except Exception:\n            print(\n                \" unable to find default Tor control port, using SOCKS\",\n                file=stderr)\n            return SocksOnlyTor(reactor)\n\n\n@inlineCallbacks\ndef get_tor(reactor,\n            launch_tor=False,\n            tor_control_port=None,\n            timing=None,\n            stderr=sys.stderr):\n    \"\"\"\n    If launch_tor=True, I will try to launch a new Tor process, ask it\n    for its SOCKS and control ports, and use those for outbound\n    connections (and inbound onion-service listeners, if necessary).\n\n    Otherwise if tor_control_port is provided, I will attempt to connect\n    to an existing Tor's control port at the endpoint it specifies.  I'll\n    ask that Tor for its SOCKS port.\n\n    With no arguments, I will try to connect to an existing Tor's control\n    port at the usual places: [unix:/var/run/tor/control,\n    tcp:127.0.0.1:9051, tcp:127.0.0.1:9151].  If any are successful, I'll\n    ask that Tor for its SOCKS port.  If none are successful, I'll\n    attempt to do SOCKS to the usual places: [tcp:127.0.0.1:9050,\n    tcp:127.0.0.1:9150].\n\n    If I am unable to make a SOCKS connection, the initial connection to\n    the Rendezvous Server will fail, and the program will terminate.\n\n    Control-port connections can only succeed if I can authenticate (by\n    reading a cookie file named by the Tor process), so the current user\n    must have permission to read that file (either they started Tor, e.g.\n    TorBrowser, or they are in a unix group that's been given access,\n    e.g. debian-tor).\n    \"\"\"\n    if not txtorcon:\n        raise errors.NoTorError()\n\n    _validate_get_tor_args(launch_tor, tor_control_port)\n    timing = timing or DebugTiming()\n\n    if launch_tor:\n        tor = yield _launch_new_tor(reactor, timing, stderr)\n    elif tor_control_port:\n        tor = yield _connect_via_control_port(reactor, tor_control_port, timing, stderr)\n    else:\n        tor = yield _connect_default(reactor, timing, stderr)\n\n    directlyProvides(tor, _interfaces.ITorManager)\n    return tor",
+                "lineStart": 1,
+                "lineEnd": 121,
+                "totalLines": 121,
+                "truncated": false
+              }
+            },
+            "title": "src/wormhole/tor_manager.py",
+            "time": {
+              "start": 1795083929804,
+              "end": 1795083929867
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me verify the final file looks correct.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1f35708c2001XY7Qujmh49l3x4",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f356ffe1001H3yp3WIGMYt75C"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_5d5f8ac9c69b424b944ab332",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "python -m py_compile src/wormhole/tor_manager.py && echo \"OK\"",
+              "workdir": "/tmp/py-smell-jgys8eg9/worktree"
+            },
+            "output": "OK\n",
+            "metadata": {
+              "output": "OK\n",
+              "exit": 0,
+              "truncated": false
+            },
+            "title": "python -m py_compile src/wormhole/tor_manager.py && echo \"OK\"",
+            "time": {
+              "start": 1795083929814,
+              "end": 1795083930020
+            }
+          },
+          "id": "prt_1f35708cf001US364ZW1ghPCYc",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f356ffe1001H3yp3WIGMYt75C"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 13493,
+            "input": 5650,
+            "output": 154,
+            "reasoning": 9,
+            "cache": {
+              "write": 0,
+              "read": 7680
+            }
+          },
+          "cost": 0.00067608,
+          "id": "prt_1f35709a80014iLWYgi3F8gDWC",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f356ffe1001H3yp3WIGMYt75C"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1f35655cc001wQnbgTxcU2Ecrx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-jgys8eg9/worktree",
+          "root": "/tmp/py-smell-jgys8eg9/worktree"
+        },
+        "cost": 0.000453096,
+        "tokens": {
+          "total": 15284,
+          "input": 1572,
+          "output": 129,
+          "reasoning": 271,
+          "cache": {
+            "write": 0,
+            "read": 13312
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795083930043,
+          "completed": 1795083934502
+        },
+        "finish": "stop",
+        "id": "msg_1f35709bb001znGvyB2529Q2XW",
+        "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_1f3570e26001y8G2UCjkeTf2K3",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f35709bb001znGvyB2529Q2XW"
+        },
+        {
+          "type": "reasoning",
+          "text": "The file compiles cleanly. Let me verify the changes look good:\n\n1. `_validate_get_tor_args` (lines 31-38) - validates input arguments, cyclomatic complexity 5\n2. `_launch_new_tor` (lines 41-48) - launches a new Tor process\n3. `_connect_via_control_port` (lines 51-59) - connects via specified control port\n4. `_connect_default` (lines 62-73) - tries default control ports, falls back to SOCKS\n5. `get_tor` (lines 76-121) - now much shorter, cyclomatic complexity 4\n\nThe refactoring:\n- Removes the \"complex method\" smell: `get_tor` now has cyclomatic complexity of 4 (well under the 6 limit)\n- Removes the \"long method\" smell: `get_tor` is now 46 lines including docstring (vs 85 before), with the actual logic being much shorter\n- Preserves all behavior: same imports, same error handling, same print statements, same timing context managers, same `directlyProvides` call\n\nAll good.",
+          "time": {
+            "start": 1795083931177,
+            "end": 1795083933395
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The file compiles cleanly. Let me verify the changes look good:\n\n1. `_validate_get_tor_args` (lines 31-38) - validates input arguments, cyclomatic complexity 5\n2. `_launch_new_tor` (lines 41-48) - launches a new Tor process\n3. `_connect_via_control_port` (lines 51-59) - connects via specified control port\n4. `_connect_default` (lines 62-73) - tries default control ports, falls back to SOCKS\n5. `get_tor` (lines 76-121) - now much shorter, cyclomatic complexity 4\n\nThe refactoring:\n- Removes the \"complex method\" smell: `get_tor` now has cyclomatic complexity of 4 (well under the 6 limit)\n- Removes the \"long method\" smell: `get_tor` is now 46 lines including docstring (vs 85 before), with the actual logic being much shorter\n- Preserves all behavior: same imports, same error handling, same print statements, same timing context managers, same `directlyProvides` call\n\nAll good.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1f3570e29001NIGZFtRGrFOeJB",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f35709bb001znGvyB2529Q2XW"
+        },
+        {
+          "type": "text",
+          "text": "Syntax OK. The refactoring is complete:\n\n- **`_validate_get_tor_args`** (line 31) — input validation extracted (complexity 5)\n- **`_launch_new_tor`** (line 41) — launch-Tor branch extracted\n- **`_connect_via_control_port`** (line 51) — explicit control-port branch extracted\n- **`_connect_default`** (line 62) — default/fallback branch extracted\n- **`get_tor`** (line 76) — now 4 decision points (complexity 4), well under the 6 limit, and only ~20 lines of actual logic vs the original 46",
+          "time": {
+            "start": 1795083933401,
+            "end": 1795083934493
+          },
+          "id": "prt_1f35716d9001VhDj8dw7DjV9Av",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f35709bb001znGvyB2529Q2XW"
+        },
+        {
+          "reason": "stop",
+          "type": "step-finish",
+          "tokens": {
+            "total": 15284,
+            "input": 1572,
+            "output": 129,
+            "reasoning": 271,
+            "cache": {
+              "write": 0,
+              "read": 13312
+            }
+          },
+          "cost": 0.000453096,
+          "id": "prt_1f3571b22001qeCevZMAtxdTCy",
+          "sessionID": "ses_e0ca9aa5affeteoQkVWGhGB8pX",
+          "messageID": "msg_1f35709bb001znGvyB2529Q2XW"
+        }
+      ]
+    }
+  ]
+}

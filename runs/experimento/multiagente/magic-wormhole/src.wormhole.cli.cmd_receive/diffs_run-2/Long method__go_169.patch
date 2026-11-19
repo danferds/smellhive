@@ -1,0 +1,43 @@
+diff --git a/src/wormhole/cli/cmd_receive.py b/src/wormhole/cli/cmd_receive.py
+index 1fa70f1..c972615 100644
+--- a/src/wormhole/cli/cmd_receive.py
++++ b/src/wormhole/cli/cmd_receive.py
+@@ -166,16 +166,7 @@ class Receiver:
+         self._old_status = status
+ 
+     @inlineCallbacks
+-    def _go(self, w):
+-        welcome = yield w.get_welcome()
+-        handle_welcome(welcome, self.args.relay_url, __version__,
+-                       self.args.stderr)
+-
+-        yield self._handle_code(w)
+-
+-        # this prints a pacifier message unless we get a key quickly
+-        self._start_on_slow_key_timer()
+-
++    def _wait_for_verifier(self, w):
+         try:
+             # We wait here until we've seen their VERSION message (which they
+             # send after seeing our PAKE message, and has the side-effect of
+@@ -193,6 +184,20 @@ class Receiver:
+         finally:
+             self._cancel_on_slow_key_timer()
+             self._cancel_on_slow_verification_timer()
++        return verifier_bytes
++
++    @inlineCallbacks
++    def _go(self, w):
++        welcome = yield w.get_welcome()
++        handle_welcome(welcome, self.args.relay_url, __version__,
++                       self.args.stderr)
++
++        yield self._handle_code(w)
++
++        # this prints a pacifier message unless we get a key quickly
++        self._start_on_slow_key_timer()
++
++        verifier_bytes = yield self._wait_for_verifier(w)
+ 
+         self._show_verifier(verifier_bytes)
+ 

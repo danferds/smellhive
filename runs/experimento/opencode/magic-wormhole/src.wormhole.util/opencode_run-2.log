@@ -1,0 +1,46 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/util.py
+[0m
+[0m$ [0msed -n '92p' /tmp/py-smell-l1f39vfh/worktree/src/wormhole/util.py | cat -A | wc -c
+90
+[0m
+[0m$ [0mwc -L /tmp/py-smell-l1f39vfh/worktree/src/wormhole/util.py
+88 /tmp/py-smell-l1f39vfh/worktree/src/wormhole/util.py
+[0m
+[0m$ [0msed -n '92p' /tmp/py-smell-l1f39vfh/worktree/src/wormhole/util.py | cat -A
+msg = "'{name}' must provide {interface!r} which {value!r} doesn't.".format($
+[0m
+The line is actually 88 characters currently, but I'll refactor it to be safe. I'll split the string and format arguments across multiple lines.
+[0m← [0mEdit src/wormhole/util.py
+Index: /tmp/py-smell-l1f39vfh/worktree/src/wormhole/util.py
+===================================================================
+--- /tmp/py-smell-l1f39vfh/worktree/src/wormhole/util.py
++++ /tmp/py-smell-l1f39vfh/worktree/src/wormhole/util.py
+@@ -88,10 +88,15 @@
+ """
+ We use a callable class to be able to change the ``__repr__``.
+ """
+ if not self.interface.providedBy(value):
+-    msg = "'{name}' must provide {interface!r} which {value!r} doesn't.".format(
+-        name=attr.name, interface=self.interface, value=value
++    msg = (
++        "'{name}' must provide {interface!r} "
++        "which {value!r} doesn't."
++    ).format(
++        name=attr.name,
++        interface=self.interface,
++        value=value,
+     )
+     raise TypeError(
+         msg,
+         attr,
+
+[0m
+[0m→ [0mRead src/wormhole/util.py[90m [offset=87, limit=15][0m
+[0m
+[0m$ [0mwc -L /tmp/py-smell-l1f39vfh/worktree/src/wormhole/util.py
+82 /tmp/py-smell-l1f39vfh/worktree/src/wormhole/util.py
+[0m
+Done. The string is now split across two lines and the format arguments are on separate lines, keeping all lines under 100 characters. The maximum line length in the file dropped from 88 to 82. The behavior is preserved since adjacent string literals are concatenated at compile time, producing the same result.

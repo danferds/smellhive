@@ -1,0 +1,361 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/tor_manager.py
+[0m
+[0m← [0mEdit src/wormhole/tor_manager.py
+Index: /tmp/py-smell-r_ak_8pi/worktree/src/wormhole/tor_manager.py
+===================================================================
+--- /tmp/py-smell-r_ak_8pi/worktree/src/wormhole/tor_manager.py
++++ /tmp/py-smell-r_ak_8pi/worktree/src/wormhole/tor_manager.py
+@@ -27,9 +27,54 @@
+             reactor=self._reactor,
+         )
+ 
+ 
++def _validate_params(launch_tor, tor_control_port):
++    if not isinstance(launch_tor, bool):
++        raise TypeError("launch_tor= must be boolean")
++    if not isinstance(tor_control_port, (str, type(None))):
++        raise TypeError("tor_control_port= must be str or None")
++    assert tor_control_port != ""
++    if launch_tor and tor_control_port is not None:
++        raise ValueError("cannot combine --launch-tor and --tor-control-port=")
++
++
+ @inlineCallbacks
++def _launch_tor(reactor, timing, stderr):
++    print(
++        " launching a new Tor process, this may take a while..",
++        file=stderr)
++    with timing.add("launch tor"):
++        tor = yield txtorcon.launch(reactor)
++    return tor
++
++
++@inlineCallbacks
++def _connect_via_control_port(reactor, tor_control_port, timing, stderr):
++    with timing.add("find tor"):
++        control_ep = clientFromString(reactor, tor_control_port)
++        tor = yield txtorcon.connect(reactor, control_ep)
++        print(
++            f" using Tor via control port at {tor_control_port}",
++            file=stderr)
++    return tor
++
++
++@inlineCallbacks
++def _connect_default(reactor, timing, stderr):
++    with timing.add("find tor"):
++        try:
++            tor = yield txtorcon.connect(reactor)
++            print(" using Tor via default control port", file=stderr)
++        except Exception:
++            print(
++                " unable to find default Tor control port, using SOCKS",
++                file=stderr)
++            tor = SocksOnlyTor(reactor)
++    return tor
++
++
++@inlineCallbacks
+ def get_tor(reactor,
+             launch_tor=False,
+             tor_control_port=None,
+             timing=None,
+@@ -58,59 +103,18 @@
+     must have permission to read that file (either they started Tor, e.g.
+     TorBrowser, or they are in a unix group that's been given access,
+     e.g. debian-tor).
+     """
+-    # rationale: launching a new Tor takes a long time, so only do it if
+-    # the user specifically asks for it with --launch-tor. Using an
+-    # existing Tor should be much faster, but still requires general
+-    # permission via --tor.
+-
+     if not txtorcon:
+         raise errors.NoTorError()
+ 
+-    if not isinstance(launch_tor, bool):  # note: False is int
+-        raise TypeError("launch_tor= must be boolean")
+-    if not isinstance(tor_control_port, (str, type(None))):
+-        raise TypeError("tor_control_port= must be str or None")
+-    assert tor_control_port != ""
+-    if launch_tor and tor_control_port is not None:
+-        raise ValueError("cannot combine --launch-tor and --tor-control-port=")
++    _validate_params(launch_tor, tor_control_port)
+     timing = timing or DebugTiming()
+ 
+-    # Connect to an existing Tor, or create a new one. If we need to
+-    # launch an onion service, then we need a working control port (and
+-    # authentication cookie). If we're only acting as a client, we don't
+-    # need the control port.
+-
+     if launch_tor:
+-        print(
+-            " launching a new Tor process, this may take a while..",
+-            file=stderr)
+-        with timing.add("launch tor"):
+-            tor = yield txtorcon.launch(reactor,
+-                                        # data_directory=,
+-                                        # tor_binary=,
+-                                        )
++        tor = yield _launch_tor(reactor, timing, stderr)
+     elif tor_control_port:
+-        with timing.add("find tor"):
+-            control_ep = clientFromString(reactor, tor_control_port)
+-            tor = yield txtorcon.connect(reactor, control_ep)  # might raise
+-            print(
+-                f" using Tor via control port at {tor_control_port}",
+-                file=stderr)
++        tor = yield _connect_via_control_port(reactor, tor_control_port, timing, stderr)
+     else:
+-        # Let txtorcon look through a list of usual places. If that fails,
+-        # we'll arrange to attempt the default SOCKS port
+-        with timing.add("find tor"):
+-            try:
+-                tor = yield txtorcon.connect(reactor)
+-                print(" using Tor via default control port", file=stderr)
+-            except Exception:
+-                # TODO: make this more specific. I think connect() is
+-                # likely to throw a reactor.connectTCP -type error, like
+-                # ConnectionFailed or ConnectionRefused or something
+-                print(
+-                    " unable to find default Tor control port, using SOCKS",
+-                    file=stderr)
+-                tor = SocksOnlyTor(reactor)
++        tor = yield _connect_default(reactor, timing, stderr)
+     directlyProvides(tor, _interfaces.ITorManager)
+     return tor
+
+[0m
+Let me verify the file looks correct and run any existing tests.
+[0m→ [0mRead src/wormhole/tor_manager.py
+[0m✱ [0mGlob "**/test*tor*"[90m 2 matches[0m
+[0m→ [0mRead src/wormhole/test/test_tor_manager.py
+[0m
+[0m$ [0mcd /tmp/py-smell-r_ak_8pi/worktree && python -m pytest src/wormhole/test/test_tor_manager.py -v 2>&1
+ImportError while loading conftest '/tmp/py-smell-r_ak_8pi/worktree/src/wormhole/test/conftest.py'.
+src/wormhole/test/conftest.py:7: in <module>
+    from .common import setup_mailbox, setup_transit_relay
+src/wormhole/test/common.py:9: in <module>
+    from wormhole_mailbox_server.database import create_channel_db, create_usage_db
+E   ModuleNotFoundError: No module named 'wormhole_mailbox_server'
+[0m
+[0m$ [0mcd /tmp/py-smell-r_ak_8pi/worktree && python -m pytest src/wormhole/test/test_tor_manager.py -v --no-header -p no:conftest 2>&1 || python -m pytest src/wormhole/test/test_tor_manager.py -v --override-ini="confcutdir=src/wormhole/test" 2>&1
+ImportError while loading conftest '/tmp/py-smell-r_ak_8pi/worktree/src/wormhole/test/conftest.py'.
+src/wormhole/test/conftest.py:7: in <module>
+    from .common import setup_mailbox, setup_transit_relay
+src/wormhole/test/common.py:9: in <module>
+    from wormhole_mailbox_server.database import create_channel_db, create_usage_db
+E   ModuleNotFoundError: No module named 'wormhole_mailbox_server'
+ImportError while loading conftest '/tmp/py-smell-r_ak_8pi/worktree/src/wormhole/test/conftest.py'.
+src/wormhole/test/conftest.py:7: in <module>
+    from .common import setup_mailbox, setup_transit_relay
+src/wormhole/test/common.py:9: in <module>
+    from wormhole_mailbox_server.database import create_channel_db, create_usage_db
+E   ModuleNotFoundError: No module named 'wormhole_mailbox_server'
+[0m
+[0m$ [0mcd /tmp/py-smell-r_ak_8pi/worktree && pip install -e ".[dev]" 2>&1 | tail -20
+Using cached decorator-5.3.1-py3-none-any.whl (10 kB)
+Using cached greenlet-3.5.6-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl (621 kB)
+Using cached setuptools-84.2.1-py3-none-any.whl (876 kB)
+Downloading distlib-0.4.4-py2.py3-none-any.whl (472 kB)
+Building wheels for collected packages: magic-wormhole
+  Building editable for magic-wormhole (pyproject.toml): started
+  Building editable for magic-wormhole (pyproject.toml): finished with status 'done'
+  Created wheel for magic-wormhole: filename=magic_wormhole-0.24.0+45.gcc61606.dirty-0.editable-py3-none-any.whl size=4529 sha256=921d5964d5015097daf036d3e5235c95e393cdc81c0420e21cf7e946d964f572
+  Stored in directory: /tmp/pip-ephem-wheel-cache-a5_wgxv9/wheels/94/3b/f8/e3f07198e1c00b35f57292d3c836e37ceb25be291381811d99
+Successfully built magic-wormhole
+Installing collected packages: sortedcontainers, distlib, tomli-w, setuptools, pyproject-api, pygments, pyflakes, pluggy, platformdirs, iniconfig, hypothesis, greenlet, filelock, decorator, colorama, cachetools, python-discovery, pytest, virtualenv, pytest_twisted, tox, magic-wormhole-transit-relay, magic-wormhole-mailbox-server, magic-wormhole
+  Attempting uninstall: magic-wormhole
+    Found existing installation: magic-wormhole 0.24.0+45.gcc61606.dirty
+    Uninstalling magic-wormhole-0.24.0+45.gcc61606.dirty:
+      Successfully uninstalled magic-wormhole-0.24.0+45.gcc61606.dirty
+Successfully installed cachetools-8.0.2 colorama-0.4.6 decorator-5.3.1 distlib-0.4.4 filelock-4.2.12 greenlet-3.5.6 hypothesis-6.170.15 iniconfig-2.3.1 magic-wormhole-0.24.0+45.gcc61606.dirty magic-wormhole-mailbox-server-0.8.0 magic-wormhole-transit-relay-0.5.0 platformdirs-4.14.7 pluggy-1.7.0 pyflakes-4.1.0 pygments-2.21.0 pyproject-api-1.12.6 pytest-9.2.0 pytest_twisted-1.14.3 python-discovery-1.9.6 setuptools-84.2.1 sortedcontainers-2.4.0 tomli-w-1.2.0 tox-4.67.15 virtualenv-21.15.9
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-r_ak_8pi/worktree && python -m pytest src/wormhole/test/test_tor_manager.py -v 2>&1
+ImportError while loading conftest '/tmp/py-smell-r_ak_8pi/worktree/src/wormhole/test/conftest.py'.
+src/wormhole/test/conftest.py:7: in <module>
+    from .common import setup_mailbox, setup_transit_relay
+src/wormhole/test/common.py:9: in <module>
+    from wormhole_mailbox_server.database import create_channel_db, create_usage_db
+E   ModuleNotFoundError: No module named 'wormhole_mailbox_server'
+[0m
+[0m$ [0mcd /tmp/py-smell-r_ak_8pi/worktree && python -m pytest src/wormhole/test/test_tor_manager.py -v --confcutdir=src/wormhole/test 2>&1
+ImportError while loading conftest '/tmp/py-smell-r_ak_8pi/worktree/src/wormhole/test/conftest.py'.
+src/wormhole/test/conftest.py:7: in <module>
+    from .common import setup_mailbox, setup_transit_relay
+src/wormhole/test/common.py:9: in <module>
+    from wormhole_mailbox_server.database import create_channel_db, create_usage_db
+E   ModuleNotFoundError: No module named 'wormhole_mailbox_server'
+[0m
+[0m$ [0mcd /tmp/py-smell-r_ak_8pi/worktree && python -c "import wormhole_mailbox_server" 2>&1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'wormhole_mailbox_server'
+[0m
+[0m$ [0mpip install magic-wormhole-mailbox-server 2>&1 | tail -5
+Requirement already satisfied: packaging>=17.0 in /usr/local/lib/python3.12/site-packages (from incremental>=24.7.0->twisted>=17.5.0->twisted[tls]>=17.5.0->magic-wormhole-mailbox-server) (26.3)
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mpip show magic-wormhole-mailbox-server 2>&1 && python -c "import sys; sys.path.insert(0, '/usr/local/lib/python3.12/site-packages'); import wormhole_mailbox_server" 2>&1
+Name: magic-wormhole-mailbox-server
+Version: 0.8.0
+Summary: Securely transfer data between computers
+Home-page: https://github.com/warner/magic-wormhole-mailbox-server
+Author: Brian Warner
+Author-email: warner-magic-wormhole@lothar.com
+License: MIT
+Location: /usr/local/lib/python3.12/site-packages
+Requires: attrs, autobahn, setuptools, twisted
+Required-by:
+[0m
+[0m$ [0mpython -c "from wormhole_mailbox_server import database; print('ok')" 2>&1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'wormhole_mailbox_server'
+[0m
+[0m$ [0mcd /tmp/py-smell-r_ak_8pi/worktree && python -m pytest src/wormhole/test/test_tor_manager.py -v -p no:conftest --override-ini="confcutdir=/tmp" 2>&1
+ImportError while loading conftest '/tmp/py-smell-r_ak_8pi/worktree/src/wormhole/test/conftest.py'.
+src/wormhole/test/conftest.py:7: in <module>
+    from .common import setup_mailbox, setup_transit_relay
+src/wormhole/test/common.py:9: in <module>
+    from wormhole_mailbox_server.database import create_channel_db, create_usage_db
+E   ModuleNotFoundError: No module named 'wormhole_mailbox_server'
+[0m
+[0m$ [0mcd /tmp/py-smell-r_ak_8pi/worktree && python -c "
+import sys
+sys.path.insert(0, 'src')
+import io
+from twisted.internet import defer, error
+from unittest import mock
+from wormhole._interfaces import ITorManager
+from wormhole.errors import NoTorError
+from wormhole.tor_manager import SocksOnlyTor, get_tor
+
+# test_no_txtorcon
+try:
+    with mock.patch('wormhole.tor_manager.txtorcon', None):
+        d = get_tor(None)
+        try:
+            from twisted.internet import reactor
+            d2 = defer.ensureDeferred(d)
+            d2.callback(None)  # won't actually yield since it raises
+        except:
+            pass
+        # The function raises inline, let's try directly
+except NoTorError:
+    print('test_no_txtorcon: PASS')
+except Exception as e:
+    print(f'test_no_txtorcon: FAIL - {e}')
+" 2>&1
+Unhandled error in Deferred:
+
+Traceback (most recent call last):
+  File "/app/.venv/lib/python3.12/site-packages/twisted/internet/defer.py", line 1835, in _inlineCallbacks
+    result = context.run(gen.send, result)
+  File "/tmp/py-smell-r_ak_8pi/worktree/src/wormhole/tor_manager.py", line 108, in get_tor
+    raise errors.NoTorError()
+wormhole.errors.NoTorError:
+[0m
+[0m$ [0mcd /tmp/py-smell-r_ak_8pi/worktree && python -m pytest src/wormhole/test/test_tor_manager.py -v -c /dev/null 2>&1
+ImportError while loading conftest '/tmp/py-smell-r_ak_8pi/worktree/src/wormhole/test/conftest.py'.
+src/wormhole/test/conftest.py:7: in <module>
+    from .common import setup_mailbox, setup_transit_relay
+src/wormhole/test/common.py:9: in <module>
+    from wormhole_mailbox_server.database import create_channel_db, create_usage_db
+E   ModuleNotFoundError: No module named 'wormhole_mailbox_server'
+[0m
+[0m$ [0mpip install --force-reinstall magic-wormhole-mailbox-server 2>&1 | tail -10
+Successfully uninstalled autobahn-26.11.1
+  Attempting uninstall: magic-wormhole-mailbox-server
+    Found existing installation: magic-wormhole-mailbox-server 0.8.0
+    Uninstalling magic-wormhole-mailbox-server-0.8.0:
+      Successfully uninstalled magic-wormhole-mailbox-server-0.8.0
+Successfully installed attrs-26.1.0 autobahn-26.11.1 automat-25.4.16 cbor2-6.3.0 cffi-2.1.1 constantly-23.10.4 cryptography-50.0.2 hyperlink-21.0.0 idna-3.20 incremental-24.11.0 magic-wormhole-mailbox-server-0.8.0 msgpack-1.2.4 packaging-26.3 pycparser-3.12 pyopenssl-26.4.0 service-identity-26.1.0 setuptools-84.2.1 twisted-26.10.0 txaio-26.6.1 typing-extensions-4.16.0 ujson-6.1.0 zope-interface-8.7
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mpython -c "from wormhole_mailbox_server.database import create_channel_db; print('ok')" 2>&1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'wormhole_mailbox_server'
+[0m
+[0m$ [0mpip show magic-wormhole-mailbox-server 2>&1 && find /usr/local/lib/python3.12/site-packages -name "wormhole_mailbox_server" -type d 2>&1
+Name: magic-wormhole-mailbox-server
+Version: 0.8.0
+Summary: Securely transfer data between computers
+Home-page: https://github.com/warner/magic-wormhole-mailbox-server
+Author: Brian Warner
+Author-email: warner-magic-wormhole@lothar.com
+License: MIT
+Location: /usr/local/lib/python3.12/site-packages
+Requires: attrs, autobahn, setuptools, twisted
+Required-by: 
+/usr/local/lib/python3.12/site-packages/wormhole_mailbox_server
+[0m
+[0m$ [0mpython -c "import sys; print(sys.path)" 2>&1
+['', '/usr/local/lib/python312.zip', '/usr/local/lib/python3.12', '/usr/local/lib/python3.12/lib-dynload', '/app/.venv/lib/python3.12/site-packages', '/app/src']
+[0m
+[0m$ [0mpip install magic-wormhole-mailbox-server --target=/app/.venv/lib/python3.12/site-packages 2>&1 | tail -5
+WARNING: Target directory /app/.venv/lib/python3.12/site-packages/bin already exists. Specify --upgrade to force replacement.
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mpython -c "from wormhole_mailbox_server.database import create_channel_db; print('ok')" 2>&1
+ok
+[0m
+[0m$ [0mcd /tmp/py-smell-r_ak_8pi/worktree && python -m pytest src/wormhole/test/test_tor_manager.py -v 2>&1
+ImportError while loading conftest '/tmp/py-smell-r_ak_8pi/worktree/src/wormhole/test/conftest.py'.
+src/wormhole/test/conftest.py:7: in <module>
+    from .common import setup_mailbox, setup_transit_relay
+src/wormhole/test/common.py:12: in <module>
+    from wormhole_transit_relay.transit_server import Transit, TransitConnection
+E   ModuleNotFoundError: No module named 'wormhole_transit_relay'
+[0m
+[0m$ [0mpip install magic-wormhole-transit-relay --target=/app/.venv/lib/python3.12/site-packages 2>&1 | tail -5
+WARNING: Target directory /app/.venv/lib/python3.12/site-packages/bin already exists. Specify --upgrade to force replacement.
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-r_ak_8pi/worktree && python -m pytest src/wormhole/test/test_tor_manager.py -v 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-r_ak_8pi/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, twisted-1.14.3
+collecting ... collected 8 items
+
+src/wormhole/test/test_tor_manager.py::test_no_txtorcon PASSED           [ 12%]
+src/wormhole/test/test_tor_manager.py::test_bad_args PASSED              [ 25%]
+src/wormhole/test/test_tor_manager.py::test_launch PASSED                [ 37%]
+src/wormhole/test/test_tor_manager.py::test_connect PASSED               [ 50%]
+src/wormhole/test/test_tor_manager.py::test_connect_fails PASSED         [ 62%]
+src/wormhole/test/test_tor_manager.py::test_connect_custom_control_port PASSED [ 75%]
+src/wormhole/test/test_tor_manager.py::test_connect_custom_control_port_fails PASSED [ 87%]
+src/wormhole/test/test_tor_manager.py::test_tor PASSED                   [100%]
+
+============================== 8 passed in 0.67s ===============================
+[0m
+All 8 tests pass. The refactoring is complete. Here's a summary of the changes:
+
+- **`_validate_params`** (new): Extracted input validation (type checks, `assert`, value error) — removes 4 decision points from `get_tor`
+- **`_launch_tor`** (new): Extracted the Tor launch branch
+- **`_connect_via_control_port`** (new): Extracted the control-port connection branch
+- **`_connect_default`** (new): Extracted the default connection branch (with try/except)
+- **`get_tor`**: Reduced to a 4-complexity dispatcher: validates params, picks one of three paths, and annotates the result with `ITorManager`

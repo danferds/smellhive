@@ -1,0 +1,43 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/util.py
+[0m
+[0m$ [0mcat -A src/wormhole/util.py | sed -n '92,94p'
+msg = "'{name}' must provide {interface!r} which {value!r} doesn't.".format($
+                name=attr.name, interface=self.interface, value=value$
+            )$
+[0m
+[0m$ [0mawk 'NR==92 {print length}' src/wormhole/util.py
+88
+[0m
+The line is actually 88 chars, but DPy likely counts the full statement as one logical line. Let me break the arguments onto separate lines to keep each physical line under 100 chars:
+[0m← [0mEdit src/wormhole/util.py
+Index: /tmp/py-smell-6yrk8z3t/worktree/src/wormhole/util.py
+===================================================================
+--- /tmp/py-smell-6yrk8z3t/worktree/src/wormhole/util.py
++++ /tmp/py-smell-6yrk8z3t/worktree/src/wormhole/util.py
+@@ -89,9 +89,11 @@
+ We use a callable class to be able to change the ``__repr__``.
+ """
+ if not self.interface.providedBy(value):
+     msg = "'{name}' must provide {interface!r} which {value!r} doesn't.".format(
+-        name=attr.name, interface=self.interface, value=value
++        name=attr.name,
++        interface=self.interface,
++        value=value,
+     )
+     raise TypeError(
+         msg,
+         attr,
+
+[0m
+[0m$ [0mawk 'NR>=92 && NR<=96 {printf "Line %d: %d chars\n", NR, length}' src/wormhole/util.py
+Line 92: 88 chars
+Line 93: 31 chars
+Line 94: 41 chars
+Line 95: 28 chars
+Line 96: 13 chars
+[0m
+[0m→ [0mRead src/wormhole/util.py[90m [offset=87, limit=15][0m
+All lines are now well under 100 characters (max is 88). The refactoring preserves the exact same behavior — the `.format()` call produces the same string — while splitting each argument onto its own line.

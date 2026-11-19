@@ -1,0 +1,31 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/cli/cli.py[90m [offset=130, limit=25][0m
+[0m→ [0mRead src/wormhole/cli/cli.py[90m [limit=15, offset=1][0m
+[0m✱ [0mGrep "class.*Timing"[90m in src/wormhole · 2 matches[0m
+[0m→ [0mRead src/wormhole/timing.py
+[0m→ [0mRead src/wormhole/cli/cli.py[90m [limit=25, offset=138][0m
+[0m
+[0m← [0mEdit src/wormhole/cli/cli.py
+Index: /tmp/py-smell-gy_8t3sg/worktree/src/wormhole/cli/cli.py
+===================================================================
+--- /tmp/py-smell-gy_8t3sg/worktree/src/wormhole/cli/cli.py
++++ /tmp/py-smell-gy_8t3sg/worktree/src/wormhole/cli/cli.py
+@@ -137,10 +137,10 @@
+ callable) with the Config instance in cfg and interprets any
+ errors for the user.
+ """
+ cfg.timing.add("command dispatch")
+-cfg.timing.add(
+-    "import", when=start, which="top").finish(when=top_import_finish)
++ev = cfg.timing.add("import", when=start, which="top")
++ev.finish(when=top_import_finish)
+ 
+ try:
+     yield maybeDeferred(command)
+ except (WrongPasswordError, NoTorError) as e:
+
+[0m
+[0m→ [0mRead src/wormhole/cli/cli.py[90m [limit=10, offset=138][0m
+Done. The long message chain `cfg.timing.add(...).finish(...)` on line 141 was broken into two statements by introducing a local variable `ev`, preserving the exact same behavior.

@@ -1,0 +1,45 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/_dilation/manager.py[90m [offset=1020, limit=30][0m
+[0m→ [0mRead src/wormhole/_dilation/manager.py[90m [limit=50][0m
+I'll replace the magic number 32 with a named constant.
+[0m
+[0m← [0mEdit src/wormhole/_dilation/manager.py
+Index: /tmp/py-smell-j7wy_nd6/worktree/src/wormhole/_dilation/manager.py
+===================================================================
+--- /tmp/py-smell-j7wy_nd6/worktree/src/wormhole/_dilation/manager.py
++++ /tmp/py-smell-j7wy_nd6/worktree/src/wormhole/_dilation/manager.py
+@@ -30,8 +30,9 @@
+ # experimentation or non-standard versions; the _order_ of versions in
+ # "can-dilate" is important!
+ # versions shall be named after wizards from the "Earthsea" series by le Guin
+ DILATION_VERSIONS = ["ged"]
++DERIVED_KEY_LENGTH = 32
+ 
+ 
+ class OldPeerCannotDilateError(Exception):
+     pass
+
+[0m
+[0m← [0mEdit src/wormhole/_dilation/manager.py
+Index: /tmp/py-smell-j7wy_nd6/worktree/src/wormhole/_dilation/manager.py
+===================================================================
+--- /tmp/py-smell-j7wy_nd6/worktree/src/wormhole/_dilation/manager.py
++++ /tmp/py-smell-j7wy_nd6/worktree/src/wormhole/_dilation/manager.py
+@@ -1031,9 +1031,9 @@
+ def got_verified_key(self, key):
+     # TODO: verify this happens before got_wormhole_versions, or add a gate
+     # to tolerate either ordering
+     purpose = b"dilation-v1"
+-    LENGTH = 32  # TODO: whatever Noise wants, I guess
++    LENGTH = DERIVED_KEY_LENGTH  # TODO: whatever Noise wants, I guess
+     dilation_key = derive_key(key, purpose, LENGTH)
+     if self._manager:
+         self._manager.got_dilation_key(dilation_key)
+     else:
+
+[0m
+[0m→ [0mRead src/wormhole/_dilation/manager.py[90m [offset=1033, limit=5][0m
+[0m→ [0mRead src/wormhole/_dilation/manager.py[90m [offset=31, limit=5][0m
+Done. The magic number `32` on line 1034 has been replaced with the named constant `DERIVED_KEY_LENGTH = 32` defined at module level (line 34).

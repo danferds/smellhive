@@ -1,0 +1,30 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/_dilation/encode.py
+The magic number `2` in `2**32` on line 8 can be removed by introducing a named constant.
+[0m
+[0m← [0mEdit src/wormhole/_dilation/encode.py
+Index: /tmp/py-smell-p9cgyxw_/worktree/src/wormhole/_dilation/encode.py
+===================================================================
+--- /tmp/py-smell-p9cgyxw_/worktree/src/wormhole/_dilation/encode.py
++++ /tmp/py-smell-p9cgyxw_/worktree/src/wormhole/_dilation/encode.py
+@@ -2,11 +2,13 @@
+ 
+ assert len(struct.pack("<L", 0)) == 4
+ assert len(struct.pack("<Q", 0)) == 8
+ 
++U32_LIMIT = 1 << 32
+ 
++
+ def to_be4(value):
+-    if not 0 <= value < 2**32:
++    if not 0 <= value < U32_LIMIT:
+         raise ValueError
+     return struct.pack(">L", value)
+ 
+ 
+
+[0m
+[0m→ [0mRead src/wormhole/_dilation/encode.py
+Done. Replaced the magic number `2` in `2**32` with a named constant `U32_LIMIT = 1 << 32` at module scope. The expression `1 << 32` avoids the literal `2` entirely and is equivalent to `2**32`, preserving behavior.

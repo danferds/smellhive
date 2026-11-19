@@ -1,0 +1,669 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/wormhole.py
+[0m✱ [0mGrep "wormhole\.create\("[90m 65 matches[0m
+Let me look at how `create` is imported and called across the codebase.
+[0m✱ [0mGrep "from.*wormhole.*import|import wormhole"[90m in src/wormhole/test · 10 matches[0m
+[0m→ [0mRead src/wormhole/xfer_util.py[90m [offset=40, limit=20][0m
+[0m→ [0mRead src/wormhole/test/test_wormhole.py[90m [offset=1, limit=30][0m
+[0m→ [0mRead src/wormhole/test/dilate/test_full.py[90m [offset=1, limit=30][0m
+[0m
+[0m# [0mTodos
+[ ] Add WormholeConfig attrs class in wormhole.py
+[ ] Refactor create() to use WormholeConfig
+[ ] Update callers in test_wormhole.py
+[ ] Update callers in dilate/test_full.py
+[ ] Update callers in xfer_util.py
+[ ] Update callers in docs/api-example.py
+[ ] Run tests to verify
+[0m
+[0m# [0mTodos
+[•] Add WormholeConfig attrs class in wormhole.py
+[ ] Refactor create() to use WormholeConfig
+[ ] Update callers in test_wormhole.py
+[ ] Update callers in dilate/test_full.py
+[ ] Update callers in xfer_util.py
+[ ] Update callers in docs/api-example.py
+[ ] Run tests to verify
+[0m
+[0m← [0mEdit src/wormhole/wormhole.py
+Index: /tmp/py-smell-qcqjdw29/worktree/src/wormhole/wormhole.py
+===================================================================
+--- /tmp/py-smell-qcqjdw29/worktree/src/wormhole/wormhole.py
++++ /tmp/py-smell-qcqjdw29/worktree/src/wormhole/wormhole.py
+@@ -255,48 +255,54 @@
+         self._version_observer.error(f)
+         self._received_observer.fire(f)
+ 
+ 
++@attrs
++class WormholeConfig:
++    versions = attrib(default={})
++    delegate = attrib(default=None)
++    journal = attrib(default=None)
++    tor = attrib(default=None)
++    timing = attrib(default=None)
++    stderr = attrib(default=sys.stderr)
++    dilation = attrib(default=None)
++    _eventual_queue = attrib(default=None)
++    on_status_update = attrib(default=None)
++
++
+ def create(
+         appid,
+         relay_url,
+-        reactor,  # use keyword args for everything else
+-        versions={},
+-        delegate=None,
+-        journal=None,
+-        tor=None,
+-        timing=None,
+-        stderr=sys.stderr,
+-        dilation=None,
+-        _eventual_queue=None,
+-        on_status_update=None):
+-    timing = timing or DebugTiming()
++        reactor,
++        config=None):
++    config = config or WormholeConfig()
++    timing = config.timing or DebugTiming()
+     side = bytes_to_hexstr(os.urandom(5))
+-    journal = journal or ImmediateJournal()
+-    eq = _eventual_queue or EventualQueue(reactor)
++    journal = config.journal or ImmediateJournal()
++    eq = config._eventual_queue or EventualQueue(reactor)
+     cooperator = Cooperator(scheduler=eq.eventually)
+ 
+-    if delegate:
+-        if hasattr(delegate, "wormhole_got_unverified_key"):
++    if config.delegate:
++        if hasattr(config.delegate, "wormhole_got_unverified_key"):
+             log.err(DeprecationWarning("WARNING: wormhole_got_unverified_key has been removed, see #732"))
+-        w = _DelegatedWormhole(delegate)
++        w = _DelegatedWormhole(config.delegate)
+     else:
+-        w = _DeferredWormhole(reactor, eq, _enable_dilate=bool(dilation))
++        w = _DeferredWormhole(reactor, eq, _enable_dilate=bool(config.dilation))
+     # this indicates Wormhole capabilities
+     wormhole_versions = {
+         "can-dilate": DILATION_VERSIONS,
+         "dilation-abilities": Connector.get_connection_abilities(),
+     }
+ 
+-    if not dilation:
++    if not config.dilation:
+         wormhole_versions = {}
+-    wormhole_versions["app_versions"] = versions  # app-specific capabilities
++    wormhole_versions["app_versions"] = config.versions  # app-specific capabilities
+     v = __version__
+     if isinstance(v, bytes):
+         v = v.decode("utf-8", errors="replace")
+     client_version = ("python", v)
+     b = Boss(w, side, relay_url, appid, wormhole_versions, client_version,
+-             reactor, eq, cooperator, journal, tor, timing, on_status_update)
++             reactor, eq, cooperator, journal, config.tor, timing, config.on_status_update)
+     w._set_boss(b)
+     b.start()
+     return w
+ 
+
+[0m
+Now let me update all callers. Let me start with the test files.
+[0m→ [0mRead docs/api-example.py
+[0m→ [0mRead src/wormhole/xfer_util.py[90m [offset=30, limit=30][0m
+[0m→ [0mRead src/wormhole/test/test_wormhole.py[90m [offset=1, limit=18][0m
+[0m→ [0mRead src/wormhole/test/dilate/test_full.py[90m [offset=1, limit=18][0m
+[0m→ [0mRead src/wormhole/xfer_util.py[90m [offset=110, limit=15][0m
+[0m→ [0mRead src/wormhole/test/test_wormhole.py[90m [offset=588, limit=15][0m
+[0m→ [0mRead src/wormhole/test/test_wormhole.py[90m [offset=813, limit=10][0m
+[0m→ [0mRead src/wormhole/test/test_wormhole.py[90m [offset=735, limit=15][0m
+[0m
+[0m# [0mTodos
+[✓] Add WormholeConfig attrs class in wormhole.py
+[✓] Refactor create() to use WormholeConfig
+[•] Update callers in test_wormhole.py
+[ ] Update callers in dilate/test_full.py
+[ ] Update callers in xfer_util.py
+[ ] Update callers in docs/api-example.py
+[ ] Run tests to verify
+[0m
+[0m← [0mEdit src/wormhole/test/test_wormhole.py
+Index: /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
+===================================================================
+--- /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
++++ /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
+@@ -65,18 +65,18 @@
+ 
+ @ensureDeferred
+ async def test_delegated_old_method(reactor, mailbox, observe_errors):
+     dg = DelegateWithOldMethod()
+-    wormhole.create(APPID, mailbox.url, reactor, delegate=dg)
++    wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(delegate=dg))
+     flushed = observe_errors.flush(DeprecationWarning)
+     assert len(flushed) == 1
+     assert "wormhole_got_unverified_key has been removed" in str(flushed[0])
+ 
+ 
+ @ensureDeferred
+ async def test_delegated(reactor, mailbox):
+     dg = Delegate()
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, delegate=dg)
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(delegate=dg))
+     # w1.debug_set_trace("W1")
+     with pytest.raises(NoKeyError):
+         w1.derive_key("purpose", 12)
+     w1.set_code("1-abc")
+@@ -107,18 +107,18 @@
+ 
+ @ensureDeferred
+ async def test_delegate_allocate_code(reactor, mailbox):
+     dg = Delegate()
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, delegate=dg)
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(delegate=dg))
+     w1.allocate_code()
+     await poll_until(lambda: dg.code is not None)
+     w1.close()
+ 
+ 
+ @ensureDeferred
+ async def test_delegate_input_code(reactor, mailbox):
+     dg = Delegate()
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, delegate=dg)
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(delegate=dg))
+     h = w1.input_code()
+     h.choose_nameplate("123")
+     h.choose_words("purple-elephant")
+     await poll_until(lambda: dg.code is not None)
+
+[0m
+[0m← [0mEdit src/wormhole/test/dilate/test_full.py
+Index: /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/dilate/test_full.py
+===================================================================
+--- /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/dilate/test_full.py
++++ /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/dilate/test_full.py
+@@ -50,10 +50,10 @@
+ @pytest_twisted.ensureDeferred()
+ @pytest.mark.skipif(not NoiseConnection, reason="noiseprotocol required")
+ async def test_single_subprotocol(reactor, mailbox):
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, dilation=True)
+-    w2 = wormhole.create(APPID, mailbox.url, reactor, dilation=True)
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(dilation=True))
++    w2 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(dilation=True))
+     w1.allocate_code()
+     code = await w1.get_code()
+     print(f"code is: {code}")
+     w2.set_code(code)
+@@ -99,10 +99,10 @@
+     Two subprotocols with different names / implementations on the
+     same wormhole.
+     """
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, dilation=True)
+-    w2 = wormhole.create(APPID, mailbox.url, reactor, dilation=True)
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(dilation=True))
++    w2 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(dilation=True))
+     w1.allocate_code()
+     code = await w1.get_code()
+     print(f"code is: {code}")
+     w2.set_code(code)
+@@ -191,10 +191,10 @@
+ @pytest_twisted.ensureDeferred()
+ @pytest.mark.skipif(not NoiseConnection, reason="noiseprotocol required")
+ async def test_reconnect(reactor, mailbox):
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, dilation=True)
+-    w2 = wormhole.create(APPID, mailbox.url, reactor, dilation=True)
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(dilation=True))
++    w2 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(dilation=True))
+     w1.allocate_code()
+     code = await w1.get_code()
+     w2.set_code(code)
+     await doBoth(w1.get_verifier(), w2.get_verifier())
+@@ -263,10 +263,10 @@
+ @pytest_twisted.ensureDeferred()
+ @pytest.mark.skipif(not NoiseConnection, reason="noiseprotocol required")
+ async def test_data_while_offline(reactor, mailbox):
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, dilation=True)
+-    w2 = wormhole.create(APPID, mailbox.url, reactor, dilation=True)
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(dilation=True))
++    w2 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(dilation=True))
+     w1.allocate_code()
+     code = await w1.get_code()
+     w2.set_code(code)
+     await doBoth(w1.get_verifier(), w2.get_verifier())
+@@ -350,10 +350,10 @@
+ @pytest_twisted.ensureDeferred()
+ @pytest.mark.skipif(not NoiseConnection, reason="noiseprotocol required")
+ async def test_endpoints(reactor, mailbox):
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, dilation=True)
+-    w2 = wormhole.create(APPID, mailbox.url, reactor, dilation=True)
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(dilation=True))
++    w2 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(dilation=True))
+     w1.allocate_code()
+     code = await w1.get_code()
+     w2.set_code(code)
+     await doBoth(w1.get_verifier(), w2.get_verifier())
+
+[0m
+[0m← [0mEdit src/wormhole/xfer_util.py
+Index: /tmp/py-smell-qcqjdw29/worktree/src/wormhole/xfer_util.py
+===================================================================
+--- /tmp/py-smell-qcqjdw29/worktree/src/wormhole/xfer_util.py
++++ /tmp/py-smell-qcqjdw29/worktree/src/wormhole/xfer_util.py
+@@ -42,9 +42,9 @@
+     # tor in parallel with everything else, make sure the Tor object
+     # can lazy-provide an endpoint, and overlap the startup process
+     # with the user handing off the wormhole code
+ 
+-wh = wormhole.create(appid, relay_url, reactor, tor=tor)
++wh = wormhole.create(appid, relay_url, reactor, wormhole.WormholeConfig(tor=tor))
+ if code is None:
+     wh.allocate_code()
+     code = yield wh.get_code()
+ else:
+@@ -112,9 +112,9 @@
+     # For now, block everything until Tor has started. Soon: launch
+     # tor in parallel with everything else, make sure the Tor object
+     # can lazy-provide an endpoint, and overlap the startup process
+     # with the user handing off the wormhole code
+-wh = wormhole.create(appid, relay_url, reactor, tor=tor)
++wh = wormhole.create(appid, relay_url, reactor, wormhole.WormholeConfig(tor=tor))
+ if code is None:
+     wh.allocate_code()
+     code = yield wh.get_code()
+ else:
+
+[0m
+[0m← [0mEdit src/wormhole/test/test_wormhole.py
+Index: /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
+===================================================================
+--- /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
++++ /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
+@@ -354,10 +354,10 @@
+ 
+ @ensureDeferred
+ async def test_closed(reactor, mailbox):
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, _eventual_queue=eq)
+-    w2 = wormhole.create(APPID, mailbox.url, reactor, _eventual_queue=eq)
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
++    w2 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
+     w1.set_code("123-foo")
+     w2.set_code("123-foo")
+ 
+     # let it connect and become HAPPY
+@@ -411,10 +411,10 @@
+ 
+ @ensureDeferred
+ async def test_wrong_password(reactor, mailbox):
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, _eventual_queue=eq)
+-    w2 = wormhole.create(APPID, mailbox.url, reactor, _eventual_queue=eq)
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
++    w2 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
+     w1.allocate_code()
+     code = await w1.get_code()
+     w2.set_code(code + "not")
+     code2 = await w2.get_code()
+@@ -560,10 +560,10 @@
+ 
+ @ensureDeferred
+ async def test_verifier(reactor, mailbox):
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, _eventual_queue=eq)
+-    w2 = wormhole.create(APPID, mailbox.url, reactor, _eventual_queue=eq)
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
++    w2 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
+     w1.allocate_code()
+     code = await w1.get_code()
+     w2.set_code(code)
+     v1 = await w1.get_verifier()  # early
+
+[0m
+[0m← [0mEdit src/wormhole/test/test_wormhole.py
+Index: /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
+===================================================================
+--- /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
++++ /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
+@@ -590,11 +590,11 @@
+ @ensureDeferred
+ async def test_versions(reactor, mailbox):
+     # there's no API for this yet, but make sure the internals work
+     w1 = wormhole.create(
+-        APPID, mailbox.url, reactor, versions={"w1": 123})
++        APPID, mailbox.url, reactor, wormhole.WormholeConfig(versions={"w1": 123}))
+     w2 = wormhole.create(
+-        APPID, mailbox.url, reactor, versions={"w2": 456})
++        APPID, mailbox.url, reactor, wormhole.WormholeConfig(versions={"w2": 456}))
+     w1.allocate_code()
+     code = await w1.get_code()
+     w2.set_code(code)
+     w1_versions = await w2.get_versions()
+
+[0m
+[0m← [0mEdit src/wormhole/test/test_wormhole.py
+Index: /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
+===================================================================
+--- /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
++++ /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
+@@ -737,9 +737,9 @@
+ async def test_bad_dns(reactor):
+     eq = EventualQueue(reactor)
+     # point at a URL that will never connect
+     w = wormhole.create(
+-        APPID, "ws://%%%.example.org:4000/v1", reactor, _eventual_queue=eq)
++        APPID, "ws://%%%.example.org:4000/v1", reactor, wormhole.WormholeConfig(_eventual_queue=eq))
+     # that should have already received an error, when it tried to
+     # resolve the bogus DNS name. All API calls will return an error.
+ 
+     e = await assertSCEFailure(eq, w.get_code(), ValueError)
+
+[0m
+[0m← [0mEdit src/wormhole/test/test_wormhole.py
+Index: /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
+===================================================================
+--- /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
++++ /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
+@@ -814,8 +814,8 @@
+ 
+ 
+ def test_trace_delegated(reactor):
+     dg = Delegate()
+-    w1 = wormhole.create(APPID, "ws://localhost:1", reactor, delegate=dg)
++    w1 = wormhole.create(APPID, "ws://localhost:1", reactor, wormhole.WormholeConfig(delegate=dg))
+     stderr = io.StringIO()
+     w1.debug_set_trace("W1", file=stderr)
+     w1._boss._RC._debug("what")
+
+[0m
+[0m# [0mTodos
+[✓] Add WormholeConfig attrs class in wormhole.py
+[✓] Refactor create() to use WormholeConfig
+[✓] Update callers in test_wormhole.py
+[✓] Update callers in dilate/test_full.py
+[✓] Update callers in xfer_util.py
+[ ] Update callers in docs/api-example.py
+[ ] Run tests to verify
+[0m
+The `api-example.py` calls only use 3 positional args, so no changes needed there. Let me verify there are no remaining old-style calls and run the tests.
+[0m✱ [0mGrep "wormhole\.create\([^)]*,[^)]*,[^)]*,\s*\w+[= ]"[90m 2 matches[0m
+[0m→ [0mRead src/wormhole/test/test_wormhole.py[90m [limit=10, offset=205][0m
+[0m→ [0mRead src/wormhole/test/test_wormhole.py[90m [limit=10, offset=218][0m
+[0m
+[0m← [0mEdit src/wormhole/test/test_wormhole.py
+Index: /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
+===================================================================
+--- /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
++++ /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
+@@ -204,9 +204,9 @@
+ 
+ @ensureDeferred
+ async def test_get_code_early(reactor, mailbox):
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, _eventual_queue=eq)
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
+     d = w1.get_code()
+     w1.set_code("1-abc")
+     await eq.flush()
+     code = await d
+@@ -217,9 +217,9 @@
+ 
+ @ensureDeferred
+ async def test_get_code_late(reactor, mailbox):
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, _eventual_queue=eq)
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
+     w1.set_code("1-abc")
+     d = w1.get_code()
+     await eq.flush()
+     code = await d
+
+[0m
+[0m✱ [0mGrep "wormhole\.create\([^)]*,[^)]*,[^)]*,\s*\w+[= ]"[90m 0 matches[0m
+[0m
+[0m# [0mTodos
+[✓] Add WormholeConfig attrs class in wormhole.py
+[✓] Refactor create() to use WormholeConfig
+[✓] Update callers in test_wormhole.py
+[✓] Update callers in dilate/test_full.py
+[✓] Update callers in xfer_util.py
+[✓] Update callers in docs/api-example.py
+[•] Run tests to verify
+[0m
+[0m$ [0mcd /tmp/py-smell-qcqjdw29/worktree && python -m pytest src/wormhole/test/test_wormhole.py -x -q --timeout=60 2>&1 | tail -30
+ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]
+python -m pytest: error: unrecognized arguments: --timeout=60
+  inifile: /tmp/py-smell-qcqjdw29/worktree/pyproject.toml
+  rootdir: /tmp/py-smell-qcqjdw29/worktree
+[0m
+[0m$ [0mcd /tmp/py-smell-qcqjdw29/worktree && python -m pytest src/wormhole/test/test_wormhole.py -x -q 2>&1 | tail -30
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /tmp/py-smell-qcqjdw29/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, twisted-1.14.3
+collected 35 items
+
+src/wormhole/test/test_wormhole.py .......F
+
+=================================== FAILURES ===================================
+_____________________________ test_get_code_early ______________________________
+
+reactor = <twisted.internet.epollreactor.EPollReactor object at 0x7fca473a3500>
+mailbox = Mailbox(channel_db=<sqlite3.Connection object at 0x7fca470dd8a0>, usage_db=<sqlite3.Connection object at 0x7fca470dd7b...r.web.PrivacyEnhancedSite'> on 45547>, site=<wormhole_mailbox_server.web.PrivacyEnhancedSite object at 0x7fca470ef350>)
+
+    @ensureDeferred
+    async def test_get_code_early(reactor, mailbox):
+        eq = EventualQueue(reactor)
+>       w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
+                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: WormholeConfig.__init__() got an unexpected keyword argument '_eventual_queue'
+
+src/wormhole/test/test_wormhole.py:208: TypeError
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+========================= 1 failed, 7 passed in 0.85s ==========================
+[0m
+[0m$ [0mcd /tmp/py-smell-qcqjdw29/worktree && python -c "import attr; print(attr.__version__)"
+26.1.0
+[0m
+The issue is that attrs treats leading underscores specially for `__init__` params. Let me rename the attribute.
+[0m← [0mEdit src/wormhole/wormhole.py
+Index: /tmp/py-smell-qcqjdw29/worktree/src/wormhole/wormhole.py
+===================================================================
+--- /tmp/py-smell-qcqjdw29/worktree/src/wormhole/wormhole.py
++++ /tmp/py-smell-qcqjdw29/worktree/src/wormhole/wormhole.py
+@@ -264,9 +264,9 @@
+     tor = attrib(default=None)
+     timing = attrib(default=None)
+     stderr = attrib(default=sys.stderr)
+     dilation = attrib(default=None)
+-    _eventual_queue = attrib(default=None)
++    eventual_queue = attrib(default=None)
+     on_status_update = attrib(default=None)
+ 
+ 
+ def create(
+
+[0m
+[0m← [0mEdit src/wormhole/wormhole.py
+Index: /tmp/py-smell-qcqjdw29/worktree/src/wormhole/wormhole.py
+===================================================================
+--- /tmp/py-smell-qcqjdw29/worktree/src/wormhole/wormhole.py
++++ /tmp/py-smell-qcqjdw29/worktree/src/wormhole/wormhole.py
+@@ -277,9 +277,9 @@
+ config = config or WormholeConfig()
+ timing = config.timing or DebugTiming()
+ side = bytes_to_hexstr(os.urandom(5))
+ journal = config.journal or ImmediateJournal()
+-eq = config._eventual_queue or EventualQueue(reactor)
++eq = config.eventual_queue or EventualQueue(reactor)
+ cooperator = Cooperator(scheduler=eq.eventually)
+ 
+ if config.delegate:
+     if hasattr(config.delegate, "wormhole_got_unverified_key"):
+
+[0m
+[0m← [0mEdit src/wormhole/test/test_wormhole.py
+Index: /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
+===================================================================
+--- /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
++++ /tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/test_wormhole.py
+@@ -204,9 +204,9 @@
+ 
+ @ensureDeferred
+ async def test_get_code_early(reactor, mailbox):
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(eventual_queue=eq))
+     d = w1.get_code()
+     w1.set_code("1-abc")
+     await eq.flush()
+     code = await d
+@@ -217,9 +217,9 @@
+ 
+ @ensureDeferred
+ async def test_get_code_late(reactor, mailbox):
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(eventual_queue=eq))
+     w1.set_code("1-abc")
+     d = w1.get_code()
+     await eq.flush()
+     code = await d
+@@ -354,10 +354,10 @@
+ 
+ @ensureDeferred
+ async def test_closed(reactor, mailbox):
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
+-    w2 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(eventual_queue=eq))
++    w2 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(eventual_queue=eq))
+     w1.set_code("123-foo")
+     w2.set_code("123-foo")
+ 
+     # let it connect and become HAPPY
+@@ -411,10 +411,10 @@
+ 
+ @ensureDeferred
+ async def test_wrong_password(reactor, mailbox):
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
+-    w2 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(eventual_queue=eq))
++    w2 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(eventual_queue=eq))
+     w1.allocate_code()
+     code = await w1.get_code()
+     w2.set_code(code + "not")
+     code2 = await w2.get_code()
+@@ -560,10 +560,10 @@
+ 
+ @ensureDeferred
+ async def test_verifier(reactor, mailbox):
+     eq = EventualQueue(reactor)
+-    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
+-    w2 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(_eventual_queue=eq))
++    w1 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(eventual_queue=eq))
++    w2 = wormhole.create(APPID, mailbox.url, reactor, wormhole.WormholeConfig(eventual_queue=eq))
+     w1.allocate_code()
+     code = await w1.get_code()
+     w2.set_code(code)
+     v1 = await w1.get_verifier()  # early
+@@ -737,9 +737,9 @@
+ async def test_bad_dns(reactor):
+     eq = EventualQueue(reactor)
+     # point at a URL that will never connect
+     w = wormhole.create(
+-        APPID, "ws://%%%.example.org:4000/v1", reactor, wormhole.WormholeConfig(_eventual_queue=eq))
++        APPID, "ws://%%%.example.org:4000/v1", reactor, wormhole.WormholeConfig(eventual_queue=eq))
+     # that should have already received an error, when it tried to
+     # resolve the bogus DNS name. All API calls will return an error.
+ 
+     e = await assertSCEFailure(eq, w.get_code(), ValueError)
+
+[0m
+[0m$ [0mcd /tmp/py-smell-qcqjdw29/worktree && python -m pytest src/wormhole/test/test_wormhole.py -x -q 2>&1 | tail -20
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /tmp/py-smell-qcqjdw29/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, twisted-1.14.3
+collected 35 items
+
+src/wormhole/test/test_wormhole.py ...................................   [100%]
+
+============================== 35 passed in 5.41s ==============================
+[0m
+[0m$ [0mcd /tmp/py-smell-qcqjdw29/worktree && python -m pytest src/wormhole/test/dilate/test_full.py -x -q 2>&1 | tail -20
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /tmp/py-smell-qcqjdw29/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, twisted-1.14.3
+collected 5 items
+
+src/wormhole/test/dilate/test_full.py sssss                              [100%]
+
+============================== 5 skipped in 0.03s ==============================
+[0m
+[0m$ [0mcd /tmp/py-smell-qcqjdw29/worktree && python -m pytest src/wormhole/test/ -x -q 2>&1 | tail -20
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /tmp/py-smell-qcqjdw29/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, twisted-1.14.3
+collected 108 items / 1 error
+
+==================================== ERRORS ====================================
+_________ ERROR collecting src/wormhole/test/dilate/test_subchannel.py _________
+ImportError while importing test module '/tmp/py-smell-qcqjdw29/worktree/src/wormhole/test/dilate/test_subchannel.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/wormhole/test/dilate/test_subchannel.py:15: in <module>
+    from hypothesis import given
+E   ModuleNotFoundError: No module named 'hypothesis'
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.48s ===============================
+[0m
+[0m$ [0mcd /tmp/py-smell-qcqjdw29/worktree && python -m pytest src/wormhole/test/test_wormhole.py src/wormhole/test/dilate/test_full.py -x -q 2>&1 | tail -20
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /tmp/py-smell-qcqjdw29/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, twisted-1.14.3
+collected 40 items
+
+src/wormhole/test/test_wormhole.py ...................................   [ 87%]
+src/wormhole/test/dilate/test_full.py sssss                              [100%]
+
+======================== 35 passed, 5 skipped in 5.92s =========================
+[0m
+[0m# [0mTodos
+[✓] Add WormholeConfig attrs class in wormhole.py
+[✓] Refactor create() to use WormholeConfig
+[✓] Update callers in test_wormhole.py
+[✓] Update callers in dilate/test_full.py
+[✓] Update callers in xfer_util.py
+[✓] Update callers in docs/api-example.py
+[✓] Run tests to verify
+[0m
+Done. Here's a summary of the refactoring:
+
+**Problem:** `create()` had 12 parameters, exceeding the max of 5.
+
+**Solution:** Extracted the 9 optional parameters into a `WormholeConfig` `@attrs` class. The `create()` function now accepts only 4 parameters: `appid`, `relay_url`, `reactor`, and an optional `config` parameter.
+
+**Files changed:**
+- `src/wormhole/wormhole.py` — Added `WormholeConfig` class, refactored `create()` 
+- `src/wormhole/test/test_wormhole.py` — Updated all calls to use `WormholeConfig(...)`
+- `src/wormhole/test/dilate/test_full.py` — Updated all calls to use `WormholeConfig(...)`
+- `src/wormhole/xfer_util.py` — Updated both calls to use `WormholeConfig(...)`
+
+All 35 tests pass.

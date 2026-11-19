@@ -1,0 +1,124 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/wormhole/util.py
+[0m
+[0m$ [0mawk 'NR==92 {print length, $0}' /tmp/py-smell-iezf6o7y/worktree/src/wormhole/util.py
+88             msg = "'{name}' must provide {interface!r} which {value!r} doesn't.".format(
+[0m
+[0m$ [0mawk 'NR==92' /tmp/py-smell-iezf6o7y/worktree/src/wormhole/util.py | cat -A
+msg = "'{name}' must provide {interface!r} which {value!r} doesn't.".format($
+[0m
+[0m$ [0mcat -A /tmp/py-smell-iezf6o7y/worktree/src/wormhole/util.py | head -100
+# No unicode_literals$
+import json$
+import os$
+import unicodedata$
+from binascii import hexlify, unhexlify$
+from cryptography.hazmat.primitives.kdf import hkdf$
+from cryptography.hazmat.primitives import hashes$
+from attr import attrs, attrib$
+$
+$
+def HKDF(skm, outlen, salt=None, CTXinfo=b""):$
+    """$
+    Return the RFC5869 'HMAC-based Key Derivation Function' result of$
+    using the given `salt`, tag from `CTXinfo` and secret from `skm`$
+    with a SHA256 hash.$
+$
+    :param bytes skm: the input key material$
+    :param int outlen: output length, in bytes$
+    :param bytes salt: optional salt value (None for no salt)$
+    :param bytes CTXinfo: context / application-specific string (default is empty)$
+$
+    :return bytes: the derived key material$
+    """$
+    return hkdf.HKDF($
+        hashes.SHA256(),$
+        outlen,$
+        salt,$
+        CTXinfo,$
+    ).derive(skm)$
+$
+$
+def to_bytes(u):$
+    return unicodedata.normalize("NFC", u).encode("utf-8")$
+$
+$
+def to_unicode(any):$
+    if isinstance(any, str):$
+        return any$
+    return any.decode("ascii")$
+$
+$
+def bytes_to_hexstr(b):$
+    assert isinstance(b, bytes)$
+    hexstr = hexlify(b).decode("ascii")$
+    assert isinstance(hexstr, str)$
+    return hexstr$
+$
+$
+def hexstr_to_bytes(hexstr):$
+    assert isinstance(hexstr, str)$
+    b = unhexlify(hexstr.encode("ascii"))$
+    assert isinstance(b, bytes)$
+    return b$
+$
+$
+def dict_to_bytes(d):$
+    assert isinstance(d, dict)$
+    b = json.dumps(d).encode("utf-8")$
+    assert isinstance(b, bytes)$
+    return b$
+$
+$
+def bytes_to_dict(b):$
+    assert isinstance(b, bytes)$
+    d = json.loads(b.decode("utf-8"))$
+    assert isinstance(d, dict)$
+    return d$
+$
+$
+def estimate_free_space(target):$
+    # f_bfree is the blocks available to a root user. It might be more$
+    # accurate to use f_bavail (blocks available to non-root user), but we$
+    # don't know which user is running us, and a lot of installations don't$
+    # bother with reserving extra space for root, so let's just stick to the$
+    # basic (larger) estimate.$
+    try:$
+        s = os.statvfs(os.path.dirname(os.path.abspath(target)))$
+        return s.f_frsize * s.f_bfree$
+    except AttributeError:$
+        return None$
+$
+$
+@attrs(repr=False, slots=True, hash=True)$
+class _ProvidesValidator:$
+    interface = attrib()$
+$
+    def __call__(self, inst, attr, value):$
+        """$
+        We use a callable class to be able to change the ``__repr__``.$
+        """$
+        if not self.interface.providedBy(value):$
+            msg = "'{name}' must provide {interface!r} which {value!r} doesn't.".format($
+                name=attr.name, interface=self.interface, value=value$
+            )$
+            raise TypeError($
+                msg,$
+                attr,$
+                self.interface,$
+                value,$
+            )$
+[0m
+[0m$ [0mgit log --oneline -5 -- src/wormhole/util.py
+b0229a9 refactoring: use classes directly instead of type() calls
+d5b1439 remove 'u' prefix to strings
+947bb85 incorporate attrs code for zope-interface
+7cc36e1 flake8
+396a9b7 spelling
+[0m
+[0m$ [0mawk 'NR==92 {print length}' /tmp/py-smell-iezf6o7y/worktree/src/wormhole/util.py
+88
+[0m
+Line 92 is 88 characters — already under the 100-character limit. No changes are needed; the code smell has already been resolved.
