@@ -104,7 +104,11 @@ uv run scripts/install_dpy.py    # baixa o DPy para tools/DPy/
 | [DPy](https://doi.org/10.5281/zenodo.14283946) | detectar os smells | `uv run scripts/install_dpy.py` (configuração em [config/dpy_config.json](config/dpy_config.json)) |
 | [OpenCode](https://opencode.ai) | condição de comparação do experimento | já vem na imagem Docker |
 
-O projeto a refatorar precisa de um ambiente virtual com as dependências dele e o pytest:
+### Requisitos do projeto a refatorar
+
+- Ser um repositório git, sem mudanças sem commit nos arquivos `.py`: a execução parte do último commit.
+- Ter um ambiente virtual (`.venv`) com as dependências do projeto e o pytest.
+- Ter ao menos um teste relacionado ao arquivo que passe. Sem isso, não há como validar a refatoração, e o sistema para antes de chamar o modelo.
 
 ```bash
 cd caminho/do/projeto
@@ -120,6 +124,14 @@ uv run py-smell-agents-api                                # API e interface em h
 
 O código refatorado fica no branch `refactor/<módulo>/run-<n>` do projeto, e os resultados, em
 `runs/<projeto>/<módulo>/`.
+
+### Testes do sistema
+
+```bash
+uv run pytest                            # testes do sistema
+uv run pytest -m llm -s                  # testes que chamam o LLM do .env (gastam créditos)
+docker compose run --rm app pytest -q    # os mesmos testes em Linux, no contêiner
+```
 
 ## Experimento
 
@@ -145,6 +157,17 @@ docker compose run --rm app py-smell-agents-experiment analisar
 
 Os resultados ficam em `runs/experimento/`, e o andamento, em `runs/experimento/log/`.
 
+### Reprodutibilidade
+
+- **Sorteios com semente fixa (42):** a ordem dos projetos e a amostra de ocorrências.
+- **Versões fixas:** dependências no `uv.lock`; DPy 0.0.7 e OpenCode 1.19.5 na imagem Docker;
+  modelo com data (DeepSeek V4-Flash 0423), num provedor fixo.
+- **Foto do modelo e dos provedores** no início do experimento: `runs/experimento/modelo.json`.
+- **Ponto de partida:** o commit de cada projeto está no `dataset.csv`, e toda execução parte dele.
+- **Dados publicados:** resumos, tentativas, diffs e sessões do OpenCode de cada execução estão
+  em `runs/experimento/`, neste repositório. O código final de cada execução fica nos branches
+  `refactor/…` e `opencode/…` dos projetos.
+
 ## Métricas
 
 Uma ocorrência é **resolvida** numa execução quando **Sintaxe ∧ Testes ∧ SmellRemovido**.
@@ -155,6 +178,17 @@ Com *n* = 3 execuções por ocorrência e *c* execuções com sucesso:
 | pass@1 | taxa média de sucesso por execução | Chen et al. (2021) |
 | pass@k | chance de ao menos uma de *k* execuções resolver: 1 − C(*n* − *c*, *k*) / C(*n*, *k*) | Chen et al. (2021); Cordeiro et al. (2026) |
 | Consistency | proporção de ocorrências resolvidas em todas as execuções | Midolo et al. (2026) |
+| Redução de smells (SRR) | quanto os smells dos arquivos alterados diminuíram, em relação às ocorrências-alvo; smells novos contam contra: (*A*<sub>antes</sub> − *A*<sub>depois</sub>) / *T* × 100 | adaptada de Cordeiro et al. (2026) |
+
+No SRR, *A* é o número de smells nos arquivos alterados, e *T*, o número de ocorrências-alvo.
+O SRR original divide pelo total de smells antes da refatoração (*A*<sub>antes</sub>). Aqui
+isso não funciona, porque cada condição recebe só as ocorrências sorteadas, que são uma parte
+dos smells de cada arquivo. Dividindo pelo total, o SRR mediria a fração sorteada em cada
+arquivo, e não o desempenho da condição: remover todas as ocorrências-alvo de um arquivo com
+muitos outros smells daria um SRR baixo. E, como o sorteio faz essa fração variar entre
+arquivos e projetos, as comparações ficariam distorcidas. Por isso a divisão é pelo número de
+ocorrências-alvo. O numerador continua contando todos os smells dos arquivos, então os smells
+que a refatoração cria reduzem o SRR.
 
 ## Estrutura do projeto
 
@@ -183,6 +217,7 @@ tests/             testes do sistema
 
 ## Autor e licença
 
-Daniel Fernandes.
+Daniel Fernandes. Este repositório faz parte do Trabalho de Conclusão de Curso do autor em
+Engenharia de Software na Universidade Federal do Ceará (UFC).
 
-Licença: **[a definir]**.
+Licença: [MIT](LICENSE).
