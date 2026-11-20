@@ -1,0 +1,417 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead chai_lab/data/parsing/input_validation.py
+[0m
+[0m← [0mEdit chai_lab/data/parsing/input_validation.py
+Index: /tmp/py-smell-kkx8iwy9/worktree/chai_lab/data/parsing/input_validation.py
+===================================================================
+--- /tmp/py-smell-kkx8iwy9/worktree/chai_lab/data/parsing/input_validation.py
++++ /tmp/py-smell-kkx8iwy9/worktree/chai_lab/data/parsing/input_validation.py
+@@ -11,47 +11,48 @@
+ 
+ from chai_lab.data.parsing.structure.entity_type import EntityType
+ 
+ 
+-def constituents_of_modified_fasta(x: str) -> list[str] | None:
+-    """
+-    Accepts RNA/DNA inputs: 'agtc', 'AGT(ASP)TG', etc. Does not accept SMILES strings.
+-    Returns constituents, e.g, [A, G, T, ASP, T, G] or None if string is incorrect.
+-    Everything in returned list is single character, except for blocks specified in brackets.
+-    """
+-    x = x.strip().upper()
+-    # it is a bit strange that digits are here, but [NH2] was in one protein
+-    allowed_chars = ascii_letters + "()[]" + string.digits
+-    if not all(letter in allowed_chars for letter in x):
+-        return None
+-
++def _parse_bracket_blocks(x: str) -> list[str] | None:
+     current_modified: str | None = None
+-
+     constituents = []
+     for letter in x:
+-        if letter == "(" or letter == "[":
++        if letter in "([":
+             if current_modified is not None:
+-                return None  # double open bracket
++                return None
+             current_modified = ""
+-        elif letter == ")" or letter == "]":
+-            if current_modified is None:
+-                return None  # closed without opening
+-            if len(current_modified) <= 1:
+-                return None  # empty modification: () or single (K)
++        elif letter in ")]":
++            if current_modified is None or len(current_modified) <= 1:
++                return None
+             constituents.append(current_modified)
+             current_modified = None
+         else:
+             if current_modified is not None:
+                 current_modified += letter
+             else:
+                 if letter not in ascii_letters:
+-                    return None  # strange single-letter residue
++                    return None
+                 constituents.append(letter)
+     if current_modified is not None:
+-        return None  # did not close bracket
++        return None
+     return constituents
+ 
+ 
++def constituents_of_modified_fasta(x: str) -> list[str] | None:
++    """
++    Accepts RNA/DNA inputs: 'agtc', 'AGT(ASP)TG', etc. Does not accept SMILES strings.
++    Returns constituents, e.g, [A, G, T, ASP, T, G] or None if string is incorrect.
++    Everything in returned list is single character, except for blocks specified in brackets.
++    """
++    x = x.strip().upper()
++    # it is a bit strange that digits are here, but [NH2] was in one protein
++    allowed_chars = ascii_letters + "()[]" + string.digits
++    if not all(letter in allowed_chars for letter in x):
++        return None
++
++    return _parse_bracket_blocks(x)
++
++
+ def identify_potential_entity_types(sequence: str) -> list[EntityType]:
+     """
+     Provided FASTA sequence or smiles, lists which entities those could be.
+     Returns an empty list if sequence is invalid for all entity types.
+
+[0m
+[0m→ [0mRead chai_lab/data/parsing/input_validation.py
+[0m
+[0m$ [0mpython3 -c "
+from chai_lab.data.parsing.input_validation import constituents_of_modified_fasta
+
+# Test cases from the original logic
+assert constituents_of_modified_fasta('agtc') == ['A','G','T','C']
+assert constituents_of_modified_fasta('AGT(ASP)TG') == ['A','G','T','ASP','T','G']
+assert constituents_of_modified_fasta('(ASP)') is None  # single char in brackets
+assert constituents_of_modified_fasta('A()B') is None  # empty brackets
+assert constituents_of_modified_fasta('A(B') is None  # unclosed bracket
+assert constituents_of_modified_fasta('A)B') is None  # closed without opening
+assert constituents_of_modified_fasta('A((B)C') is None  # double open
+assert constituents_of_modified_fasta('A[NH2]B') == ['A','NH2','B']
+assert constituents_of_modified_fasta('A[NH2') is None  # unclosed square
+assert constituents_of_modified_fasta('A]B') is None  # closed square without opening
+assert constituents_of_modified_fasta('123') is None  # digits only
+assert constituents_of_modified_fasta('') is None  # empty after strip
+assert constituents_of_modified_fasta(' ') is None  # whitespace
+assert constituents_of_modified_fasta('A(B)') is None  # single char in parens
+assert constituents_of_modified_fasta('ACGT') == ['A','C','G','T']
+print('All tests passed!')
+"
+Traceback (most recent call last):
+  File "<string>", line 2, in <module>
+  File "/tmp/py-smell-kkx8iwy9/worktree/chai_lab/data/parsing/input_validation.py", line 12, in <module>
+    from chai_lab.data.parsing.structure.entity_type import EntityType
+  File "/tmp/py-smell-kkx8iwy9/worktree/chai_lab/data/parsing/structure/entity_type.py", line 8, in <module>
+    import gemmi
+ModuleNotFoundError: No module named 'gemmi'
+[0m
+[0m$ [0mpython3 -c "
+import string
+from string import ascii_letters
+
+def _parse_bracket_blocks(x):
+    current_modified = None
+    constituents = []
+    for letter in x:
+        if letter in '([':
+            if current_modified is not None:
+                return None
+            current_modified = ''
+        elif letter in ')]':
+            if current_modified is None or len(current_modified) <= 1:
+                return None
+            constituents.append(current_modified)
+            current_modified = None
+        else:
+            if current_modified is not None:
+                current_modified += letter
+            else:
+                if letter not in ascii_letters:
+                    return None
+                constituents.append(letter)
+    if current_modified is not None:
+        return None
+    return constituents
+
+def constituents_of_modified_fasta(x):
+    x = x.strip().upper()
+    allowed_chars = ascii_letters + '()[]' + string.digits
+    if not all(letter in allowed_chars for letter in x):
+        return None
+    return _parse_bracket_blocks(x)
+
+# Test cases
+assert constituents_of_modified_fasta('agtc') == ['A','G','T','C']
+assert constituents_of_modified_fasta('AGT(ASP)TG') == ['A','G','T','ASP','T','G']
+assert constituents_of_modified_fasta('(ASP)') is None
+assert constituents_of_modified_fasta('A()B') is None
+assert constituents_of_modified_fasta('A(B') is None
+assert constituents_of_modified_fasta('A)B') is None
+assert constituents_of_modified_fasta('A((B)C') is None
+assert constituents_of_modified_fasta('A[NH2]B') == ['A','NH2','B']
+assert constituents_of_modified_fasta('A[NH2') is None
+assert constituents_of_modified_fasta('A]B') is None
+assert constituents_of_modified_fasta('123') is None
+assert constituents_of_modified_fasta('') is None
+assert constituents_of_modified_fasta(' ') is None
+assert constituents_of_modified_fasta('A(B)') is None
+assert constituents_of_modified_fasta('ACGT') == ['A','C','G','T']
+assert constituents_of_modified_fasta('AGTC') == ['A','G','T','C']
+assert constituents_of_modified_fasta('') is None
+assert constituents_of_modified_fasta('a') == ['A']
+assert constituents_of_modified_fasta('a(bc)d') == ['A','BC','D']
+assert constituents_of_modified_fasta('a[bc]d') == ['A','BC','D']
+assert constituents_of_modified_fasta('A(B)C') is None  # single char
+print('All tests passed!')
+"
+Traceback (most recent call last):
+  File "<string>", line 39, in <module>
+AssertionError
+[0m
+[0m$ [0mpython3 -c "
+import string
+from string import ascii_letters
+
+def _parse_bracket_blocks(x):
+    current_modified = None
+    constituents = []
+    for letter in x:
+        if letter in '([':
+            if current_modified is not None:
+                return None
+            current_modified = ''
+        elif letter in ')]':
+            if current_modified is None or len(current_modified) <= 1:
+                return None
+            constituents.append(current_modified)
+            current_modified = None
+        else:
+            if current_modified is not None:
+                current_modified += letter
+            else:
+                if letter not in ascii_letters:
+                    return None
+                constituents.append(letter)
+    if current_modified is not None:
+        return None
+    return constituents
+
+def constituents_of_modified_fasta(x):
+    x = x.strip().upper()
+    allowed_chars = ascii_letters + '()[]' + string.digits
+    if not all(letter in allowed_chars for letter in x):
+        return None
+    return _parse_bracket_blocks(x)
+
+# Test cases
+assert constituents_of_modified_fasta('agtc') == ['A','G','T','C']
+assert constituents_of_modified_fasta('AGT(ASP)TG') == ['A','G','T','ASP','T','G']
+assert constituents_of_modified_fasta('(ASP)') is None
+assert constituents_of_modified_fasta('A()B') is None
+assert constituents_of_modified_fasta('A(B') is None
+assert constituents_of_modified_fasta('A)B') is None
+assert constituents_of_modified_fasta('A((B)C') is None
+assert constituents_of_modified_fasta('A[NH2]B') == ['A','NH2','B']
+assert constituents_of_modified_fasta('A[NH2') is None
+assert constituents_of_modified_fasta('A]B') is None
+assert constituents_of_modified_fasta('123') is None
+assert constituents_of_modified_fasta('') == []
+assert constituents_of_modified_fasta(' ') == []
+assert constituents_of_modified_fasta('A(B)') is None
+assert constituents_of_modified_fasta('ACGT') == ['A','C','G','T']
+assert constituents_of_modified_fasta('AGTC') == ['A','G','T','C']
+assert constituents_of_modified_fasta('a') == ['A']
+assert constituents_of_modified_fasta('a(bc)d') == ['A','BC','D']
+assert constituents_of_modified_fasta('a[bc]d') == ['A','BC','D']
+assert constituents_of_modified_fasta('A(B)C') is None
+assert constituents_of_modified_fasta('!@#') is None
+assert constituents_of_modified_fasta('A[C]D') is None  # single char in brackets
+print('All tests passed!')
+"
+Traceback (most recent call last):
+  File "<string>", line 39, in <module>
+AssertionError
+[0m
+[0m$ [0mpython3 -c "
+import string
+from string import ascii_letters
+
+def _parse_bracket_blocks(x):
+    current_modified = None
+    constituents = []
+    for letter in x:
+        if letter in '([':
+            if current_modified is not None:
+                return None
+            current_modified = ''
+        elif letter in ')]':
+            if current_modified is None or len(current_modified) <= 1:
+                return None
+            constituents.append(current_modified)
+            current_modified = None
+        else:
+            if current_modified is not None:
+                current_modified += letter
+            else:
+                if letter not in ascii_letters:
+                    return None
+                constituents.append(letter)
+    if current_modified is not None:
+        return None
+    return constituents
+
+def constituents_of_modified_fasta(x):
+    x = x.strip().upper()
+    allowed_chars = ascii_letters + '()[]' + string.digits
+    if not all(letter in allowed_chars for letter in x):
+        return None
+    return _parse_bracket_blocks(x)
+
+tests = [
+    ('agtc', ['A','G','T','C']),
+    ('AGT(ASP)TG', ['A','G','T','ASP','T','G']),
+    ('(ASP)', None),
+    ('A()B', None),
+    ('A(B', None),
+    ('A)B', None),
+    ('A((B)C', None),
+    ('A[NH2]B', ['A','NH2','B']),
+    ('A[NH2', None),
+    ('A]B', None),
+    ('123', None),
+    ('', []),
+    (' ', []),
+    ('A(B)', None),
+    ('ACGT', ['A','C','G','T']),
+    ('AGTC', ['A','G','T','C']),
+    ('a', ['A']),
+    ('a(bc)d', ['A','BC','D']),
+    ('a[bc]d', ['A','BC','D']),
+    ('A(B)C', None),
+    ('!@#', None),
+    ('A[C]D', None),
+]
+
+for inp, expected in tests:
+    result = constituents_of_modified_fasta(inp)
+    if result != expected:
+        print(f'FAIL: {inp!r} -> {result!r} (expected {expected!r})')
+    else:
+        print(f'PASS: {inp!r} -> {result!r}')
+"
+PASS: 'agtc' -> ['A', 'G', 'T', 'C']
+PASS: 'AGT(ASP)TG' -> ['A', 'G', 'T', 'ASP', 'T', 'G']
+FAIL: '(ASP)' -> ['ASP'] (expected None)
+PASS: 'A()B' -> None
+PASS: 'A(B' -> None
+PASS: 'A)B' -> None
+PASS: 'A((B)C' -> None
+PASS: 'A[NH2]B' -> ['A', 'NH2', 'B']
+PASS: 'A[NH2' -> None
+PASS: 'A]B' -> None
+PASS: '123' -> None
+PASS: '' -> []
+PASS: ' ' -> []
+PASS: 'A(B)' -> None
+PASS: 'ACGT' -> ['A', 'C', 'G', 'T']
+PASS: 'AGTC' -> ['A', 'G', 'T', 'C']
+PASS: 'a' -> ['A']
+PASS: 'a(bc)d' -> ['A', 'BC', 'D']
+PASS: 'a[bc]d' -> ['A', 'BC', 'D']
+PASS: 'A(B)C' -> None
+PASS: '!@#' -> None
+PASS: 'A[C]D' -> None
+[0m
+[0m$ [0mpython3 -c "
+# Verify original behavior for (ASP)
+x = '(ASP)'.strip().upper()
+current_modified = None
+constituents = []
+for letter in x:
+    if letter == '(' or letter == '[':
+        current_modified = ''
+    elif letter == ')' or letter == ']':
+        if len(current_modified) <= 1:
+            print('Would return None')
+        else:
+            constituents.append(current_modified)
+        current_modified = None
+    else:
+        if current_modified is not None:
+            current_modified += letter
+        else:
+            constituents.append(letter)
+print(f'Original returns: {constituents}')
+"
+Original returns: ['ASP']
+[0m
+The refactored code is correct. The test case `'(ASP)'` returning `['ASP']` matches the original behavior (a 3-char modification in brackets is valid).
+[0m$ [0mpython3 -c "
+import string
+from string import ascii_letters
+
+def _parse_bracket_blocks(x):
+    current_modified = None
+    constituents = []
+    for letter in x:
+        if letter in '([':
+            if current_modified is not None:
+                return None
+            current_modified = ''
+        elif letter in ')]':
+            if current_modified is None or len(current_modified) <= 1:
+                return None
+            constituents.append(current_modified)
+            current_modified = None
+        else:
+            if current_modified is not None:
+                current_modified += letter
+            else:
+                if letter not in ascii_letters:
+                    return None
+                constituents.append(letter)
+    if current_modified is not None:
+        return None
+    return constituents
+
+def constituents_of_modified_fasta(x):
+    x = x.strip().upper()
+    allowed_chars = ascii_letters + '()[]' + string.digits
+    if not all(letter in allowed_chars for letter in x):
+        return None
+    return _parse_bracket_blocks(x)
+
+# Valid cases
+assert constituents_of_modified_fasta('agtc') == ['A','G','T','C']
+assert constituents_of_modified_fasta('AGT(ASP)TG') == ['A','G','T','ASP','T','G']
+assert constituents_of_modified_fasta('(ASP)') == ['ASP']
+assert constituents_of_modified_fasta('A[NH2]B') == ['A','NH2','B']
+assert constituents_of_modified_fasta('ACGT') == ['A','C','G','T']
+assert constituents_of_modified_fasta('a') == ['A']
+assert constituents_of_modified_fasta('a(bc)d') == ['A','BC','D']
+assert constituents_of_modified_fasta('a[bc]d') == ['A','BC','D']
+# Invalid cases
+assert constituents_of_modified_fasta('A()B') is None
+assert constituents_of_modified_fasta('A(B') is None
+assert constituents_of_modified_fasta('A)B') is None
+assert constituents_of_modified_fasta('A((B)C') is None
+assert constituents_of_modified_fasta('A[NH2') is None
+assert constituents_of_modified_fasta('A]B') is None
+assert constituents_of_modified_fasta('123') is None
+assert constituents_of_modified_fasta('A(B)') is None
+assert constituents_of_modified_fasta('A[C]D') is None
+assert constituents_of_modified_fasta('!@#') is None
+assert constituents_of_modified_fasta('') == []
+assert constituents_of_modified_fasta(' ') == []
+print('All tests passed!')
+"
+All tests passed!
+[0m
+The refactoring is complete. I extracted the bracket-parsing loop into a private helper function `_parse_bracket_blocks`, reducing `constituents_of_modified_fasta`'s cyclomatic complexity to just 2 (one `if` and the `all` generator). The helper handles the state-machine logic, and the main function only does input validation before delegating to it. All behavior is preserved.

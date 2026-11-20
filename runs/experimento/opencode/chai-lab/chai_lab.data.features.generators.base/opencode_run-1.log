@@ -1,0 +1,50 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead chai_lab/data/features/generators/base.py
+[0m
+[0m← [0mEdit chai_lab/data/features/generators/base.py
+Index: /tmp/py-smell-yqc67_6y/worktree/chai_lab/data/features/generators/base.py
+===================================================================
+--- /tmp/py-smell-yqc67_6y/worktree/chai_lab/data/features/generators/base.py
++++ /tmp/py-smell-yqc67_6y/worktree/chai_lab/data/features/generators/base.py
+@@ -50,12 +50,12 @@
+                 )
+             return feature
+         case EncodingType.ESM:
+             return feature
++        case _ as unreachable:
++            assert_never(unreachable)
+ 
+-    assert_never(encoding_ty)  # Enum exhaustiveness check
+ 
+-
+ class FeatureGenerator(ABC):
+     @typechecker
+     def __init__(
+         self,
+
+[0m
+[0m← [0mEdit chai_lab/data/features/generators/base.py
+Index: /tmp/py-smell-yqc67_6y/worktree/chai_lab/data/features/generators/base.py
+===================================================================
+--- /tmp/py-smell-yqc67_6y/worktree/chai_lab/data/features/generators/base.py
++++ /tmp/py-smell-yqc67_6y/worktree/chai_lab/data/features/generators/base.py
+@@ -87,11 +87,11 @@
+             mask[-1] = 1  # last channel is 1 for masked-out items
+             return mask
+         case EncodingType.ESM:
+             return 0.0
++        case _ as unreachable:
++            assert_never(unreachable)
+ 
+-    assert_never(self.encoding_ty)  # Enum exhaustiveness check
+-
+ def generate(self, batch) -> Tensor:
+     """Generate a feature"""
+     kwargs = self.get_input_kwargs_from_batch(batch)
+     feature = self._generate(**kwargs)
+
+[0m
+[0m→ [0mRead chai_lab/data/features/generators/base.py
+Both code smells are fixed. The `assert_never` calls have been moved inside each `match` statement as a default `case _` handler (lines 54-55 and 91-92), giving each match an explicit default case while preserving exhaustive enum checking.

@@ -1,0 +1,205 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead chai_lab/data/features/generators/docking.py
+[0m✱ [0mGrep "\.generate\("[90m in chai_lab/data/features/generators · 0 matches[0m
+[0m✱ [0mGrep "\._generate\("[90m in chai_lab/data/features/generators · 2 matches[0m
+[0m→ [0mRead chai_lab/data/features/generators/base.py[90m [offset=80, limit=30][0m
+[0m
+[0m# [0mTodos
+[ ] Extract magic number 16.0 to a named constant
+[ ] Reduce _generate parameter count from 8 to ≤5 by grouping into a dataclass
+[0m
+Let me implement both fixes.
+
+**Smell 1**: Extract the magic default distance bins to a module-level constant.
+[0m← [0mEdit chai_lab/data/features/generators/docking.py
+Index: /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
+===================================================================
+--- /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
++++ /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
+@@ -21,9 +21,11 @@
+ from chai_lab.utils.typing import Bool, Float, Int, UInt8, typecheck
+ 
+ logger = logging.getLogger(__name__)
+ 
++_DEFAULT_DIST_BINS = [0.0, 4.0, 8.0, 16.0]
+ 
++
+ @typecheck
+ @dataclass
+ class RestraintGroup:
+     """
+
+[0m
+[0m← [0mEdit chai_lab/data/features/generators/docking.py
+Index: /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
+===================================================================
+--- /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
++++ /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
+@@ -103,9 +103,9 @@
+     structure_dropout_prob: float = 0.0,
+     chain_dropout_prob: float = 0.0,
+     entity_types: list[EntityType] | None = None,
+ ):
+-    dist_bins = dist_bins if dist_bins is not None else [0.0, 4.0, 8.0, 16.0]
++    dist_bins = dist_bins if dist_bins is not None else _DEFAULT_DIST_BINS
+     super().__init__(
+         ty=FeatureType.TOKEN_PAIR,
+         encoding_ty=EncodingType.ONE_HOT,
+         # one of dist_bins of rbf_radii is not None.
+
+[0m
+[0m# [0mTodos
+[✓] Extract magic number 16.0 to a named constant
+[•] Reduce _generate parameter count from 8 to ≤5 by grouping into a dataclass
+[0m
+Now add the dataclass to group the parameters:
+[0m✗ [0mEdit chai_lab/data/features/generators/docking.py failed
+[91m[1mError: [0mCould not find oldString in the file. It must match exactly, including whitespace, indentation, and line endings.
+[0m→ [0mRead chai_lab/data/features/generators/docking.py[90m [limit=30][0m
+[0m→ [0mRead chai_lab/data/features/generators/docking.py[90m [offset=23, limit=10][0m
+[0m
+[0m← [0mEdit chai_lab/data/features/generators/docking.py
+Index: /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
+===================================================================
+--- /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
++++ /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
+@@ -26,8 +26,21 @@
+ 
+ 
+ @typecheck
+ @dataclass
++class _DockingInputs:
++    all_atom_positions: Float[Tensor, "b a 3"]
++    all_atom_mask: Bool[Tensor, "b a"]
++    token_single_mask: Bool[Tensor, "b n"]
++    token_center_atom_index: Int[Tensor, "b n"]
++    token_asym_id: Int[Tensor, "b n"]
++    token_entity_type: Int[Tensor, "b n"]
++    token_subchain_id: UInt8[Tensor, "b n 4"]
++    constraints: list[RestraintGroup] | None = None
++
++
++@typecheck
++@dataclass
+ class RestraintGroup:
+     """
+     Container for a docking constraint group --
+     collection of chains with inter/intra distance constraints
+
+[0m
+Now update `get_input_kwargs_from_batch` to return a single `inputs` key:
+[0m→ [0mRead chai_lab/data/features/generators/docking.py[90m [offset=138, limit=25][0m
+[0m
+[0m← [0mEdit chai_lab/data/features/generators/docking.py
+Index: /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
+===================================================================
+--- /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
++++ /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
+@@ -145,16 +145,18 @@
+         else None
+     )
+ 
+     return dict(
+-        all_atom_positions=batch["inputs"]["atom_gt_coords"],
+-        all_atom_mask=batch["inputs"]["atom_exists_mask"],
+-        token_single_mask=batch["inputs"]["token_exists_mask"],
+-        token_center_atom_index=batch["inputs"]["token_centre_atom_index"].long(),
+-        token_asym_id=batch["inputs"]["token_asym_id"].long(),
+-        token_subchain_id=batch["inputs"]["subchain_id"],
+-        token_entity_type=batch["inputs"]["token_entity_type"].long(),
+-        constraints=docking_constraints,
++        inputs=_DockingInputs(
++            all_atom_positions=batch["inputs"]["atom_gt_coords"],
++            all_atom_mask=batch["inputs"]["atom_exists_mask"],
++            token_single_mask=batch["inputs"]["token_exists_mask"],
++            token_center_atom_index=batch["inputs"]["token_centre_atom_index"].long(),
++            token_asym_id=batch["inputs"]["token_asym_id"].long(),
++            token_subchain_id=batch["inputs"]["subchain_id"],
++            token_entity_type=batch["inputs"]["token_entity_type"].long(),
++            constraints=docking_constraints,
++        ),
+     )
+ 
+ def apply_structure_dropout(
+     self, feature: Tensor, prob: float | None = None
+
+[0m
+Now update `_generate` to accept a single `_DockingInputs` parameter:
+[0m→ [0mRead chai_lab/data/features/generators/docking.py[90m [limit=35, offset=189][0m
+[0m
+[0m← [0mEdit chai_lab/data/features/generators/docking.py
+Index: /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
+===================================================================
+--- /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
++++ /tmp/py-smell-yo7zmzqj/worktree/chai_lab/data/features/generators/docking.py
+@@ -189,37 +189,27 @@
+     feature = feature.masked_fill(feature_mask.unsqueeze(-1), self.mask_value)
+     return feature
+ 
+ @typecheck
+-def _generate(
+-    self,
+-    all_atom_positions: Float[Tensor, "b a 3"],
+-    all_atom_mask: Bool[Tensor, "b a"],
+-    token_single_mask: Bool[Tensor, "b n"],
+-    token_center_atom_index: Int[Tensor, "b n"],
+-    token_asym_id: Int[Tensor, "b n"],
+-    token_entity_type: Int[Tensor, "b n"],
+-    token_subchain_id: UInt8[Tensor, "b n 4"],
+-    constraints: list[RestraintGroup] | None = None,
+-) -> Tensor:
++def _generate(self, inputs: _DockingInputs) -> Tensor:
+     try:
+-        if constraints is not None:
+-            assert all_atom_positions.shape[0] == 1
++        if inputs.constraints is not None:
++            assert inputs.all_atom_positions.shape[0] == 1
+             return self._generate_from_restraints(
+-                token_asym_id=token_asym_id,
+-                token_subchain_id=token_subchain_id,
+-                constraints=constraints,
++                token_asym_id=inputs.token_asym_id,
++                token_subchain_id=inputs.token_subchain_id,
++                constraints=inputs.constraints,
+             )
+     except Exception as e:
+-        logger.error(f"Error {e} generating docking constraints: {constraints}")
++        logger.error(f"Error {e} generating docking constraints: {inputs.constraints}")
+ 
+     return self._generate_from_batch(
+-        all_atom_positions=all_atom_positions,
+-        all_atom_mask=all_atom_mask,
+-        token_single_mask=token_single_mask,
+-        token_center_atom_index=token_center_atom_index,
+-        token_asym_id=token_asym_id,
+-        token_entity_type=token_entity_type,
++        all_atom_positions=inputs.all_atom_positions,
++        all_atom_mask=inputs.all_atom_mask,
++        token_single_mask=inputs.token_single_mask,
++        token_center_atom_index=inputs.token_center_atom_index,
++        token_asym_id=inputs.token_asym_id,
++        token_entity_type=inputs.token_entity_type,
+     )
+ 
+ def _asym_to_entity_type(
+     self, asym_id: Int[Tensor, "n"], entity_type: Int[Tensor, "n"]
+
+[0m
+Let me verify the final file looks correct:
+[0m→ [0mRead chai_lab/data/features/generators/docking.py
+The file looks good. Let me run a syntax check to make sure:
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('chai_lab/data/features/generators/docking.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+[0m# [0mTodos
+[✓] Extract magic number 16.0 to a named constant
+[✓] Reduce _generate parameter count from 8 to ≤5 by grouping into a dataclass
+[0m
+Both code smells are fixed:
+
+1. **Magic number** — `[0.0, 4.0, 8.0, 16.0]` extracted to module-level constant `_DEFAULT_DIST_BINS` (line 25), used in `__init__` (line 120).
+
+2. **Long parameter list** — Created `_DockingInputs` dataclass (lines 28-38) that groups the 8 parameters. `_generate` now accepts a single `inputs: _DockingInputs` parameter (line 193), and `get_input_kwargs_from_batch` returns a `_DockingInputs` instance under the `inputs` key.

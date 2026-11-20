@@ -1,0 +1,28 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead chai_lab/utils/timeout.py
+The issue is the `match` statement lacks a default/wildcard `case _:` pattern. The `assert_never(status)` on line 100 is unreachable dead code after the exhaustive match. Fix: make `assert_never` the body of a `case _:` wildcard pattern.
+[0m
+[0m← [0mEdit chai_lab/utils/timeout.py
+Index: /tmp/py-smell-outhyl7p/worktree/chai_lab/utils/timeout.py
+===================================================================
+--- /tmp/py-smell-outhyl7p/worktree/chai_lab/utils/timeout.py
++++ /tmp/py-smell-outhyl7p/worktree/chai_lab/utils/timeout.py
+@@ -95,10 +95,10 @@
+                     return value
+                 case HandlerStatus.EXCEPTION:
+                     # Re-raise the exception we caught in the child process
+                     raise value
++                case _:
++                    assert_never(status)
+ 
+-            assert_never(status)
+-
+     return new_fn
+ 
+ return decorator
+
+[0m
+[0m→ [0mRead chai_lab/utils/timeout.py[90m [offset=90, limit=15][0m
+Fixed. The `match` statement now has a `case _:` wildcard default pattern that calls `assert_never(status)`, which both satisfies DPy's missing default case requirement and preserves the static exhaustiveness check for `HandlerStatus`.

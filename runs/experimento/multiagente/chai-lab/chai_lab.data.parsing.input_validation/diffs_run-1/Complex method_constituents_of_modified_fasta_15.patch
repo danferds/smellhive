@@ -1,0 +1,58 @@
+diff --git a/chai_lab/data/parsing/input_validation.py b/chai_lab/data/parsing/input_validation.py
+index 6c537d6..8d95d89 100644
+--- a/chai_lab/data/parsing/input_validation.py
++++ b/chai_lab/data/parsing/input_validation.py
+@@ -12,6 +12,26 @@ from string import ascii_letters
+ from chai_lab.data.parsing.structure.entity_type import EntityType
+ 
+ 
++def _has_valid_fasta_chars(x: str) -> bool:
++    allowed_chars = ascii_letters + "()[]" + string.digits
++    return all(letter in allowed_chars for letter in x)
++
++
++def _handle_plain_char(
++    letter: str,
++    current_modified: str | None,
++    constituents: list[str],
++) -> tuple[str | None, str | None]:
++    """Process a non-bracket character.
++    Returns (new_current_modified, error) where error is None if ok."""
++    if current_modified is not None:
++        return current_modified + letter, None
++    if letter not in ascii_letters:
++        return None, "strange single-letter residue"
++    constituents.append(letter)
++    return None, None
++
++
+ def constituents_of_modified_fasta(x: str) -> list[str] | None:
+     """
+     Accepts RNA/DNA inputs: 'agtc', 'AGT(ASP)TG', etc. Does not accept SMILES strings.
+@@ -19,9 +39,7 @@ def constituents_of_modified_fasta(x: str) -> list[str] | None:
+     Everything in returned list is single character, except for blocks specified in brackets.
+     """
+     x = x.strip().upper()
+-    # it is a bit strange that digits are here, but [NH2] was in one protein
+-    allowed_chars = ascii_letters + "()[]" + string.digits
+-    if not all(letter in allowed_chars for letter in x):
++    if not _has_valid_fasta_chars(x):
+         return None
+ 
+     current_modified: str | None = None
+@@ -40,12 +58,9 @@ def constituents_of_modified_fasta(x: str) -> list[str] | None:
+             constituents.append(current_modified)
+             current_modified = None
+         else:
+-            if current_modified is not None:
+-                current_modified += letter
+-            else:
+-                if letter not in ascii_letters:
+-                    return None  # strange single-letter residue
+-                constituents.append(letter)
++            current_modified, error = _handle_plain_char(letter, current_modified, constituents)
++            if error is not None:
++                return None
+     if current_modified is not None:
+         return None  # did not close bracket
+     return constituents

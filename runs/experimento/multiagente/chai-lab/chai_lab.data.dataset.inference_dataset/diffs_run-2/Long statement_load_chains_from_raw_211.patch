@@ -1,0 +1,49 @@
+diff --git a/chai_lab/data/dataset/inference_dataset.py b/chai_lab/data/dataset/inference_dataset.py
+index 7db1fad..a79b389 100644
+--- a/chai_lab/data/dataset/inference_dataset.py
++++ b/chai_lab/data/dataset/inference_dataset.py
+@@ -192,11 +192,14 @@ def load_chains_from_raw(
+         tokenizer = AllAtomResidueTokenizer(conformer_generator)
+ 
+     # Extract the entity data from the gemmi structure.
+-    entities: list[AllAtomEntityData] = raw_inputs_to_entitites_data(
+-        inputs,
++    _entities_kwargs = dict(
+         entity_name_as_subchain=entity_name_as_subchain,
+         identifier=identifier,
+     )
++    entities: list[AllAtomEntityData] = raw_inputs_to_entitites_data(
++        inputs,
++        **_entities_kwargs,
++    )
+ 
+     # Tokenize the entity data
+     structure_contexts: list[AllAtomStructureContext | None] = []
+@@ -205,7 +208,8 @@ def load_chains_from_raw(
+         # chain index should not count null contexts that result from failed tokenization
+         chain_index = sum(ctx is not None for ctx in structure_contexts) + 1
+         try:
+-            tok = tokenizer._tokenize_entity(
++            tokenize_entity = tokenizer._tokenize_entity
++            tok = tokenize_entity(
+                 entity_data,
+                 chain_id=chain_index,
+                 sym_id=sym_id,
+@@ -221,13 +225,10 @@ def load_chains_from_raw(
+ 
+     # Join the untokenized entity data with the tokenized chain data, removing
+     # chains we failed to tokenize
+-    chains = [
+-        Chain(entity_data=entity_data, structure_context=structure_context)
+-        for entity_data, structure_context in zip(
+-            entities, structure_contexts, strict=True
+-        )
+-        if structure_context is not None
+-    ]
++    chains = []
++    for entity_data, structure_context in zip(entities, structure_contexts, strict=True):
++        if structure_context is not None:
++            chains.append(Chain(entity_data=entity_data, structure_context=structure_context))
+ 
+     return chains
+ 

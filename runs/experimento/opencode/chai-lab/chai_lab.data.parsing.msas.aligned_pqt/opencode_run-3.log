@@ -1,0 +1,153 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead chai_lab/data/parsing/msas/aligned_pqt.py
+[0m✱ [0mGrep "parse_aligned_pqt_to_msa_context"[90m 6 matches[0m
+[0m→ [0mRead tests/test_colabfold_msas.py
+[0m→ [0mRead chai_lab/data/dataset/msas/load.py
+Now I'll apply all the changes. I'll rename the long identifier and replace the lambda with a named function.
+[0m
+[0m← [0mEdit chai_lab/data/parsing/msas/aligned_pqt.py
+Index: /tmp/py-smell-p8z5vab9/worktree/chai_lab/data/parsing/msas/aligned_pqt.py
+===================================================================
+--- /tmp/py-smell-p8z5vab9/worktree/chai_lab/data/parsing/msas/aligned_pqt.py
++++ /tmp/py-smell-p8z5vab9/worktree/chai_lab/data/parsing/msas/aligned_pqt.py
+@@ -59,9 +59,9 @@
+     seqhash = hash_sequence(query_sequence.upper())
+     return f"{seqhash}.aligned.pqt"
+ 
+ 
+-def parse_aligned_pqt_to_msa_context(
++def parse_pqt_to_msa_context(
+     aligned_pqt_path: Path | str,
+     quota_sizes: dict[MSADataSource, int] | None = msa_dataset_source_to_quota,
+ ) -> MSAContext:
+     """
+
+[0m
+[0m← [0mEdit chai_lab/data/dataset/msas/load.py
+Index: /tmp/py-smell-p8z5vab9/worktree/chai_lab/data/dataset/msas/load.py
+===================================================================
+--- /tmp/py-smell-p8z5vab9/worktree/chai_lab/data/dataset/msas/load.py
++++ /tmp/py-smell-p8z5vab9/worktree/chai_lab/data/dataset/msas/load.py
+@@ -16,9 +16,9 @@
+ from chai_lab.data.dataset.structure.chain import Chain
+ from chai_lab.data.parsing.msas.a3m import tokenize_sequences_to_arrays
+ from chai_lab.data.parsing.msas.aligned_pqt import (
+     expected_basename,
+-    parse_aligned_pqt_to_msa_context,
++    parse_pqt_to_msa_context,
+ )
+ from chai_lab.data.parsing.msas.data_source import MSADataSource
+ from chai_lab.data.parsing.structure.entity_type import EntityType
+ 
+
+[0m
+[0m← [0mEdit tests/test_colabfold_msas.py
+Index: /tmp/py-smell-p8z5vab9/worktree/tests/test_colabfold_msas.py
+===================================================================
+--- /tmp/py-smell-p8z5vab9/worktree/tests/test_colabfold_msas.py
++++ /tmp/py-smell-p8z5vab9/worktree/tests/test_colabfold_msas.py
+@@ -6,9 +6,9 @@
+ from tempfile import TemporaryDirectory
+ 
+ from chai_lab.data.dataset.msas.colabfold import generate_colabfold_msas
+ from chai_lab.data.dataset.msas.msa_context import MSAContext
+-from chai_lab.data.parsing.msas.aligned_pqt import parse_aligned_pqt_to_msa_context
++from chai_lab.data.parsing.msas.aligned_pqt import parse_pqt_to_msa_context
+ 
+ 
+ def test_monomer():
+     sequence = "GPKAMAETRECIYYNANWELERTNQSGLERCEGEQDKRLHCYASWRNSSGTIELVKKGCWLDDFNCYDRQECVATEENPQVYFCCCEGNFCNERFTHLP"
+
+[0m
+[0m← [0mEdit chai_lab/data/dataset/msas/load.py
+Index: /tmp/py-smell-p8z5vab9/worktree/chai_lab/data/dataset/msas/load.py
+===================================================================
+--- /tmp/py-smell-p8z5vab9/worktree/chai_lab/data/dataset/msas/load.py
++++ /tmp/py-smell-p8z5vab9/worktree/chai_lab/data/dataset/msas/load.py
+@@ -56,9 +56,9 @@
+         [tokenized_seq], _ = tokenize_sequences_to_arrays([seq])
+         return MSAContext.create_single_seq(
+             MSADataSource.QUERY, tokens=torch.from_numpy(tokenized_seq)
+         )
+-    msa = parse_aligned_pqt_to_msa_context(path)
++    msa = parse_pqt_to_msa_context(path)
+     logger.info(f"MSA found for sequence: {seq}, {msa.depth=}")
+     return msa
+ 
+ # For each chain, either fetch the corresponding MSA or create an empty MSA if it is missing
+
+[0m
+[0m← [0mEdit tests/test_colabfold_msas.py
+Index: /tmp/py-smell-p8z5vab9/worktree/tests/test_colabfold_msas.py
+===================================================================
+--- /tmp/py-smell-p8z5vab9/worktree/tests/test_colabfold_msas.py
++++ /tmp/py-smell-p8z5vab9/worktree/tests/test_colabfold_msas.py
+@@ -24,9 +24,9 @@
+ assert next(iter(seq_to_aligned_pqt.keys())) == sequence
+ 
+ (pqt_file,) = seq_to_aligned_pqt.values()
+ assert pqt_file.exists()
+-ctx: MSAContext = parse_aligned_pqt_to_msa_context(pqt_file)
++ctx: MSAContext = parse_pqt_to_msa_context(pqt_file)
+ 
+ # First row of the context should correspond to
+ assert ctx.ith_sequence(0) == sequence
+ 
+
+[0m
+[0m← [0mEdit tests/test_colabfold_msas.py
+Index: /tmp/py-smell-p8z5vab9/worktree/tests/test_colabfold_msas.py
+===================================================================
+--- /tmp/py-smell-p8z5vab9/worktree/tests/test_colabfold_msas.py
++++ /tmp/py-smell-p8z5vab9/worktree/tests/test_colabfold_msas.py
+@@ -46,7 +46,7 @@
+ )
+ assert len(seq_to_aligned_pqt) == 2
+ for seq in sequences:
+     pqt_file = seq_to_aligned_pqt[seq]
+-    ctx: MSAContext = parse_aligned_pqt_to_msa_context(pqt_file)
++    ctx: MSAContext = parse_pqt_to_msa_context(pqt_file)
+     assert ctx.depth > 1
+     assert ctx.ith_sequence(0) == seq
+
+[0m
+Now replace the long lambda with a named function:
+[0m← [0mEdit chai_lab/data/parsing/msas/aligned_pqt.py
+Index: /tmp/py-smell-p8z5vab9/worktree/chai_lab/data/parsing/msas/aligned_pqt.py
+===================================================================
+--- /tmp/py-smell-p8z5vab9/worktree/chai_lab/data/parsing/msas/aligned_pqt.py
++++ /tmp/py-smell-p8z5vab9/worktree/chai_lab/data/parsing/msas/aligned_pqt.py
+@@ -98,15 +98,16 @@
+     )
+     assert isinstance(raw_table, pd.DataFrame)
+ 
+ # Sort by priority, query goes first, other DBs have some order
++def _priority_sort_key(series: pd.Series) -> pd.Series:
++    return pd.Series(
++        [msa_dataset_source_to_priority[MSADataSource(x)] for x in series]
++    )
++
+ raw_table = raw_table.sort_values(
+     "source_database",
+-    key=lambda series: (
+-        pd.Series(
+-            [msa_dataset_source_to_priority[MSADataSource(x)] for x in series]
+-        )
+-    ),
++    key=_priority_sort_key,
+ )
+ 
+ sequences, deletions = tokenize_sequences_to_arrays(raw_table["sequence"].tolist())
+ _n_seq, n_tok = sequences.shape
+
+[0m
+Let me verify the final state:
+[0m→ [0mRead chai_lab/data/parsing/msas/aligned_pqt.py
+[0m✱ [0mGrep "parse_aligned_pqt_to_msa_context"[90m 0 matches[0m
+Both code smells are resolved:
+
+1. **Long identifier**: Renamed `parse_aligned_pqt_to_msa_context` → `parse_pqt_to_msa_context` (22 chars, under the 30 char limit) — updated in `aligned_pqt.py`, `load.py`, and `test_colabfold_msas.py`.
+
+2. **Long lambda**: Replaced the 94-char lambda at line 104 with a named inner function `_priority_sort_key` — the lambda body (94 chars) exceeded the 80-char limit.

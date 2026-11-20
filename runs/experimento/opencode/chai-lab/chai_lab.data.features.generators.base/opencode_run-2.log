@@ -1,0 +1,50 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead chai_lab/data/features/generators/base.py
+[0m
+[0m← [0mEdit chai_lab/data/features/generators/base.py
+Index: /tmp/py-smell-6m6r9je1/worktree/chai_lab/data/features/generators/base.py
+===================================================================
+--- /tmp/py-smell-6m6r9je1/worktree/chai_lab/data/features/generators/base.py
++++ /tmp/py-smell-6m6r9je1/worktree/chai_lab/data/features/generators/base.py
+@@ -50,12 +50,12 @@
+                 )
+             return feature
+         case EncodingType.ESM:
+             return feature
++        case _:
++            assert_never(encoding_ty)  # Enum exhaustiveness check
+ 
+-    assert_never(encoding_ty)  # Enum exhaustiveness check
+ 
+-
+ class FeatureGenerator(ABC):
+     @typechecker
+     def __init__(
+         self,
+
+[0m
+[0m← [0mEdit chai_lab/data/features/generators/base.py
+Index: /tmp/py-smell-6m6r9je1/worktree/chai_lab/data/features/generators/base.py
+===================================================================
+--- /tmp/py-smell-6m6r9je1/worktree/chai_lab/data/features/generators/base.py
++++ /tmp/py-smell-6m6r9je1/worktree/chai_lab/data/features/generators/base.py
+@@ -87,11 +87,11 @@
+             mask[-1] = 1  # last channel is 1 for masked-out items
+             return mask
+         case EncodingType.ESM:
+             return 0.0
++        case _:
++            assert_never(self.encoding_ty)  # Enum exhaustiveness check
+ 
+-    assert_never(self.encoding_ty)  # Enum exhaustiveness check
+-
+ def generate(self, batch) -> Tensor:
+     """Generate a feature"""
+     kwargs = self.get_input_kwargs_from_batch(batch)
+     feature = self._generate(**kwargs)
+
+[0m
+[0m→ [0mRead chai_lab/data/features/generators/base.py
+Both smells fixed. Moved `assert_never()` inside a `case _:` default branch in both `cast_feature` (line 54-55) and `mask_value` (line 91-92), replacing the bare `assert_never()` calls that were outside the match blocks.

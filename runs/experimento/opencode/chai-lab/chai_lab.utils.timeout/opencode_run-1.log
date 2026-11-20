@@ -1,0 +1,28 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead chai_lab/utils/timeout.py
+The issue is that the `match` statement on line 93 lacks a wildcard/default case. The `assert_never(status)` on line 100 is outside the match, so DPy flags it. I'll move it inside as a default case.
+[0m
+[0m← [0mEdit chai_lab/utils/timeout.py
+Index: /tmp/py-smell-j787802h/worktree/chai_lab/utils/timeout.py
+===================================================================
+--- /tmp/py-smell-j787802h/worktree/chai_lab/utils/timeout.py
++++ /tmp/py-smell-j787802h/worktree/chai_lab/utils/timeout.py
+@@ -95,10 +95,10 @@
+                     return value
+                 case HandlerStatus.EXCEPTION:
+                     # Re-raise the exception we caught in the child process
+                     raise value
++                case _:
++                    assert_never(status)
+ 
+-            assert_never(status)
+-
+     return new_fn
+ 
+ return decorator
+
+[0m
+[0m→ [0mRead chai_lab/utils/timeout.py[90m [offset=88, limit=15][0m
+The `assert_never(status)` is now the body of a wildcard `case _:` default branch inside the match, which resolves the DPy "Missing default case" smell while preserving the exhaustiveness type check.

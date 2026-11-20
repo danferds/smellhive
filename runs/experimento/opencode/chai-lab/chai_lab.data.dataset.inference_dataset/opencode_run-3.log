@@ -1,0 +1,230 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead chai_lab/data/dataset/inference_dataset.py
+[0m
+[0m$ [0mawk 'length > 100 {print NR": "length" chars: "$0}' chai_lab/data/dataset/inference_dataset.py
+(no output)
+[0m
+[0m$ [0mawk 'NR>=200 && NR<=220 {print NR": "length" chars: "$0}' chai_lab/data/dataset/inference_dataset.py
+200: 0 chars: 
+201: 30 chars:     # Tokenize the entity data
+202: 65 chars:     structure_contexts: list[AllAtomStructureContext | None] = []
+203: 60 chars:     sym_ids = _make_sym_ids([x.entity_id for x in entities])
+204: 54 chars:     for entity_data, sym_id in zip(entities, sym_ids):
+205: 89 chars:         # chain index should not count null contexts that result from failed tokenization
+206: 76 chars:         chain_index = sum(ctx is not None for ctx in structure_contexts) + 1
+207: 12 chars:         try:
+208: 45 chars:             tok = tokenizer._tokenize_entity(
+209: 28 chars:                 entity_data,
+210: 37 chars:                 chain_id=chain_index,
+211: 30 chars:                 sym_id=sym_id,
+212: 13 chars:             )
+213: 27 chars:             if tok is None:
+214: 87 chars:                 logger.exception(f"Failed to tokenize input {entity_data=}  {sym_id=}")
+215: 30 chars:         except Exception as e:
+216: 29 chars:             logger.exception(
+217: 81 chars:                 f"Failed to tokenize input {entity_data=}  {sym_id=}", exc_info=e
+218: 13 chars:             )
+219: 22 chars:             tok = None
+220: 38 chars:         structure_contexts.append(tok)
+[0m
+[0m$ [0mgit diff HEAD~1 -- chai_lab/data/dataset/inference_dataset.py 2>/dev/null || echo "no prior diff available"
+(no output)
+[0m
+[0m$ [0mgit log --oneline -5 -- chai_lab/data/dataset/inference_dataset.py
+dc41706 More flexible modification parsing; more flexible specification of entity names (#384)
+ac9c1f3 Allow restraints w.r.t. entity name-based subchains; fix parsing with empty comments (#379)
+ee10048 Fix ligand entity IDs (#249)
+3278943 Minor fixes to glycan parsing (#219)
+ac182e3 Support for specifying covalent bonds and glycans (#205)
+[0m
+[0m# [0mTodos
+[ ] Fix long statement: refactor multi-line tokenizer._tokenize_entity call at line 211
+[ ] Fix long method: extract helper methods from read_inputs (lines 235-301)
+[0m
+[0m# [0mTodos
+[•] Fix long statement: refactor multi-line tokenizer._tokenize_entity call at line 211
+[ ] Fix long method: extract helper methods from read_inputs (lines 235-301)
+[0m
+Let me first fix the long statement — putting the `tokenizer._tokenize_entity` call on one line (it's only 94 chars with indentation):
+[0m← [0mEdit chai_lab/data/dataset/inference_dataset.py
+Index: /tmp/py-smell-jjs2k2_4/worktree/chai_lab/data/dataset/inference_dataset.py
+===================================================================
+--- /tmp/py-smell-jjs2k2_4/worktree/chai_lab/data/dataset/inference_dataset.py
++++ /tmp/py-smell-jjs2k2_4/worktree/chai_lab/data/dataset/inference_dataset.py
+@@ -205,11 +205,9 @@
+ # chain index should not count null contexts that result from failed tokenization
+ chain_index = sum(ctx is not None for ctx in structure_contexts) + 1
+ try:
+     tok = tokenizer._tokenize_entity(
+-        entity_data,
+-        chain_id=chain_index,
+-        sym_id=sym_id,
++        entity_data, chain_id=chain_index, sym_id=sym_id
+     )
+     if tok is None:
+         logger.exception(f"Failed to tokenize input {entity_data=}  {sym_id=}")
+ except Exception as e:
+
+[0m
+[0m# [0mTodos
+[✓] Fix long statement: refactor multi-line tokenizer._tokenize_entity call at line 211
+[•] Fix long method: extract helper methods from read_inputs (lines 235-301)
+[0m
+Now I'll extract helper methods from `read_inputs`:
+[0m→ [0mRead chai_lab/data/dataset/inference_dataset.py[90m [offset=235, limit=70][0m
+[0m
+[0m← [0mEdit chai_lab/data/dataset/inference_dataset.py
+Index: /tmp/py-smell-jjs2k2_4/worktree/chai_lab/data/dataset/inference_dataset.py
+===================================================================
+--- /tmp/py-smell-jjs2k2_4/worktree/chai_lab/data/dataset/inference_dataset.py
++++ /tmp/py-smell-jjs2k2_4/worktree/chai_lab/data/dataset/inference_dataset.py
+@@ -229,8 +229,51 @@
+ 
+     return chains
+ 
+ 
++def _parse_entity_type(entity_str: str) -> EntityType:
++    match entity_str.lower().strip():
++        case "protein":
++            return EntityType.PROTEIN
++        case "ligand":
++            return EntityType.LIGAND
++        case "rna":
++            return EntityType.RNA
++        case "dna":
++            return EntityType.DNA
++        case "glycan":
++            return EntityType.MANUAL_GLYCAN
++        case _:
++            raise ValueError(f"{entity_str} is not a valid entity type")
++
++
++def _parse_entity_name(desc: str, desc_parts: list[str]) -> str:
++    match desc_parts:
++        case []:
++            raise ValueError(f"label is not provided in {desc=}")
++        case [label_part]:
++            label_part = label_part.strip()
++            if "=" in label_part:
++                field_name, entity_name = label_part.split("=")
++                assert field_name == "name"
++            else:
++                entity_name = label_part
++            return entity_name
++        case _:
++            raise ValueError(f"Unsupported inputs: {desc=}")
++
++
++def _log_sequence_warnings(sequence: str, entity_type: EntityType):
++    possible_types = identify_potential_entity_types(sequence)
++    if len(possible_types) == 0:
++        logger.error(f"Provided {sequence=} is invalid")
++    elif entity_type not in possible_types:
++        types_fmt = "/".join(str(et.name) for et in possible_types)
++        logger.warning(
++            f"Provided {sequence=} is likely {types_fmt}, not {entity_type.name}"
++        )
++
++
+ def read_inputs(fasta_file: str | Path, length_limit: int | None = None) -> list[Input]:
+     """Read inputs from a fasta file.
+ 
+     If the total length of sequences' character count is greater than length limit,
+@@ -244,51 +287,14 @@
+     retval: list[Input] = []
+     total_length: int = 0
+     for desc, sequence in sequences:
+         logger.info(f"[fasta] [{fasta_file}] {desc} {len(sequence)}")
+-        # examples of inputs
+-        # 'protein|example-of-protein'
+-        # 'protein|name=example-of-protein'
+-        # 'protein|name=example-of-protein|use_esm=true' # example how it can be in the future
+ 
+         entity_str, *desc_parts = desc.split("|")
++        entity_type = _parse_entity_type(entity_str)
++        entity_name = _parse_entity_name(desc, desc_parts)
++        _log_sequence_warnings(sequence, entity_type)
+ 
+-        match entity_str.lower().strip():
+-            case "protein":
+-                entity_type = EntityType.PROTEIN
+-            case "ligand":
+-                entity_type = EntityType.LIGAND
+-            case "rna":
+-                entity_type = EntityType.RNA
+-            case "dna":
+-                entity_type = EntityType.DNA
+-            case "glycan":
+-                entity_type = EntityType.MANUAL_GLYCAN
+-            case _:
+-                raise ValueError(f"{entity_str} is not a valid entity type")
+-
+-        match desc_parts:
+-            case []:
+-                raise ValueError(f"label is not provided in {desc=}")
+-            case [label_part]:
+-                label_part = label_part.strip()
+-                if "=" in label_part:
+-                    field_name, entity_name = label_part.split("=")
+-                    assert field_name == "name"
+-                else:
+-                    entity_name = label_part
+-            case _:
+-                raise ValueError(f"Unsupported inputs: {desc=}")
+-
+-        possible_types = identify_potential_entity_types(sequence)
+-        if len(possible_types) == 0:
+-            logger.error(f"Provided {sequence=} is invalid")
+-        elif entity_type not in possible_types:
+-            types_fmt = "/".join(str(et.name) for et in possible_types)
+-            logger.warning(
+-                f"Provided {sequence=} is likely {types_fmt}, not {entity_type.name}"
+-            )
+-
+         retval.append(Input(sequence, entity_type.value, entity_name))
+         total_length += len(sequence)
+ 
+     if length_limit is not None and total_length > length_limit:
+
+[0m
+Let me verify the result:
+[0m→ [0mRead chai_lab/data/dataset/inference_dataset.py
+[0m✱ [0mGlob "**/test*inference*"[90m 1 match[0m
+[0m✱ [0mGrep "inference_dataset"[90m 2 matches[0m
+[0m
+[0m$ [0mpython -c "from chai_lab.data.dataset.inference_dataset import Input, load_chains_from_raw, read_inputs; print('import OK')"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/tmp/py-smell-jjs2k2_4/worktree/chai_lab/data/dataset/inference_dataset.py", line 11, in <module>
+    import gemmi
+ModuleNotFoundError: No module named 'gemmi'
+[0m
+[0m$ [0mpython -c "
+import ast, sys
+with open('chai_lab/data/dataset/inference_dataset.py') as f:
+    tree = ast.parse(f.read())
+print('AST parse OK')
+print('Functions:', [n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)])
+"
+AST parse OK
+Functions: ['get_lig_residues', 'get_polymer_residues', '_synth_subchain_id', 'raw_inputs_to_entitites_data', 'load_chains_from_raw', '_parse_entity_type', '_parse_entity_name', '_log_sequence_warnings', 'read_inputs']
+[0m
+[0m✱ [0mGlob "**/pyproject.toml"[90m 1 match[0m
+[0m✱ [0mGlob "**/.ruff.toml"[90m 0 matches[0m
+[0m✱ [0mGlob "**/.flake8"[90m 0 matches[0m
+[0m→ [0mRead pyproject.toml[90m [limit=50][0m
+[0m
+[0m$ [0mawk 'length > 100 {print NR": "length" chars: "$0}' chai_lab/data/dataset/inference_dataset.py
+(no output)
+[0m
+[0m# [0mTodos
+[✓] Fix long statement: refactor multi-line tokenizer._tokenize_entity call at line 211
+[✓] Fix long method: extract helper methods from read_inputs (lines 235-301)
+[0m
+Both code smells are fixed:
+
+1. **Long statement** — `tokenizer._tokenize_entity` call (previously split across 4 lines) now has all arguments on one line at 62 chars, well under the 100-char limit.
+
+2. **Long method** — `read_inputs` (originally 57 lines) was reduced to ~30 lines by extracting three helper functions: `_parse_entity_type`, `_parse_entity_name`, and `_log_sequence_warnings`. The loop body now has 4 clear calls instead of inline match blocks.

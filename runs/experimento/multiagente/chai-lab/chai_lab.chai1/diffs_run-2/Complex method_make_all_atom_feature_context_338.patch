@@ -1,0 +1,226 @@
+diff --git a/chai_lab/chai1.py b/chai_lab/chai1.py
+index ffd05af..940a6f4 100644
+--- a/chai_lab/chai1.py
++++ b/chai_lab/chai1.py
+@@ -335,19 +335,11 @@ class StructureCandidates:
+         )
+ 
+ 
+-def make_all_atom_feature_context(
+-    fasta_file: Path,
+-    *,
+-    output_dir: Path,
+-    entity_name_as_subchain: bool = False,
+-    use_esm_embeddings: bool = True,
+-    use_msa_server: bool = False,
+-    msa_server_url: str = "https://api.colabfold.com",
+-    msa_directory: Path | None = None,
+-    constraint_path: Path | None = None,
+-    use_templates_server: bool = False,
+-    templates_path: Path | None = None,
+-    esm_device: torch.device = torch.device("cpu"),
++def _validate_msa_and_template_args(
++    use_msa_server: bool,
++    msa_directory: Path | None,
++    use_templates_server: bool,
++    templates_path: Path | None,
+ ):
+     assert not (
+         use_msa_server and msa_directory
+@@ -356,70 +348,30 @@ def make_all_atom_feature_context(
+         use_templates_server and templates_path
+     ), "Cannot specify both templates server and path"
+ 
+-    # Prepare inputs
+-    assert fasta_file.exists(), fasta_file
+-    fasta_inputs = read_inputs(fasta_file, length_limit=None)
+-
+-    assert len(fasta_inputs) > 0, "No inputs found in fasta file"
+ 
++def _validate_unique_entity_names(fasta_inputs):
+     for name, count in Counter([inp.entity_name for inp in fasta_inputs]).items():
+         if count > 1:
+             raise UnsupportedInputError(
+                 f"{name=} used more than once in inputs. Each entity must have a unique name"
+             )
+ 
+-    # Load structure context
+-    chains = load_chains_from_raw(
+-        fasta_inputs, entity_name_as_subchain=entity_name_as_subchain
+-    )
+-    del fasta_inputs  # Do not reference inputs after creating chains from them
+-
+-    merged_context = AllAtomStructureContext.merge(
+-        [c.structure_context for c in chains]
+-    )
+-    n_actual_tokens = merged_context.num_tokens
+-    raise_if_too_many_tokens(n_actual_tokens)
+ 
+-    # Generated and/or load MSAs
+-    protein_sequences = [
++def _get_protein_sequences(chains):
++    return [
+         chain.entity_data.sequence
+         for chain in chains
+         if chain.entity_data.entity_type == EntityType.PROTEIN
+     ]
+-    if use_msa_server:
+-        msa_dir = output_dir / "msas"
+-        msa_dir.mkdir(parents=True, exist_ok=False)
+-        generate_colabfold_msas(
+-            protein_seqs=protein_sequences,
+-            msa_dir=msa_dir,
+-            search_templates=use_templates_server,
+-            msa_server_url=msa_server_url,
+-        )
+-        if use_templates_server and protein_sequences:
+-            # Override templates path with server path
+-            assert templates_path is None
+-            templates_path = msa_dir / "all_chain_templates.m8"
+-            assert templates_path.is_file()
+-        msa_context, msa_profile_context = get_msa_contexts(
+-            chains, msa_directory=msa_dir
+-        )
+-    elif msa_directory is not None:
+-        msa_context, msa_profile_context = get_msa_contexts(
+-            chains, msa_directory=msa_directory
+-        )
+-    else:
+-        msa_context = MSAContext.create_empty(
+-            n_tokens=n_actual_tokens, depth=MAX_MSA_DEPTH
+-        )
+-        msa_profile_context = MSAContext.create_empty(
+-            n_tokens=n_actual_tokens, depth=MAX_MSA_DEPTH
+-        )
+ 
+-    assert (
+-        msa_context.num_tokens == merged_context.num_tokens
+-    ), f"Discrepant tokens in input and MSA: {merged_context.num_tokens} != {msa_context.num_tokens}"
+ 
+-    # Load templates
++def _load_template_context(
++    templates_path,
++    protein_sequences,
++    use_templates_server,
++    n_actual_tokens,
++    chains,
++):
+     if templates_path is None:
+         if protein_sequences:
+             assert not use_templates_server, "Server should have written a path"
+@@ -436,14 +388,18 @@ def make_all_atom_feature_context(
+             use_sequence_hash_for_lookup=use_templates_server,
+             template_hits_m8=templates_path,
+         )
++    return template_context
+ 
+-    # Load ESM embeddings
++
++def _load_embedding_context(use_esm_embeddings, chains, esm_device, n_actual_tokens):
+     if use_esm_embeddings:
+         embedding_context = get_esm_embedding_context(chains, device=esm_device)
+     else:
+         embedding_context = EmbeddingContext.empty(n_tokens=n_actual_tokens)
++    return embedding_context
+ 
+-    # Constraints
++
++def _load_restraint_context(constraint_path, chains, merged_context):
+     if constraint_path is not None:
+         # Handles contact and pocket restraints
+         pairs = parse_pairwise_table(constraint_path)
+@@ -478,6 +434,94 @@ def make_all_atom_feature_context(
+             )
+     else:
+         restraint_context = RestraintContext.empty()
++    return restraint_context
++
++
++def make_all_atom_feature_context(
++    fasta_file: Path,
++    *,
++    output_dir: Path,
++    entity_name_as_subchain: bool = False,
++    use_esm_embeddings: bool = True,
++    use_msa_server: bool = False,
++    msa_server_url: str = "https://api.colabfold.com",
++    msa_directory: Path | None = None,
++    constraint_path: Path | None = None,
++    use_templates_server: bool = False,
++    templates_path: Path | None = None,
++    esm_device: torch.device = torch.device("cpu"),
++):
++    _validate_msa_and_template_args(use_msa_server, msa_directory, use_templates_server, templates_path)
++
++    # Prepare inputs
++    assert fasta_file.exists(), fasta_file
++    fasta_inputs = read_inputs(fasta_file, length_limit=None)
++
++    assert len(fasta_inputs) > 0, "No inputs found in fasta file"
++
++    _validate_unique_entity_names(fasta_inputs)
++
++    # Load structure context
++    chains = load_chains_from_raw(
++        fasta_inputs, entity_name_as_subchain=entity_name_as_subchain
++    )
++    del fasta_inputs  # Do not reference inputs after creating chains from them
++
++    merged_context = AllAtomStructureContext.merge(
++        [c.structure_context for c in chains]
++    )
++    n_actual_tokens = merged_context.num_tokens
++    raise_if_too_many_tokens(n_actual_tokens)
++
++    # Generated and/or load MSAs
++    protein_sequences = _get_protein_sequences(chains)
++    if use_msa_server:
++        msa_dir = output_dir / "msas"
++        msa_dir.mkdir(parents=True, exist_ok=False)
++        generate_colabfold_msas(
++            protein_seqs=protein_sequences,
++            msa_dir=msa_dir,
++            search_templates=use_templates_server,
++            msa_server_url=msa_server_url,
++        )
++        if use_templates_server and protein_sequences:
++            # Override templates path with server path
++            assert templates_path is None
++            templates_path = msa_dir / "all_chain_templates.m8"
++            assert templates_path.is_file()
++        msa_context, msa_profile_context = get_msa_contexts(
++            chains, msa_directory=msa_dir
++        )
++    elif msa_directory is not None:
++        msa_context, msa_profile_context = get_msa_contexts(
++            chains, msa_directory=msa_directory
++        )
++    else:
++        msa_context = MSAContext.create_empty(
++            n_tokens=n_actual_tokens, depth=MAX_MSA_DEPTH
++        )
++        msa_profile_context = MSAContext.create_empty(
++            n_tokens=n_actual_tokens, depth=MAX_MSA_DEPTH
++        )
++
++    assert (
++        msa_context.num_tokens == merged_context.num_tokens
++    ), f"Discrepant tokens in input and MSA: {merged_context.num_tokens} != {msa_context.num_tokens}"
++
++    # Load templates
++    template_context = _load_template_context(
++        templates_path,
++        protein_sequences,
++        use_templates_server,
++        n_actual_tokens,
++        chains,
++    )
++
++    # Load ESM embeddings
++    embedding_context = _load_embedding_context(use_esm_embeddings, chains, esm_device, n_actual_tokens)
++
++    # Constraints
++    restraint_context = _load_restraint_context(constraint_path, chains, merged_context)
+ 
+     # Handles leaving atoms for glycan bonds in-place
+     merged_context.drop_glycan_leaving_atoms_inplace()

@@ -1,0 +1,33 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead chai_lab/data/features/generators/blocked_atom_pair_distances.py
+Let me check how `_generate` is called to understand the call pattern:
+[0m✱ [0mGrep "_generate"[90m in chai_lab/data/features/generators/base.py · 39 matches[0m
+[0m✱ [0mGrep "\._generate\("[90m in chai_lab/data/features · 2 matches[0m
+The issue is that `BlockedAtomPairDistogram._generate` has 6 explicit parameters (excluding `self`), exceeding the limit of 5. The `atom_ref_mask` parameter is unused in this method, but we can't simply remove it because the base class calls `self._generate(**kwargs)` which includes it. The fix is to drop the unused parameter and use `**kwargs` to absorb the extra keyword argument.
+[0m
+[0m← [0mEdit chai_lab/data/features/generators/blocked_atom_pair_distances.py
+Index: /tmp/py-smell-3k6hzuxo/worktree/chai_lab/data/features/generators/blocked_atom_pair_distances.py
+===================================================================
+--- /tmp/py-smell-3k6hzuxo/worktree/chai_lab/data/features/generators/blocked_atom_pair_distances.py
++++ /tmp/py-smell-3k6hzuxo/worktree/chai_lab/data/features/generators/blocked_atom_pair_distances.py
+@@ -129,13 +129,13 @@
+ @typecheck
+ def _generate(
+     self,
+     atom_ref_pos: Float[Tensor, "b n 3"],
+-    atom_ref_mask: Bool[Tensor, "b n"],
+     atom_ref_space_uid: Int[Tensor, "b n"],
+     q_idces: Int[Tensor, "bl bl_q"],
+     kv_idces: Int[Tensor, "bl bl_kv"],
+     block_atom_pair_mask: Bool[Tensor, "b bl bl_q bl_kv"],
++    **kwargs,
+ ) -> Tensor:
+     """see super class"""
+     feat, mask = get_blocked_atom_pair_dists(
+         atom_ref_pos,
+
+[0m
+[0m→ [0mRead chai_lab/data/features/generators/blocked_atom_pair_distances.py[90m [offset=129, limit=25][0m
+Good. The refactoring reduced the parameter count from 6 to 5 (excluding `self`), with `**kwargs` absorbing the unused `atom_ref_mask` that gets passed by the base class. The `BlockedAtomPairDistances._generate` method (lines 57-91) still keeps `atom_ref_mask` because it's actually used there.

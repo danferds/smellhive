@@ -1,0 +1,30 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead chai_lab/data/sources/rdkit.py
+[0m✱ [0mGrep "cached_conformers"[90m in chai_lab/utils · 1 match[0m
+[0m→ [0mRead chai_lab/utils/paths.py
+The chain on line 60 is `paths.cached_conformers.get_path().as_posix()`. I'll break it into intermediate variables.
+[0m
+[0m← [0mEdit chai_lab/data/sources/rdkit.py
+Index: /tmp/py-smell-8jokbm8d/worktree/chai_lab/data/sources/rdkit.py
+===================================================================
+--- /tmp/py-smell-8jokbm8d/worktree/chai_lab/data/sources/rdkit.py
++++ /tmp/py-smell-8jokbm8d/worktree/chai_lab/data/sources/rdkit.py
+@@ -56,9 +56,10 @@
+ if leaving_atoms_cache_file is not None:
+     self.leaving_atoms = antipickle.load(leaving_atoms_cache_file)
+ 
+ # download conformers' cache if needed
+-conformers_cache_file = paths.cached_conformers.get_path().as_posix()
++conformers_cache_path = paths.cached_conformers.get_path()
++conformers_cache_file = conformers_cache_path.as_posix()
+ # load cached conformers after leaving atoms cache is generated in
+ # case we need to re-generate the cache
+ self.cached_conformers = self._load_apkl_conformers(conformers_cache_file)
+ 
+
+[0m
+Let me verify the result:
+[0m→ [0mRead chai_lab/data/sources/rdkit.py[90m [offset=58, limit=8][0m
+Done. The chain `paths.cached_conformers.get_path().as_posix()` on line 60 has been broken into two statements using an intermediate variable (`conformers_cache_path`), keeping each chain at most 2 levels deep.

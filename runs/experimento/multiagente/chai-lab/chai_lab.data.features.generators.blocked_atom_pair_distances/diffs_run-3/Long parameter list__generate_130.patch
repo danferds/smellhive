@@ -1,0 +1,63 @@
+diff --git a/chai_lab/data/features/generators/blocked_atom_pair_distances.py b/chai_lab/data/features/generators/blocked_atom_pair_distances.py
+index 9c9073c..f607e0b 100644
+--- a/chai_lab/data/features/generators/blocked_atom_pair_distances.py
++++ b/chai_lab/data/features/generators/blocked_atom_pair_distances.py
+@@ -2,6 +2,7 @@
+ # Licensed under the Apache License, Version 2.0.
+ # See the LICENSE file for details.
+ 
++from dataclasses import dataclass
+ from typing import Any, Literal
+ 
+ import torch
+@@ -20,6 +21,13 @@ DEFAULT_ONE_HOT_DIST_BINS = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 12.0, 16.0]
+ DEFAULT_RBF_DIST_BINS = [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0]
+ 
+ 
++@dataclass(frozen=True)
++class BlockedPairIndices:
++    q_idces: Int[Tensor, "bl bl_q"]
++    kv_idces: Int[Tensor, "bl bl_kv"]
++    block_atom_pair_mask: Bool[Tensor, "b bl bl_q bl_kv"]
++
++
+ class BlockedAtomPairDistances(FeatureGenerator):
+     transform: Literal["none", "inverse_squared"]
+ 
+@@ -121,9 +129,11 @@ class BlockedAtomPairDistogram(FeatureGenerator):
+             atom_ref_pos=batch["inputs"]["atom_ref_pos"],
+             atom_ref_mask=batch["inputs"]["atom_ref_mask"],
+             atom_ref_space_uid=batch["inputs"]["atom_ref_space_uid"],
+-            q_idces=batch["inputs"]["block_atom_pair_q_idces"],
+-            kv_idces=batch["inputs"]["block_atom_pair_kv_idces"],
+-            block_atom_pair_mask=batch["inputs"]["block_atom_pair_mask"],
++            blocked_pair_indices=BlockedPairIndices(
++                q_idces=batch["inputs"]["block_atom_pair_q_idces"],
++                kv_idces=batch["inputs"]["block_atom_pair_kv_idces"],
++                block_atom_pair_mask=batch["inputs"]["block_atom_pair_mask"],
++            ),
+         )
+ 
+     @typecheck
+@@ -132,17 +142,15 @@ class BlockedAtomPairDistogram(FeatureGenerator):
+         atom_ref_pos: Float[Tensor, "b n 3"],
+         atom_ref_mask: Bool[Tensor, "b n"],
+         atom_ref_space_uid: Int[Tensor, "b n"],
+-        q_idces: Int[Tensor, "bl bl_q"],
+-        kv_idces: Int[Tensor, "bl bl_kv"],
+-        block_atom_pair_mask: Bool[Tensor, "b bl bl_q bl_kv"],
++        blocked_pair_indices: BlockedPairIndices,
+     ) -> Tensor:
+         """see super class"""
+         feat, mask = get_blocked_atom_pair_dists(
+             atom_ref_pos,
+             atom_ref_space_uid,
+-            q_idces,
+-            kv_idces,
+-            block_atom_pair_mask,
++            blocked_pair_indices.q_idces,
++            blocked_pair_indices.kv_idces,
++            blocked_pair_indices.block_atom_pair_mask,
+         )
+         if self.encoding_ty == EncodingType.ONE_HOT:
+             feat = torch.searchsorted(self.dist_bins.to(atom_ref_pos.device), feat)

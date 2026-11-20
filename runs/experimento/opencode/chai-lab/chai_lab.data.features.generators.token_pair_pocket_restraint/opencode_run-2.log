@@ -1,0 +1,152 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead chai_lab/data/features/generators/token_pair_pocket_restraint.py
+Let me check the base class and other generators to understand the expected pattern.
+[0m→ [0mRead chai_lab/data/features/generators/base.py
+[0m✱ [0mGlob "chai_lab/data/features/generators/*.py"[90m in . · 23 matches[0m
+[0m→ [0mRead chai_lab/data/features/generators/token_dist_restraint.py
+[0m✱ [0mGrep "_generate.*TokenPairPocketRestraint|token_pair_pocket_restraint.*_generate"[90m in . · 0 matches[0m
+[0m✱ [0mGrep "TokenPairPocketRestraint"[90m in . · 4 matches[0m
+[0m✱ [0mGrep "generate_from_restraints"[90m in . · 4 matches[0m
+[0m
+[0m← [0mEdit chai_lab/data/features/generators/token_pair_pocket_restraint.py
+Index: /tmp/py-smell-48_hnaor/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
+===================================================================
+--- /tmp/py-smell-48_hnaor/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
++++ /tmp/py-smell-48_hnaor/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
+@@ -23,8 +23,18 @@
+ 
+ 
+ @typecheck
+ @dataclass
++class _TokenPairInputs:
++    atom_gt_coords: Float[Tensor, "b a 3"]
++    token_asym_id: Int[Tensor, "b n"]
++    token_residue_index: Int[Tensor, "b n"]
++    token_residue_names: UInt8[Tensor, "b n 8"]
++    token_subchain_id: UInt8[Tensor, "b n 4"]
++
++
++@typecheck
++@dataclass
+ class RestraintGroup:
+     """
+     Container for a token pocket pair restraint group
+     """
+
+[0m
+[0m← [0mEdit chai_lab/data/features/generators/token_pair_pocket_restraint.py
+Index: /tmp/py-smell-48_hnaor/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
+===================================================================
+--- /tmp/py-smell-48_hnaor/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
++++ /tmp/py-smell-48_hnaor/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
+@@ -134,34 +134,32 @@
+         else None
+     )
+ 
+     return dict(
+-        atom_gt_coords=batch["inputs"]["atom_gt_coords"],
+-        token_asym_id=batch["inputs"]["token_asym_id"].long(),
+-        token_residue_index=batch["inputs"]["token_residue_index"].long(),
+-        token_residue_names=batch["inputs"]["token_residue_name"],
+-        token_subchain_id=batch["inputs"]["subchain_id"],
++        inputs=_TokenPairInputs(
++            atom_gt_coords=batch["inputs"]["atom_gt_coords"],
++            token_asym_id=batch["inputs"]["token_asym_id"].long(),
++            token_residue_index=batch["inputs"]["token_residue_index"].long(),
++            token_residue_names=batch["inputs"]["token_residue_name"],
++            token_subchain_id=batch["inputs"]["subchain_id"],
++        ),
+         constraints=pocket_constraints,
+     )
+ 
+ @typecheck
+ def _generate(
+     self,
+-    atom_gt_coords: Float[Tensor, "b a 3"],
+-    token_asym_id: Int[Tensor, "b n"],
+-    token_residue_index: Int[Tensor, "b n"],
+-    token_residue_names: UInt8[Tensor, "b n 8"],
+-    token_subchain_id: UInt8[Tensor, "b n 4"],
++    inputs: _TokenPairInputs,
+     constraints: list[RestraintGroup] | None = None,
+ ) -> Float[Tensor, "b n n 1"]:
+     try:
+         if constraints is not None:
+-            assert atom_gt_coords.shape[0] == 1
++            assert inputs.atom_gt_coords.shape[0] == 1
+             return self.generate_from_restraints(
+-                token_asym_id=token_asym_id,
+-                token_residue_index=token_residue_index,
+-                token_residue_names=token_residue_names,
+-                token_subchain_id=token_subchain_id,
++                token_asym_id=inputs.token_asym_id,
++                token_residue_index=inputs.token_residue_index,
++                token_residue_names=inputs.token_residue_names,
++                token_subchain_id=inputs.token_subchain_id,
+                 restraints=constraints,
+             )
+     except Exception as e:
+         logger.error(f"Error {e} generating pocket constraints: {constraints}")
+
+[0m
+[0m→ [0mRead chai_lab/data/features/generators/token_pair_pocket_restraint.py
+[0m
+[0m← [0mEdit chai_lab/data/features/generators/token_pair_pocket_restraint.py
+Index: /tmp/py-smell-48_hnaor/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
+===================================================================
+--- /tmp/py-smell-48_hnaor/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
++++ /tmp/py-smell-48_hnaor/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
+@@ -164,10 +164,10 @@
+ except Exception as e:
+     logger.error(f"Error {e} generating pocket constraints: {constraints}")
+ 
+ # Return a null constraint matrix if constraints are not specified
+-batch, n = token_asym_id.shape
+-device = token_asym_id.device
++batch, n = inputs.token_asym_id.shape
++device = inputs.token_asym_id.device
+ constraint_mat = torch.full(
+     (batch, n, n, 1),
+     fill_value=self.ignore_idx,
+     device=device,
+
+[0m
+[0m→ [0mRead tests/test_restraints.py
+[0m
+[0m$ [0mcd /tmp/py-smell-48_hnaor/worktree && python -m pytest tests/test_restraints.py -v 2>&1 | tail -30
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: /tmp/.common_pytest_cache
+rootdir: /tmp/py-smell-48_hnaor/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+__________________ ERROR collecting tests/test_restraints.py ___________________
+ImportError while importing test module '/tmp/py-smell-48_hnaor/worktree/tests/test_restraints.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_restraints.py:6: in <module>
+    import torch
+E   ModuleNotFoundError: No module named 'torch'
+=========================== short test summary info ============================
+ERROR tests/test_restraints.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.13s ===============================
+[0m
+[0m$ [0mcd /tmp/py-smell-48_hnaor/worktree && python -c "import ast; ast.parse(open('chai_lab/data/features/generators/token_pair_pocket_restraint.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+The file parses correctly. Here's a summary of the changes made to `token_pair_pocket_restraint.py`:
+
+1. **Added `_TokenPairInputs` dataclass** (lines 25-32) to bundle the 5 tensor arguments (`atom_gt_coords`, `token_asym_id`, `token_residue_index`, `token_residue_names`, `token_subchain_id`) into a single object.
+
+2. **Updated `get_input_kwargs_from_batch`** (line 137-146) to return a `_TokenPairInputs` instance under the key `inputs` instead of 5 separate keys.
+
+3. **Updated `_generate`** (lines 148-176) to accept `inputs: _TokenPairInputs` and `constraints` — reducing the parameter list from 6 to 2. The fallback code on lines 168-169 was updated to reference `inputs.token_asym_id` instead of the now-removed `token_asym_id` parameter.

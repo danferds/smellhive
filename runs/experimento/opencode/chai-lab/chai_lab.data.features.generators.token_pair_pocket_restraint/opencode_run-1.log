@@ -1,0 +1,58 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead chai_lab/data/features/generators/token_pair_pocket_restraint.py
+[0m→ [0mRead chai_lab/data/features/generators/base.py
+[0m✱ [0mGrep "_generate"[90m in chai_lab/data/features/generators · 39 matches[0m
+The fix is to remove `atom_gt_coords` from `_generate`'s parameters since it's only used in an assertion that checks `batch == 1`, and `token_asym_id.shape[0]` already gives the same batch dimension.
+[0m
+[0m← [0mEdit chai_lab/data/features/generators/token_pair_pocket_restraint.py
+Index: /tmp/py-smell-ldhx0r8_/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
+===================================================================
+--- /tmp/py-smell-ldhx0r8_/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
++++ /tmp/py-smell-ldhx0r8_/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
+@@ -135,18 +135,17 @@
+ 
+ @typecheck
+ def _generate(
+     self,
+-    atom_gt_coords: Float[Tensor, "b a 3"],
+     token_asym_id: Int[Tensor, "b n"],
+     token_residue_index: Int[Tensor, "b n"],
+     token_residue_names: UInt8[Tensor, "b n 8"],
+     token_subchain_id: UInt8[Tensor, "b n 4"],
+     constraints: list[RestraintGroup] | None = None,
+ ) -> Float[Tensor, "b n n 1"]:
+     try:
+         if constraints is not None:
+-            assert atom_gt_coords.shape[0] == 1
++            assert token_asym_id.shape[0] == 1
+             return self.generate_from_restraints(
+                 token_asym_id=token_asym_id,
+                 token_residue_index=token_residue_index,
+                 token_residue_names=token_residue_names,
+
+[0m
+Now remove `atom_gt_coords` from the kwargs dict:
+[0m← [0mEdit chai_lab/data/features/generators/token_pair_pocket_restraint.py
+Index: /tmp/py-smell-ldhx0r8_/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
+===================================================================
+--- /tmp/py-smell-ldhx0r8_/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
++++ /tmp/py-smell-ldhx0r8_/worktree/chai_lab/data/features/generators/token_pair_pocket_restraint.py
+@@ -124,9 +124,8 @@
+     else None
+ )
+ 
+ return dict(
+-    atom_gt_coords=batch["inputs"]["atom_gt_coords"],
+     token_asym_id=batch["inputs"]["token_asym_id"].long(),
+     token_residue_index=batch["inputs"]["token_residue_index"].long(),
+     token_residue_names=batch["inputs"]["token_residue_name"],
+     token_subchain_id=batch["inputs"]["subchain_id"],
+
+[0m
+Let me verify the result:
+[0m→ [0mRead chai_lab/data/features/generators/token_pair_pocket_restraint.py[90m [offset=115, limit=55][0m
+Let me verify there are no other callers of `_generate` that pass `atom_gt_coords`:
+[0m✱ [0mGrep "_generate.*atom_gt_coords"[90m in . · 0 matches[0m
+Done. `_generate` now has 5 parameters (excluding `self`), down from 6. The `atom_gt_coords` parameter was removed since it was only used to assert `batch == 1`, and `token_asym_id.shape[0]` provides the same check.

@@ -1,0 +1,51 @@
+diff --git a/chai_lab/data/parsing/msas/aligned_pqt.py b/chai_lab/data/parsing/msas/aligned_pqt.py
+index 93c926d..33bcd60 100644
+--- a/chai_lab/data/parsing/msas/aligned_pqt.py
++++ b/chai_lab/data/parsing/msas/aligned_pqt.py
+@@ -60,6 +60,12 @@ def expected_basename(query_sequence: str) -> str:
+     return f"{seqhash}.aligned.pqt"
+ 
+ 
++def _sort_by_source_priority(series: pd.Series) -> pd.Series:
++    return pd.Series(
++        [msa_dataset_source_to_priority[MSADataSource(x)] for x in series]
++    )
++
++
+ def parse_aligned_pqt(
+     aligned_pqt_path: Path | str,
+     quota_sizes: dict[MSADataSource, int] | None = msa_dataset_source_to_quota,
+@@ -87,13 +93,15 @@ def parse_aligned_pqt(
+         # quota caps the number of records from a fasta a3m file, which contains the
+         # query. Here, the groupby operation does NOT include the query row so we use
+         # the offset to account for this.
++
++        def _quota_head(table: pd.DataFrame) -> pd.DataFrame:
++            return table.head(
++                quota_sizes.get(MSADataSource(table.name), 1_000_000) - 1
++            )  # type: ignore
++
+         raw_table = (
+             raw_table.groupby("source_database")
+-            .apply(
+-                lambda table: table.head(
+-                    quota_sizes.get(MSADataSource(table.name), 1_000_000) - 1
+-                )  # type: ignore
+-            )
++            .apply(_quota_head)
+             .reset_index(drop=True)
+         )
+         assert isinstance(raw_table, pd.DataFrame)
+@@ -101,11 +109,7 @@ def parse_aligned_pqt(
+     # Sort by priority, query goes first, other DBs have some order
+     raw_table = raw_table.sort_values(
+         "source_database",
+-        key=lambda series: (
+-            pd.Series(
+-                [msa_dataset_source_to_priority[MSADataSource(x)] for x in series]
+-            )
+-        ),
++        key=_sort_by_source_priority,
+     )
+ 
+     sequences, deletions = tokenize_sequences_to_arrays(raw_table["sequence"].tolist())

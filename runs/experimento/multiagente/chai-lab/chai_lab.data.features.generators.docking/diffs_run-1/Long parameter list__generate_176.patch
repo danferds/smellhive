@@ -1,0 +1,89 @@
+diff --git a/chai_lab/data/features/generators/docking.py b/chai_lab/data/features/generators/docking.py
+index b458a2f..59913b8 100644
+--- a/chai_lab/data/features/generators/docking.py
++++ b/chai_lab/data/features/generators/docking.py
+@@ -25,6 +25,17 @@ logger = logging.getLogger(__name__)
+ DEFAULT_DIST_BIN_MAX = 16.0
+ 
+ 
++@dataclass(frozen=True)
++class _BatchData:
++    all_atom_positions: Float[Tensor, "b a 3"]
++    all_atom_mask: Bool[Tensor, "b a"]
++    token_single_mask: Bool[Tensor, "b n"]
++    token_center_atom_index: Int[Tensor, "b n"]
++    token_asym_id: Int[Tensor, "b n"]
++    token_entity_type: Int[Tensor, "b n"]
++    token_subchain_id: UInt8[Tensor, "b n 4"]
++
++
+ @typecheck
+ @dataclass
+ class RestraintGroup:
+@@ -133,13 +144,15 @@ class DockingRestraintGenerator(FeatureGenerator):
+         )
+ 
+         return dict(
+-            all_atom_positions=batch["inputs"]["atom_gt_coords"],
+-            all_atom_mask=batch["inputs"]["atom_exists_mask"],
+-            token_single_mask=batch["inputs"]["token_exists_mask"],
+-            token_center_atom_index=batch["inputs"]["token_centre_atom_index"].long(),
+-            token_asym_id=batch["inputs"]["token_asym_id"].long(),
+-            token_subchain_id=batch["inputs"]["subchain_id"],
+-            token_entity_type=batch["inputs"]["token_entity_type"].long(),
++            batch_data=_BatchData(
++                all_atom_positions=batch["inputs"]["atom_gt_coords"],
++                all_atom_mask=batch["inputs"]["atom_exists_mask"],
++                token_single_mask=batch["inputs"]["token_exists_mask"],
++                token_center_atom_index=batch["inputs"]["token_centre_atom_index"].long(),
++                token_asym_id=batch["inputs"]["token_asym_id"].long(),
++                token_subchain_id=batch["inputs"]["subchain_id"],
++                token_entity_type=batch["inputs"]["token_entity_type"].long(),
++            ),
+             constraints=docking_constraints,
+         )
+ 
+@@ -177,33 +190,27 @@ class DockingRestraintGenerator(FeatureGenerator):
+     @typecheck
+     def _generate(
+         self,
+-        all_atom_positions: Float[Tensor, "b a 3"],
+-        all_atom_mask: Bool[Tensor, "b a"],
+-        token_single_mask: Bool[Tensor, "b n"],
+-        token_center_atom_index: Int[Tensor, "b n"],
+-        token_asym_id: Int[Tensor, "b n"],
+-        token_entity_type: Int[Tensor, "b n"],
+-        token_subchain_id: UInt8[Tensor, "b n 4"],
++        batch_data: _BatchData,
+         constraints: list[RestraintGroup] | None = None,
+     ) -> Tensor:
+         try:
+             if constraints is not None:
+-                assert all_atom_positions.shape[0] == 1
++                assert batch_data.all_atom_positions.shape[0] == 1
+                 return self._generate_from_restraints(
+-                    token_asym_id=token_asym_id,
+-                    token_subchain_id=token_subchain_id,
++                    token_asym_id=batch_data.token_asym_id,
++                    token_subchain_id=batch_data.token_subchain_id,
+                     constraints=constraints,
+                 )
+         except Exception as e:
+             logger.error(f"Error {e} generating docking constraints: {constraints}")
+ 
+         return self._generate_from_batch(
+-            all_atom_positions=all_atom_positions,
+-            all_atom_mask=all_atom_mask,
+-            token_single_mask=token_single_mask,
+-            token_center_atom_index=token_center_atom_index,
+-            token_asym_id=token_asym_id,
+-            token_entity_type=token_entity_type,
++            all_atom_positions=batch_data.all_atom_positions,
++            all_atom_mask=batch_data.all_atom_mask,
++            token_single_mask=batch_data.token_single_mask,
++            token_center_atom_index=batch_data.token_center_atom_index,
++            token_asym_id=batch_data.token_asym_id,
++            token_entity_type=batch_data.token_entity_type,
+         )
+ 
+     def _asym_to_entity_type(

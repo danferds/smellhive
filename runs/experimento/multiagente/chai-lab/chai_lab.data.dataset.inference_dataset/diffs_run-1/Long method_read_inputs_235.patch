@@ -1,0 +1,116 @@
+diff --git a/chai_lab/data/dataset/inference_dataset.py b/chai_lab/data/dataset/inference_dataset.py
+index 96c5b0a..1806c5a 100644
+--- a/chai_lab/data/dataset/inference_dataset.py
++++ b/chai_lab/data/dataset/inference_dataset.py
+@@ -231,6 +231,58 @@ def load_chains_from_raw(
+     return chains
+ 
+ 
++def _parse_fasta_entry(
++    fasta_file: str | Path,
++    desc: str,
++    sequence: str,
++) -> Input:
++    logger.info(f"[fasta] [{fasta_file}] {desc} {len(sequence)}")
++    # examples of inputs
++    # 'protein|example-of-protein'
++    # 'protein|name=example-of-protein'
++    # 'protein|name=example-of-protein|use_esm=true' # example how it can be in the future
++
++    entity_str, *desc_parts = desc.split("|")
++
++    match entity_str.lower().strip():
++        case "protein":
++            entity_type = EntityType.PROTEIN
++        case "ligand":
++            entity_type = EntityType.LIGAND
++        case "rna":
++            entity_type = EntityType.RNA
++        case "dna":
++            entity_type = EntityType.DNA
++        case "glycan":
++            entity_type = EntityType.MANUAL_GLYCAN
++        case _:
++            raise ValueError(f"{entity_str} is not a valid entity type")
++
++    match desc_parts:
++        case []:
++            raise ValueError(f"label is not provided in {desc=}")
++        case [label_part]:
++            label_part = label_part.strip()
++            if "=" in label_part:
++                field_name, entity_name = label_part.split("=")
++                assert field_name == "name"
++            else:
++                entity_name = label_part
++        case _:
++            raise ValueError(f"Unsupported inputs: {desc=}")
++
++    possible_types = identify_potential_entity_types(sequence)
++    if len(possible_types) == 0:
++        logger.error(f"Provided {sequence=} is invalid")
++    elif entity_type not in possible_types:
++        types_fmt = "/".join(str(et.name) for et in possible_types)
++        logger.warning(
++            f"Provided {sequence=} is likely {types_fmt}, not {entity_type.name}"
++        )
++
++    return Input(sequence, entity_type.value, entity_name)
++
++
+ def read_inputs(fasta_file: str | Path, length_limit: int | None = None) -> list[Input]:
+     """Read inputs from a fasta file.
+ 
+@@ -245,51 +297,7 @@ def read_inputs(fasta_file: str | Path, length_limit: int | None = None) -> list
+     retval: list[Input] = []
+     total_length: int = 0
+     for desc, sequence in sequences:
+-        logger.info(f"[fasta] [{fasta_file}] {desc} {len(sequence)}")
+-        # examples of inputs
+-        # 'protein|example-of-protein'
+-        # 'protein|name=example-of-protein'
+-        # 'protein|name=example-of-protein|use_esm=true' # example how it can be in the future
+-
+-        entity_str, *desc_parts = desc.split("|")
+-
+-        match entity_str.lower().strip():
+-            case "protein":
+-                entity_type = EntityType.PROTEIN
+-            case "ligand":
+-                entity_type = EntityType.LIGAND
+-            case "rna":
+-                entity_type = EntityType.RNA
+-            case "dna":
+-                entity_type = EntityType.DNA
+-            case "glycan":
+-                entity_type = EntityType.MANUAL_GLYCAN
+-            case _:
+-                raise ValueError(f"{entity_str} is not a valid entity type")
+-
+-        match desc_parts:
+-            case []:
+-                raise ValueError(f"label is not provided in {desc=}")
+-            case [label_part]:
+-                label_part = label_part.strip()
+-                if "=" in label_part:
+-                    field_name, entity_name = label_part.split("=")
+-                    assert field_name == "name"
+-                else:
+-                    entity_name = label_part
+-            case _:
+-                raise ValueError(f"Unsupported inputs: {desc=}")
+-
+-        possible_types = identify_potential_entity_types(sequence)
+-        if len(possible_types) == 0:
+-            logger.error(f"Provided {sequence=} is invalid")
+-        elif entity_type not in possible_types:
+-            types_fmt = "/".join(str(et.name) for et in possible_types)
+-            logger.warning(
+-                f"Provided {sequence=} is likely {types_fmt}, not {entity_type.name}"
+-            )
+-
+-        retval.append(Input(sequence, entity_type.value, entity_name))
++        retval.append(_parse_fasta_entry(fasta_file, desc, sequence))
+         total_length += len(sequence)
+ 
+     if length_limit is not None and total_length > length_limit:
