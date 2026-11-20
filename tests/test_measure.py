@@ -58,6 +58,31 @@ def test_measured_files_are_the_target_and_other_changed_code(smelly_repo):
     ]
 
 
+def test_packages_installed_in_the_repo_are_not_measured(smelly_repo):
+    base = head(smelly_repo)
+    (smelly_repo / "orders" / "helpers.py").write_text("X = 1\n", "utf-8")
+    # o que o pip install --target=<repo> deixa na raiz
+    for name in ("PIL/__init__.py", "PIL/Image.py", "six.py"):
+        (smelly_repo / name).parent.mkdir(exist_ok=True)
+        (smelly_repo / name).write_text("Y = 2\n", "utf-8")
+    info = smelly_repo / "pillow-13.0.0.dist-info"
+    info.mkdir()
+    (info / "RECORD").write_text(
+        "PIL/__init__.py,sha256=a,10\nPIL/Image.py,sha256=b,20\n"
+        "pillow-13.0.0.dist-info/RECORD,,\n",
+        "utf-8",
+    )
+    (smelly_repo / "six-1.17.0.dist-info").mkdir()
+    (smelly_repo / "six-1.17.0.dist-info" / "RECORD").write_text(
+        "six.py,sha256=c,30\n", "utf-8"
+    )
+    git_commit(smelly_repo, "refatoração e pacotes instalados")
+    assert measured_files(smelly_repo, base, head(smelly_repo), SERVICE) == [
+        SERVICE,
+        "orders/helpers.py",
+    ]
+
+
 @needs_dpy
 def test_multiagent_runs_become_the_raw_csvs(smelly_repo, tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_MODEL", "scripted")

@@ -1,8 +1,10 @@
 """Subcomando medir: os CSVs brutos de cada projeto, em brutos/<projeto>/, com o
 mesmo cálculo nas duas condições."""
 
+import csv
 import hashlib
 import json
+import posixpath
 import subprocess
 import tempfile
 from collections import Counter
@@ -198,14 +200,42 @@ def _measure_run(
 
 def measured_files(repo: Path, base: str, head: str, target_file: str) -> list[str]:
     """O arquivo-alvo e os outros arquivos de código alterados entre os dois
-    commits."""
+    commits, sem os pacotes que um pip install --target deixou no repositório."""
     changed = _git(repo, "diff", "--name-only", "--no-renames", base, head).split()
+    installed = installed_files(repo, base, head)
     others = sorted(
         f
         for f in changed
-        if f.endswith(".py") and f != target_file and is_source(Path(f))
+        if f.endswith(".py")
+        and f != target_file
+        and is_source(Path(f))
+        and f not in installed
     )
     return [target_file, *others]
+
+
+def installed_files(repo: Path, base: str, head: str) -> set[str]:
+    """Arquivos listados no RECORD dos *.dist-info adicionados ou alterados: o
+    registro do pip de tudo o que ele instalou."""
+    records = _git(
+        repo,
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=AM",
+        base,
+        head,
+        "--",
+        "*.dist-info/RECORD",
+    ).splitlines()
+    installed = set()
+    for record in records:
+        root = posixpath.dirname(posixpath.dirname(record))
+        content = _git(repo, "show", f"{head}:{record}")
+        for row in csv.reader(content.splitlines()):
+            if row:
+                installed.add(posixpath.normpath(posixpath.join(root, row[0])))
+    return installed
 
 
 def _sources(repo: Path, commit: str, files: list[str]) -> dict[str, str]:
