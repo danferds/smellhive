@@ -22,7 +22,7 @@ from py_smell_agents.experiment.tables import write_csv
 CONDITIONS = ("multiagente", "opencode")
 SUCCESS = ("resolved", "skipped")
 KEYS = ("condicao", "projeto", "arquivo", "run")
-QP1_COLUMNS = (
+OCCURRENCE_COLUMNS = (
     *KEYS,
     "occurrence_id",
     "tipo",
@@ -36,7 +36,7 @@ QP1_COLUMNS = (
     "tentativas",
     "motivo",
 )
-QP2_COLUMNS = (
+METRIC_COLUMNS = (
     *KEYS,
     "base_commit",
     "commit_final",
@@ -48,6 +48,11 @@ QP2_COLUMNS = (
     *(f"{name}_{when}" for name in NAMES for when in ("antes", "depois")),
 )
 SMELL_COLUMNS = (*KEYS, "tipo", "antes", "depois")
+RAW = {
+    "ocorrencias": OCCURRENCE_COLUMNS,
+    "metricas": METRIC_COLUMNS,
+    "smells": SMELL_COLUMNS,
+}
 
 
 class Detector:
@@ -84,8 +89,8 @@ def measure_experiment(
     log: Callable[[str], None] = print,
 ) -> list[Path]:
     """Mede as execuções dos arquivos escolhidos e grava os CSVs brutos de cada
-    projeto em <saída>/brutos/<projeto>/"""
-    by_project = {t.project: {"qp1": [], "qp2": [], "smells": []} for t in targets}
+    projeto em <saída>/brutos/<projeto>/."""
+    by_project = {t.project: {name: [] for name in RAW} for t in targets}
     with tempfile.TemporaryDirectory() as tmp:
         detector = Detector(Path(tmp))
         for target in targets:
@@ -110,7 +115,7 @@ def measure_experiment(
                 measured = _measure_run(
                     repo, target, directory, summary, keys, detector, files
                 )
-                bases.add(measured["qp2"][0]["base_commit"])
+                bases.add(measured["metricas"][0]["base_commit"])
                 for name, new in measured.items():
                     rows[name].extend(new)
             if len(bases) > 1:
@@ -123,9 +128,8 @@ def measure_experiment(
     for project, rows in by_project.items():
         folder = Path(output) / "brutos" / project
         paths += [
-            write_csv(folder / "qp1_ocorrencias.csv", QP1_COLUMNS, rows["qp1"]),
-            write_csv(folder / "qp2_metricas.csv", QP2_COLUMNS, rows["qp2"]),
-            write_csv(folder / "qp2_smells.csv", SMELL_COLUMNS, rows["smells"]),
+            write_csv(folder / f"{name}.csv", columns, rows[name])
+            for name, columns in RAW.items()
         ]
     return paths
 
@@ -157,7 +161,7 @@ def _measure_run(
         chosen, detector.occurrences(target.file, before[target.file]), final
     )
     outcomes = _outcomes(directory, run_number(summary))
-    qp1 = [
+    occurrences = [
         {
             **keys,
             "occurrence_id": oid,
@@ -177,7 +181,7 @@ def _measure_run(
     ]
 
     metrics_before, metrics_after = measure(before.values()), measure(after.values())
-    qp2 = {
+    metrics = {
         **keys,
         "base_commit": base,
         "commit_final": head,
@@ -197,7 +201,7 @@ def _measure_run(
         {**keys, "tipo": t, "antes": counts_before[t], "depois": counts_after[t]}
         for t in types
     ]
-    return {"qp1": qp1, "qp2": [qp2], "smells": smells}
+    return {"ocorrencias": occurrences, "metricas": [metrics], "smells": smells}
 
 
 def measured_scope(repo: Path, target_file: str, runs: list[dict]) -> list[str]:

@@ -116,6 +116,7 @@ def test_multiagent_runs_become_the_raw_csvs(smelly_repo, tmp_path, monkeypatch)
 
     log = []
     paths = measure_experiment([target], smelly_repo.parent, output, log=log.append)
+    assert [p.name for p in paths] == ["ocorrencias.csv", "metricas.csv", "smells.csv"]
     qp1, qp2, smells = (read_csv(p) for p in paths)
     assert log == [f"opencode {smelly_repo.name}/{SERVICE}: sem execuções"]
 

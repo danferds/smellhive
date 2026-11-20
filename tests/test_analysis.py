@@ -10,10 +10,15 @@ from py_smell_agents.experiment.analysis import (
     holm,
     magnitude,
     mcnemar,
+    paired_change,
     pass_all,
     pass_at,
 )
-from py_smell_agents.experiment.measure import QP1_COLUMNS, QP2_COLUMNS, SMELL_COLUMNS
+from py_smell_agents.experiment.measure import (
+    METRIC_COLUMNS,
+    OCCURRENCE_COLUMNS,
+    SMELL_COLUMNS,
+)
 from py_smell_agents.experiment.metrics import NAMES
 from py_smell_agents.experiment.tables import write_csv
 
@@ -148,17 +153,17 @@ def smell_rows(condition):
 
 def analyzed(tmp_path, qp1):
     raw = tmp_path / "brutos" / "hotel"
-    write_csv(raw / "qp1_ocorrencias.csv", QP1_COLUMNS, qp1)
+    write_csv(raw / "ocorrencias.csv", OCCURRENCE_COLUMNS, qp1)
     write_csv(
-        raw / "qp2_metricas.csv",
-        QP2_COLUMNS,
+        raw / "metricas.csv",
+        METRIC_COLUMNS,
         [
             *file_rows("multiagente"),
             *file_rows("opencode", lambda f, r: f != "money.py", cc_change=0.5),
         ],
     )
     write_csv(
-        raw / "qp2_smells.csv",
+        raw / "smells.csv",
         SMELL_COLUMNS,
         [*smell_rows("multiagente"), *smell_rows("opencode")],
     )
@@ -184,9 +189,10 @@ def test_pass_at_k_and_pass_all():
     assert pass_at(2, 2, 3) != pass_at(2, 2, 3)  # nan: menos execuções que o k
 
 
-def test_cliffs_delta_and_magnitude():
-    assert cliffs_delta([1, 2], [3, 4]) == -1.0
-    assert cliffs_delta([1, 3], [2, 2]) == 0.0
+def test_cliffs_delta_within_pairs_and_magnitude():
+    assert cliffs_delta([-1, -2]) == -1.0
+    assert cliffs_delta([2, 1, 0, -3]) == 0.25  # (2 aumentos - 1 queda) / 4 pares
+    assert cliffs_delta([1, -1, 0]) == 0.0
     assert [magnitude(d) for d in (0.1, -0.2, 0.4, -0.9)] == [
         "desprezível",
         "pequeno",
@@ -208,16 +214,17 @@ def test_mcnemar_uses_only_the_discordant_pairs():
 
 
 def test_qp1_rates_match_the_worked_example(results):
-    table = results["qp1_resultados"].set_index(["condicao", "tipo"])
-    main = table.loc[("multiagente", "todos")]
+    table = results["qp1_resultados"].set_index("tipo")
+    main = table.loc["todos"]
     assert (main["ocorrencias"], main["pass@1"]) == (4, pytest.approx(2.6667 / 4, 1e-3))
     assert (main["pass@3"], main["consistency"]) == (0.75, 0.5)
-    assert sorted(table.index) == [
-        ("multiagente", "Complex conditional"),
-        ("multiagente", "todos"),
-        ("opencode", "Complex conditional"),
-        ("opencode", "todos"),
-    ]
+    assert sorted(table.index) == ["Complex conditional", "todos"]
+
+
+def test_qp1_and_qp2_are_about_the_system_only(results):
+    for name in ("qp1_resultados", "qp1_indiretas", "qp2_metricas", "qp2_srr"):
+        assert "condicao" not in results[name].columns
+    assert len(results["qp2_srr"]) == 1
 
 
 def test_indirect_successes_are_counted_by_who_removed_them(results):
@@ -228,28 +235,54 @@ def test_indirect_successes_are_counted_by_who_removed_them(results):
 
 
 def test_srr_divides_the_reduction_by_the_targets(srr):
-    summary = srr["qp2_srr"].set_index("condicao").loc["multiagente"]
+    summary = srr["qp2_srr"].iloc[0]
     assert summary["alvos"] == 8
     assert summary["srr_medio"] == close((80 + 50 + 200 / 3) / 3)
     assert summary["srr_mediano"] == close(200 / 3)
-    per_type = srr["qp2_srr_tipo"].set_index(["condicao", "tipo"])
-    assert per_type.loc[("multiagente", "Long method"), "srr_total"] == close(200 / 3)
-    assert per_type.loc[("multiagente", "Magic number"), "srr_total"] == close(80)
-    created = per_type.loc[("multiagente", "Long identifier")]
+    per_type = srr["qp2_srr_tipo"].set_index("tipo")
+    assert per_type.loc["Long method", "srr_total"] == close(200 / 3)
+    assert per_type.loc["Magic number", "srr_total"] == close(80)
+    created = per_type.loc["Long identifier"]
     assert created["alvos"] == 0 and pd.isna(created["srr_total"])
     assert created["smells_depois"] == close(1 / 3)
     quality = srr["qp3_qualidade"].set_index("metrica").loc["srr"]
     assert (quality["arquivos"], quality["arquivos_fora"]) == (2, 1)
 
 
+def test_qp3_puts_the_srr_per_type_side_by_side(srr):
+    # o OpenCode não tem execução válida no money.py
+    per_type = srr["qp3_srr_tipo"].set_index("tipo")
+    method = per_type.loc["Long method"]
+    assert method["multiagente_srr_total"] == close(200 / 3)
+    assert method["opencode_srr_total"] == close((3 - 2 / 3) / 3 * 100)
+    assert method["diferenca"] == close(200 / 3 - (3 - 2 / 3) / 3 * 100)
+    magic = per_type.loc["Magic number"]
+    assert (magic["multiagente_alvos"], magic["opencode_alvos"]) == (5, 4)
+    assert magic["opencode_srr_total"] == close((14 - 34 / 3) / 4 * 100)
+    created = per_type.loc["Long identifier"]
+    assert pd.isna(created["opencode_alvos"]) and pd.isna(created["diferenca"])
+
+
 def test_metric_change_reports_direction_and_effect(results):
-    table = results["qp2_metricas"].set_index(["condicao", "metrica"])
-    cc = table.loc[("multiagente", "cc")]
+    table = results["qp2_metricas"].set_index("metrica")
+    cc = table.loc["cc"]
     assert (cc["arquivos"], cc["delta_medio"]) == (3, -1.0)
     assert cc["cliffs_delta"] == -1.0 and cc["magnitude"] == "grande"
-    loc = table.loc[("multiagente", "loc")]
+    loc = table.loc["loc"]
     assert (loc["delta_medio"], loc["p_wilcoxon"]) == (0, 1.0)
     assert loc["direcao"] == "nenhuma"
+
+
+def test_direction_needs_the_two_sided_test():
+    before = pd.Series([10.0] * 6)
+    # 5 quedas: unilateral p = 1/32, bilateral p = 2/32, acima de 0,05
+    five = paired_change(before[:5], before[:5] - [1, 2, 3, 4, 5])
+    assert five["p_wilcoxon"] == pytest.approx(2 / 32)
+    assert five["direcao"] == "nenhuma"
+    assert (five["cliffs_delta"], five["magnitude"]) == (-1.0, "grande")
+    six = paired_change(before, before - [1, 2, 3, 4, 5, 6])
+    assert six["p_wilcoxon"] == pytest.approx(2 / 64)
+    assert six["direcao"] == "diminui"
 
 
 def test_qp3_pairs_the_conditions_and_leaves_out_invalid_files(results):

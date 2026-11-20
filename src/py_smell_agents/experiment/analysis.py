@@ -8,11 +8,16 @@ import numpy as np
 import pandas as pd
 from scipy.stats import binomtest, wilcoxon
 
-from py_smell_agents.experiment.measure import QP1_COLUMNS, QP2_COLUMNS, SMELL_COLUMNS
+from py_smell_agents.experiment.measure import (
+    METRIC_COLUMNS,
+    OCCURRENCE_COLUMNS,
+    SMELL_COLUMNS,
+)
 from py_smell_agents.experiment.metrics import NAMES
 
 ALPHA = 0.05
 K = 3
+SYSTEM, BASELINE = "multiagente", "opencode"
 FILE = ["condicao", "projeto", "arquivo"]
 VALID = "compila_e_passa_nos_testes"
 OCCURRENCE = ["projeto", "arquivo", "occurrence_id"]
@@ -36,21 +41,23 @@ def analyze(output: str | Path, k: int = K) -> list[Path]:
     de resultados em resultados/."""
     raw, folder = Path(output) / "brutos", Path(output) / "resultados"
     folder.mkdir(parents=True, exist_ok=True)
-    qp1 = read_raw(raw, "qp1_ocorrencias.csv", QP1_COLUMNS)
-    qp2 = read_raw(raw, "qp2_metricas.csv", QP2_COLUMNS)
-    smells = read_raw(raw, "qp2_smells.csv", SMELL_COLUMNS)
+    qp1 = read_raw(raw, "ocorrencias.csv", OCCURRENCE_COLUMNS)
+    qp2 = read_raw(raw, "metricas.csv", METRIC_COLUMNS)
+    smells = read_raw(raw, "smells.csv", SMELL_COLUMNS)
 
     occurrences = per_occurrence(qp1, k)
     deltas = metric_deltas(qp2)
     srr = srr_per_file(smells, qp2, qp1)
+    srr_types = srr_per_type(smells, qp2, qp1)
     tables = {
-        "qp1_resultados": success_rates(occurrences, k),
-        "qp1_indiretas": indirect_successes(qp1),
-        "qp2_metricas": metric_changes(deltas),
-        "qp2_srr": srr_summary(srr),
-        "qp2_srr_tipo": srr_per_type(smells, qp2, qp1),
+        "qp1_resultados": system_only(success_rates(occurrences, k)),
+        "qp1_indiretas": system_only(indirect_successes(qp1)),
+        "qp2_metricas": system_only(metric_changes(deltas)),
+        "qp2_srr": system_only(srr_summary(srr)),
+        "qp2_srr_tipo": system_only(srr_types),
         "qp3_sucesso": compare_success(occurrences, k),
         "qp3_qualidade": compare_quality(deltas, srr),
+        "qp3_srr_tipo": compare_srr_per_type(srr_types),
     }
     paths = []
     for name, table in tables.items():
@@ -58,6 +65,11 @@ def analyze(output: str | Path, k: int = K) -> list[Path]:
         table.to_csv(path, index=False, float_format="%.6g", encoding="utf-8-sig")
         paths.append(path)
     return paths
+
+
+def system_only(table: pd.DataFrame) -> pd.DataFrame:
+    rows = table[table["condicao"] == SYSTEM]
+    return rows.drop(columns="condicao").reset_index(drop=True)
 
 
 def read_raw(raw: Path, name: str, columns) -> pd.DataFrame:
@@ -69,6 +81,7 @@ def read_raw(raw: Path, name: str, columns) -> pd.DataFrame:
 
 
 # QP1
+
 
 def pass_at(n: int, c: int, k: int) -> float:
     """Chance de ao menos um sucesso em k execuções."""
@@ -138,6 +151,7 @@ def indirect_successes(qp1: pd.DataFrame) -> pd.DataFrame:
 
 
 # QP2
+
 
 def metric_deltas(qp2: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """Por métrica: antes e depois de cada arquivo, como média das execuções
@@ -232,6 +246,17 @@ def srr_per_type(
 # QP3
 
 
+def compare_srr_per_type(per_type: pd.DataFrame) -> pd.DataFrame:
+    """O SRR por tipo das duas condições lado a lado."""
+    columns = ["alvos", "smells_antes", "smells_depois", "srr_total"]
+    wide = per_type.pivot(index="tipo", columns="condicao", values=columns)
+    wide.columns = [f"{condition}_{column}" for column, condition in wide.columns]
+    ordered = [f"{c}_{column}" for c in (SYSTEM, BASELINE) for column in columns]
+    table = wide.reindex(columns=ordered).reset_index()
+    table["diferenca"] = table[f"{SYSTEM}_srr_total"] - table[f"{BASELINE}_srr_total"]
+    return table
+
+
 def compare_success(occ: pd.DataFrame, k: int) -> pd.DataFrame:
     """Multiagente x OpenCode nas métricas da QP1, no geral ("todos") e por
     tipo."""
@@ -291,7 +316,7 @@ def compare_quality(deltas: dict[str, pd.DataFrame], srr: pd.DataFrame) -> pd.Da
         files_total = files.groupby(["projeto", "arquivo"]).ngroups
         ours, theirs = pairs["valor_ma"], pairs["valor_oc"]
         diff = ours - theirs
-        delta = cliffs_delta(ours, theirs)
+        delta = cliffs_delta(diff)
         rows.append(
             {
                 "metrica": name,
@@ -332,10 +357,9 @@ CHANGE_COLUMNS = [
 
 def paired_change(before: pd.Series, after: pd.Series) -> dict:
     """Antes x depois dos mesmos arquivos: Wilcoxon pareado (bilateral), a
-    direção pelos testes unilaterais, e o Cliff's delta
-    entre os valores de depois e de antes."""
+    direção e o Cliff's delta dentro dos pares."""
     diff = after - before
-    delta = cliffs_delta(after, before)
+    delta = cliffs_delta(diff)
     return {
         "arquivos": len(diff),
         "media_antes": before.mean(),
@@ -349,13 +373,11 @@ def paired_change(before: pd.Series, after: pd.Series) -> dict:
     }
 
 
-def cliffs_delta(x, y) -> float:
-    """P(X > Y) - P(X < Y) entre todos os pares."""
-    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
-    if not len(x) or not len(y):
-        return nan
-    diff = x[:, None] - y[None, :]
-    return float((np.sign(diff)).mean())
+def cliffs_delta(diff) -> float:
+    """δ dentro dos pares (Cliff, 1996): a proporção de pares em que o valor
+    aumentou menos a dos que diminuíram; os empates entram no total."""
+    diff = np.asarray(diff, dtype=float)
+    return float(np.sign(diff).mean()) if len(diff) else nan
 
 
 def magnitude(delta: float) -> str:
@@ -402,18 +424,18 @@ def _wilcoxon(diff: pd.Series, alternative: str = "two-sided") -> float:
 
 
 def _direction(diff: pd.Series, lower: str, higher: str) -> str:
-    if _wilcoxon(diff, "less") < ALPHA:
-        return lower
-    if _wilcoxon(diff, "greater") < ALPHA:
-        return higher
-    return "nenhuma"
+    """Só há direção com o Wilcoxon bilateral significativo; ela é a do teste
+    unilateral de menor p. Dois unilaterais a α cada equivaleriam a 2α."""
+    if not _wilcoxon(diff) < ALPHA:
+        return "nenhuma"
+    return lower if _wilcoxon(diff, "less") < _wilcoxon(diff, "greater") else higher
 
 
 def _pairs(table: pd.DataFrame, keys: list[str], columns: list[str]):
     """As linhas das duas condições lado a lado (sufixos _ma e _oc); None se
     falta uma das condições."""
-    ours = table[table["condicao"] == "multiagente"][[*keys, *columns]]
-    theirs = table[table["condicao"] == "opencode"][[*keys, *columns]]
+    ours = table[table["condicao"] == SYSTEM][[*keys, *columns]]
+    theirs = table[table["condicao"] == BASELINE][[*keys, *columns]]
     if ours.empty or theirs.empty:
         return None
     return ours.merge(theirs, on=keys, suffixes=("_ma", "_oc"))
