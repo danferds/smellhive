@@ -10,7 +10,11 @@ from py_smell_agents import refactor_supervisor
 from py_smell_agents.agents.base import AgentResponse
 from py_smell_agents.analysis.smell_detector import dpy_path
 from py_smell_agents.experiment.analysis import analyze
-from py_smell_agents.experiment.measure import measure_experiment, measured_files
+from py_smell_agents.experiment.measure import (
+    measure_experiment,
+    measured_files,
+    measured_scope,
+)
 from py_smell_agents.experiment.multiagent import run_multiagent
 from py_smell_agents.experiment.opencode import run_opencode
 from py_smell_agents.experiment.selection import Target
@@ -81,6 +85,24 @@ def test_packages_installed_in_the_repo_are_not_measured(smelly_repo):
         SERVICE,
         "orders/helpers.py",
     ]
+
+
+def test_all_runs_of_a_file_are_measured_on_the_same_files(smelly_repo):
+    base = head(smelly_repo)
+
+    def run(branch, files, valid=True):
+        git(smelly_repo, "checkout", "-q", "-b", branch, base)
+        for name in files:
+            (smelly_repo / name).write_text("X = 1\n", "utf-8")
+        git_commit(smelly_repo, branch)
+        return {"branch": branch, "base_commit": base, "final_valid": valid}
+
+    runs = [
+        run("a", [SERVICE, "orders/models.py"]),
+        run("b", [SERVICE]),
+        run("c", [SERVICE, "orders/extra.py"], valid=False),  # fica fora do escopo
+    ]
+    assert measured_scope(smelly_repo, SERVICE, runs) == [SERVICE, "orders/models.py"]
 
 
 @needs_dpy

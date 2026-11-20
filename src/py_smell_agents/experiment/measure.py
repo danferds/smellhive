@@ -91,25 +91,28 @@ def measure_experiment(
         for target in targets:
             rows = by_project[target.project]
             repo = (Path(projects_dir) / target.project).resolve()
-            bases = set()
+            runs = []
             for condition in CONDITIONS:
                 directory = target.runs_dir(output, condition)
-                runs = completed_runs(directory, target.occurrence_ids)
-                if not runs:
+                found = completed_runs(directory, target.occurrence_ids)
+                if not found:
                     log(f"{condition} {target.project}/{target.file}: sem execuções")
-                for summary in runs:
-                    keys = {
-                        "condicao": condition,
-                        "projeto": target.project,
-                        "arquivo": target.file,
-                        "run": run_number(summary),
-                    }
-                    measured = _measure_run(
-                        repo, target, directory, summary, keys, detector
-                    )
-                    bases.add(measured["qp2"][0]["base_commit"])
-                    for name, new in measured.items():
-                        rows[name].extend(new)
+                runs += [(condition, directory, summary) for summary in found]
+            files = measured_scope(repo, target.file, [s for _, _, s in runs])
+            bases = set()
+            for condition, directory, summary in runs:
+                keys = {
+                    "condicao": condition,
+                    "projeto": target.project,
+                    "arquivo": target.file,
+                    "run": run_number(summary),
+                }
+                measured = _measure_run(
+                    repo, target, directory, summary, keys, detector, files
+                )
+                bases.add(measured["qp2"][0]["base_commit"])
+                for name, new in measured.items():
+                    rows[name].extend(new)
             if len(bases) > 1:
                 log(
                     f"Atenção: {target.project}/{target.file} tem execuções que "
@@ -134,10 +137,9 @@ def _measure_run(
     summary: dict,
     keys: dict,
     detector: Detector,
+    files: list[str],
 ) -> dict[str, list[dict]]:
-    head = _git(repo, "rev-parse", summary["branch"]).strip()
-    base = summary.get("base_commit") or _git(repo, "merge-base", head, "HEAD").strip()
-    files = measured_files(repo, base, head, target.file)
+    base, head = _commits(repo, summary)
     before = _sources(repo, base, files)
     after = _sources(repo, head, files)
 
@@ -196,6 +198,25 @@ def _measure_run(
         for t in types
     ]
     return {"qp1": qp1, "qp2": [qp2], "smells": smells}
+
+
+def measured_scope(repo: Path, target_file: str, runs: list[dict]) -> list[str]:
+    """Os arquivos medidos em todas as execuções do arquivo-alvo, nas duas
+    condições: o alvo e os arquivos de código alterados por alguma execução
+    válida. Com o mesmo escopo, o "antes" é o mesmo em todas as execuções."""
+    files = set()
+    for summary in runs:
+        if summary.get("final_valid", True):
+            files.update(measured_files(repo, *_commits(repo, summary), target_file))
+    files.discard(target_file)
+    return [target_file, *sorted(files)]
+
+
+def _commits(repo: Path, summary: dict) -> tuple[str, str]:
+    """O commit de partida e o commit final da execução."""
+    head = _git(repo, "rev-parse", summary["branch"]).strip()
+    base = summary.get("base_commit") or _git(repo, "merge-base", head, "HEAD").strip()
+    return base, head
 
 
 def measured_files(repo: Path, base: str, head: str, target_file: str) -> list[str]:
