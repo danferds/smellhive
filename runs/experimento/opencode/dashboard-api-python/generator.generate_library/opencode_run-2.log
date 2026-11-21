@@ -1,0 +1,169 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead generator/generate_library.py
+[0m
+[0m# [0mTodos
+[ ] Fix complex conditional at line 420 in generate_standard_and_async_functions
+[ ] Rename generate_action_batch_functions to shorter name (long identifier)
+[ ] Add missing default case in match statements in generate_action_batch_functions
+[ ] Fix complex conditional at line 660 in generate_action_batch_functions
+[0m
+[0m# [0mTodos
+[•] Fix complex conditional at line 420 in generate_standard_and_async_functions
+[ ] Rename generate_action_batch_functions to shorter name (long identifier)
+[ ] Add missing default case in match statements in generate_action_batch_functions
+[ ] Fix complex conditional at line 660 in generate_action_batch_functions
+[0m
+[0m← [0mEdit generator/generate_library.py
+Index: /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
+===================================================================
+--- /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
++++ /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
+@@ -416,9 +416,10 @@
+ elif method == "delete":
+     path_params = return_params(operation, all_params, ["path"])
+ 
+ # Add **kwargs if optional params OR body/query/array params exist (templates use kwargs.items())
+-if return_params(operation, all_params, ["optional"]) or body_params or query_params or array_params:
++has_body_query_or_array = bool(body_params or query_params or array_params)
++if return_params(operation, all_params, ["optional"]) or has_body_query_or_array:
+     definition += ", **kwargs"
+ 
+ # Docstring
+ param_descriptions = list()
+
+[0m
+**Fix 1**: Complex conditional at line 420 — extract conditions into a variable.
+[0m# [0mTodos
+[✓] Fix complex conditional at line 420 in generate_standard_and_async_functions
+[•] Rename generate_action_batch_functions to shorter name (long identifier)
+[ ] Add missing default case in match statements in generate_action_batch_functions
+[ ] Fix complex conditional at line 660 in generate_action_batch_functions
+[0m
+**Fix 2**: Rename `generate_action_batch_functions` to `generate_batch_functions` (24 chars).
+[0m← [0mEdit generator/generate_library.py
+Index: /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
+===================================================================
+--- /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
++++ /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
+@@ -284,9 +284,9 @@
+             # Generate API & Asyncio API functions
+             generate_standard_and_async_functions(jinja_env, template_dir, section, output, async_output, spec)
+ 
+             # Generate API action batch functions
+-            generate_action_batch_functions(
++generate_batch_functions(
+                 jinja_env,
+                 template_dir,
+                 section,
+                 batch_output,
+
+[0m
+[0m← [0mEdit generator/generate_library.py
+Index: /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
+===================================================================
+--- /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
++++ /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
+@@ -612,8 +612,10 @@
+         case "object":
+             definition += f", {safe_p}: dict"
+         case "string":
+             definition += f", {safe_p}: str"
++        case _:
++            definition += f", {safe_p}: str"
+ 
+ # Path params must be in the signature for URL construction
+ for p, values in return_params(operation, all_params, ["path"]).items():
+     if p not in defined_params:
+
+[0m
+[0m← [0mEdit generator/generate_library.py
+Index: /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
+===================================================================
+--- /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
++++ /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
+@@ -635,8 +635,10 @@
+             case "object":
+                 definition += f", {safe_p}: dict"
+             case "string":
+                 definition += f", {safe_p}: str"
++            case _:
++                definition += f", {safe_p}: str"
+ 
+ # Catch params referenced in the URL but not declared as path params
+ for p in re.findall(r"\{(\w+)\}", path):
+     if p not in defined_params:
+
+[0m
+[0m# [0mTodos
+[✓] Fix complex conditional at line 420 in generate_standard_and_async_functions
+[✓] Rename generate_action_batch_functions to shorter name (long identifier)
+[✓] Add missing default case in match statements in generate_action_batch_functions
+[•] Fix complex conditional at line 660 in generate_batch_functions
+[0m
+**Fix 4**: Complex conditional at line 660 (now shifted) — same pattern as fix 1.
+[0m← [0mEdit generator/generate_library.py
+Index: /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
+===================================================================
+--- /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
++++ /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
+@@ -661,9 +661,10 @@
+ if method == "post" or method == "put":
+     body_params = return_params(operation, all_params, ["body"])
+ 
+ # Add **kwargs if optional params OR body/query/array params exist (batch template uses kwargs.items())
+-if return_params(operation, all_params, ["optional"]) or body_params or query_params or array_params:
++has_body_query_or_array = bool(body_params or query_params or array_params)
++if return_params(operation, all_params, ["optional"]) or has_body_query_or_array:
+     definition += ", **kwargs"
+ 
+ # Docstring
+ param_descriptions = list()
+
+[0m
+Let me verify the changes look correct:
+[0m→ [0mRead generator/generate_library.py[90m [offset=286, limit=10][0m
+[0m✱ [0mGrep "generate_action_batch_functions|generate_batch_functions"[90m in generator/generate_library.py · 2 matches[0m
+The function definition still has the old name at line 531:
+[0m
+[0m← [0mEdit generator/generate_library.py
+Index: /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
+===================================================================
+--- /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
++++ /tmp/py-smell-ikt45xbj/worktree/generator/generate_library.py
+@@ -527,9 +527,9 @@
+                 output.write("\n\n" + rendered)
+                 async_output.write("\n\n" + rendered)
+ 
+ 
+-def generate_action_batch_functions(
++def generate_batch_functions(
+     jinja_env: jinja2.Environment,
+     template_dir: str,
+     section: dict,
+     batch_output: open,
+
+[0m
+[0m✱ [0mGrep "generate_action_batch_functions|generate_batch_functions"[90m in generator/generate_library.py · 2 matches[0m
+[0m✱ [0mGrep "has_body_query_or_array|case _:"[90m in generator/generate_library.py · 7 matches[0m
+All four fixes are in place. Let me do a final sanity check on the changed regions:
+[0m→ [0mRead generator/generate_library.py[90m [offset=417, limit=8][0m
+[0m→ [0mRead generator/generate_library.py[90m [offset=662, limit=8][0m
+[0m→ [0mRead generator/generate_library.py[90m [offset=611, limit=33][0m
+[0m
+[0m# [0mTodos
+[✓] Fix complex conditional at line 420 in generate_standard_and_async_functions
+[✓] Rename generate_action_batch_functions to shorter name (long identifier)
+[✓] Add missing default case in match statements in generate_action_batch_functions
+[✓] Fix complex conditional at line 660 in generate_batch_functions
+[0m
+All four code smells have been resolved:
+
+1. **Complex conditional (line 420)** — Extracted `body_params or query_params or array_params` into a `has_body_query_or_array` variable, reducing the `if` condition from 3+ operands to 2.
+
+2. **Long identifier (line 530)** — Renamed `generate_action_batch_functions` → `generate_batch_functions` (24 chars, under the 30-char limit). Updated both the definition and the call site.
+
+3. **Missing default (line 530)** — Added `case _:` default branches to both `match values["type"]` statements in `generate_batch_functions`, defaulting to `str` type annotation.
+
+4. **Complex conditional (line 660)** — Same extraction pattern as fix #1: `has_body_query_or_array = bool(body_params or query_params or array_params)`.

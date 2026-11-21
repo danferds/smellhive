@@ -1,0 +1,21 @@
+diff --git a/meraki/session/async_.py b/meraki/session/async_.py
+index dfe468d..5e5dc61 100644
+--- a/meraki/session/async_.py
++++ b/meraki/session/async_.py
+@@ -19,6 +19,7 @@ from meraki.session.base import SessionBase, apply_meraki_param_encoding
+ 
+ # HTTP status code range boundaries
+ HTTP_4XX_START = 400
++FIVE_MINUTES_IN_SECONDS = 300
+ 
+ 
+ class AsyncRestSession(SessionBase):
+@@ -493,7 +494,7 @@ class AsyncRestSession(SessionBase):
+                         starting_after = urllib.parse.unquote(str(links["next"]["url"]).split("startingAfter=")[1])
+                         delta = datetime.now(timezone.utc) - datetime.fromisoformat(starting_after)
+                         # Break out of loop if startingAfter returned from next link is within 5 minutes of current time
+-                        if delta.total_seconds() < 300:
++                        if delta.total_seconds() < FIVE_MINUTES_IN_SECONDS:
+                             break
+                         # Or if next page is past the specified window's end time
+                         elif event_log_end_time and starting_after > event_log_end_time:

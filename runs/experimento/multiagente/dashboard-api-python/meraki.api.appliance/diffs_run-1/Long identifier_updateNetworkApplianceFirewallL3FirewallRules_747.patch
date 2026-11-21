@@ -1,0 +1,57 @@
+diff --git a/meraki/api/appliance.py b/meraki/api/appliance.py
+index f27120d..dcdc287 100644
+--- a/meraki/api/appliance.py
++++ b/meraki/api/appliance.py
+@@ -746,7 +746,7 @@ class Appliance(object):
+ 
+         return self._session.get(metadata, resource)
+ 
+-    def updateNetworkApplianceFirewallL3FirewallRules(self, networkId: str, **kwargs):
++    def updateApplianceL3FirewallRules(self, networkId: str, **kwargs):
+         """
+         **Update the L3 firewall rules of an MX network**
+         https://developer.cisco.com/meraki/api-v1/#!update-network-appliance-firewall-l-3-firewall-rules
+@@ -760,7 +760,7 @@ class Appliance(object):
+ 
+         metadata = {
+             "tags": ["appliance", "configure", "firewall", "l3FirewallRules"],
+-            "operation": "updateNetworkApplianceFirewallL3FirewallRules",
++            "operation": "updateApplianceL3FirewallRules",
+         }
+         networkId = urllib.parse.quote(str(networkId), safe="")
+         resource = f"/networks/{networkId}/appliance/firewall/l3FirewallRules"
+@@ -776,7 +776,7 @@ class Appliance(object):
+             invalid = [k for k in kwargs if k.strip() not in all_params and k != "self"]
+             if invalid and self._session._logger:
+                 self._session._logger.warning(
+-                    f"updateNetworkApplianceFirewallL3FirewallRules: ignoring unrecognized kwargs: {invalid}"
++                    f"updateApplianceL3FirewallRules: ignoring unrecognized kwargs: {invalid}"
+                 )
+ 
+         return self._session.put(metadata, resource, payload)
+diff --git a/tests/integration/test_client_crud_lifecycle_sync.py b/tests/integration/test_client_crud_lifecycle_sync.py
+index 5899dd6..f0938d5 100644
+--- a/tests/integration/test_client_crud_lifecycle_sync.py
++++ b/tests/integration/test_client_crud_lifecycle_sync.py
+@@ -178,7 +178,7 @@ def test_update_l3_firewall_rules(dashboard, org_id, network, version_salt):
+             },
+         ]
+     }
+-    updated_rules = dashboard.appliance.updateNetworkApplianceFirewallL3FirewallRules(network["id"], **new_rules)["rules"]
++    updated_rules = dashboard.appliance.updateApplianceL3FirewallRules(network["id"], **new_rules)["rules"]
+     assert updated_rules is not None
+     assert len(updated_rules) == 3
+     assert updated_rules[0]["comment"] == "HamByIP"
+diff --git a/tests/unit/test_mock_integration.py b/tests/unit/test_mock_integration.py
+index d29dc8e..20eb476 100644
+--- a/tests/unit/test_mock_integration.py
++++ b/tests/unit/test_mock_integration.py
+@@ -248,7 +248,7 @@ class TestAppliance:
+                 },
+             )
+         )
+-        updated = dashboard.appliance.updateNetworkApplianceFirewallL3FirewallRules(
++        updated = dashboard.appliance.updateApplianceL3FirewallRules(
+             NETWORK_ID,
+             rules=[
+                 {

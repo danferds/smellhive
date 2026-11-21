@@ -1,0 +1,53 @@
+diff --git a/generator/parser_v3.py b/generator/parser_v3.py
+index 7bb7bbd..bfe9240 100644
+--- a/generator/parser_v3.py
++++ b/generator/parser_v3.py
+@@ -19,6 +19,25 @@ def clear_cache() -> None:
+     _ref_cache.clear()
+ 
+ 
++def _resolve_pointer_path(spec: dict, ref: str, _visited: set) -> dict:
++    """Follow JSON pointer path and resolve recursively if result contains $ref."""
++    parts = ref[2:].split("/")
++    result = spec
++    for part in parts:
++        # Unescape JSON pointer tokens per RFC 6901
++        part = part.replace("~1", "/").replace("~0", "~")
++        if isinstance(result, dict) and part in result:
++            result = result[part]
++        else:
++            raise KeyError(f"Unresolvable $ref: {ref}")
++
++    # If resolved value itself contains $ref, resolve recursively
++    if isinstance(result, dict) and "$ref" in result:
++        result = resolve_ref(spec, result["$ref"], _visited)
++
++    return result
++
++
+ def resolve_ref(spec: dict, ref: str, _visited: set | None = None) -> dict:
+     """
+     Resolve a JSON pointer ($ref) within an OpenAPI spec.
+@@ -55,20 +74,8 @@ def resolve_ref(spec: dict, ref: str, _visited: set | None = None) -> dict:
+ 
+     _visited.add(ref)
+ 
+-    # Parse JSON pointer (RFC 6901)
+-    parts = ref[2:].split("/")
+-    result = spec
+-    for part in parts:
+-        # Unescape JSON pointer tokens per RFC 6901
+-        part = part.replace("~1", "/").replace("~0", "~")
+-        if isinstance(result, dict) and part in result:
+-            result = result[part]
+-        else:
+-            raise KeyError(f"Unresolvable $ref: {ref}")
+-
+-    # If resolved value itself contains $ref, resolve recursively
+-    if isinstance(result, dict) and "$ref" in result:
+-        result = resolve_ref(spec, result["$ref"], _visited)
++    # Parse JSON pointer (RFC 6901) and resolve recursively
++    result = _resolve_pointer_path(spec, ref, _visited)
+ 
+     # Cache resolved value (D-01)
+     _ref_cache[ref] = result

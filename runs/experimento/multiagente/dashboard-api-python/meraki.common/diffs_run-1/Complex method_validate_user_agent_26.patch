@@ -1,0 +1,42 @@
+diff --git a/meraki/common.py b/meraki/common.py
+index 5fbe103..ce0326a 100644
+--- a/meraki/common.py
++++ b/meraki/common.py
+@@ -23,6 +23,19 @@ def check_python_version():
+         raise PythonVersionError(message)
+ 
+ 
++def _handle_invalid_user_agent(caller, be_geo_id):
++    if caller:
++        message = "Please follow the user agent format prescribed in our User Agents guide, available here:"
++        doc_link = "https://developer.cisco.com/meraki/api-v1/user-agents-overview/"
++        raise SessionInputError("MERAKI_PTYHON_SDK_CALLER", caller, message, doc_link)
++    elif be_geo_id:
++        message = "Use of be_geo_id is deprecated. Please use the argument MERAKI_PTYHON_SDK_CALLER instead."
++        doc_link = "https://developer.cisco.com/meraki/api-v1/user-agents-overview/"
++        raise SessionInputError("BE_GEO_ID", caller, message, doc_link)
++    else:
++        return "unidentified"
++
++
+ def validate_user_agent(be_geo_id, caller):
+     # Generate extended portion of the User Agent
+     # Validate that it follows the expected format
+@@ -35,16 +48,7 @@ def validate_user_agent(be_geo_id, caller):
+     elif be_geo_id and re.match(allowed_format_in_regex, be_geo_id):
+         user_agent["caller"] = be_geo_id
+     else:
+-        if caller:
+-            message = "Please follow the user agent format prescribed in our User Agents guide, available here:"
+-            doc_link = "https://developer.cisco.com/meraki/api-v1/user-agents-overview/"
+-            raise SessionInputError("MERAKI_PTYHON_SDK_CALLER", caller, message, doc_link)
+-        elif be_geo_id:
+-            message = "Use of be_geo_id is deprecated. Please use the argument MERAKI_PTYHON_SDK_CALLER instead."
+-            doc_link = "https://developer.cisco.com/meraki/api-v1/user-agents-overview/"
+-            raise SessionInputError("BE_GEO_ID", caller, message, doc_link)
+-        else:
+-            user_agent["caller"] = "unidentified"
++        user_agent["caller"] = _handle_invalid_user_agent(caller, be_geo_id)
+ 
+     caller_string = f"Caller/({user_agent['caller']})"
+ 

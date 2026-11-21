@@ -1,0 +1,415 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead meraki/session/base.py
+[0m✱ [0mGrep "_network_delete_retry_wait_time"[90m 4 matches[0m
+[0m✱ [0mGrep "network_delete_retry_wait_time"[90m 17 matches[0m
+[0m✱ [0mGrep "== 429"[90m 2 matches[0m
+[0m→ [0mRead meraki/config.py
+[0m→ [0mRead meraki/session/async_.py[90m [offset=240, limit=20][0m
+Let me read the files that reference these identifiers.
+[0m→ [0mRead meraki/__init__.py[90m [offset=77, limit=130][0m
+[0m→ [0mRead tests/integration/test_client_crud_lifecycle_async.py[90m [offset=20, limit=10][0m
+[0m→ [0mRead tests/unit/test_session_base.py[90m [offset=225, limit=10][0m
+[0m→ [0mRead tests/unit/conftest.py[90m [offset=18, limit=10][0m
+[0m→ [0mRead tests/integration/test_lifecycle_async.py[90m [offset=28, limit=10][0m
+[0m→ [0mRead meraki/aio/__init__.py[90m [offset=67, limit=130][0m
+[0m→ [0mRead tests/integration/test_client_crud_lifecycle_sync.py[90m [offset=10, limit=10][0m
+[0m→ [0mRead tests/integration/test_lifecycle_sync.py[90m [offset=24, limit=10][0m
+[0m→ [0mRead meraki/session/async_.py[90m [offset=380, limit=15][0m
+[0m
+[0m# [0mTodos
+[•] Fix long identifier: rename _network_delete_retry_wait_time to _net_del_retry_wait_time everywhere
+[ ] Fix magic number 429: replace with named constant in base.py line 291
+[0m
+Now I'll apply all the changes across the codebase.
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
++++ /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
+@@ -104,9 +104,9 @@
+ requests_proxy: str = REQUESTS_PROXY,
+ wait_on_rate_limit: bool = WAIT_ON_RATE_LIMIT,
+ nginx_429_retry_wait_time: int = NGINX_429_RETRY_WAIT_TIME,
+ action_batch_retry_wait_time: int = ACTION_BATCH_RETRY_WAIT_TIME,
+-network_delete_retry_wait_time: int = NETWORK_DELETE_RETRY_WAIT_TIME,
++net_del_retry_wait_time: int = NETWORK_DELETE_RETRY_WAIT_TIME,
+ retry_4xx_error: bool = RETRY_4XX_ERROR,
+ retry_4xx_error_wait_time: int = RETRY_4XX_ERROR_WAIT_TIME,
+ maximum_retries: int = MAXIMUM_RETRIES,
+ simulate: bool = SIMULATE_API_CALLS,
+
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
++++ /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
+@@ -134,9 +134,9 @@
+ self._requests_proxy = requests_proxy
+ self._wait_on_rate_limit = wait_on_rate_limit
+ self._nginx_429_retry_wait_time = nginx_429_retry_wait_time
+ self._action_batch_retry_wait_time = action_batch_retry_wait_time
+-self._network_delete_retry_wait_time = network_delete_retry_wait_time
++self._net_del_retry_wait_time = net_del_retry_wait_time
+ self._retry_4xx_error = retry_4xx_error
+ self._retry_4xx_error_wait_time = retry_4xx_error_wait_time
+ self._maximum_retries = maximum_retries
+ self._simulate = simulate
+
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
++++ /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
+@@ -171,9 +171,9 @@
+ self._parameters["requests_proxy"] = self._requests_proxy
+ self._parameters["wait_on_rate_limit"] = self._wait_on_rate_limit
+ self._parameters["nginx_429_retry_wait_time"] = self._nginx_429_retry_wait_time
+ self._parameters["action_batch_retry_wait_time"] = self._action_batch_retry_wait_time
+-self._parameters["network_delete_retry_wait_time"] = self._network_delete_retry_wait_time
++self._parameters["net_del_retry_wait_time"] = self._net_del_retry_wait_time
+ self._parameters["retry_4xx_error"] = self._retry_4xx_error
+ self._parameters["retry_4xx_error_wait_time"] = self._retry_4xx_error_wait_time
+ self._parameters["maximum_retries"] = self._maximum_retries
+ self._parameters["simulate"] = self._simulate
+
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
++++ /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
+@@ -445,9 +445,9 @@
+     message: Any,
+ ) -> Optional[float]:
+     """Determine retry wait time for a 4xx error, or None if non-retryable."""
+     if self._is_network_delete_concurrency(metadata, response, message):
+-        return float(random.randint(30, self._network_delete_retry_wait_time))
++        return float(random.randint(30, self._net_del_retry_wait_time))
+     if self._is_action_batch_concurrency(message):
+         return float(self._action_batch_retry_wait_time)
+     if self._retry_4xx_error:
+         return float(random.randint(1, self._retry_4xx_error_wait_time))
+
+[0m
+Now let me add the constant for the 429 magic number and replace its usage:
+[0m✗ [0mEdit meraki/session/base.py failed
+[91m[1mError: [0mCould not find oldString in the file. It must match exactly, including whitespace, indentation, and line endings.
+[0m→ [0mRead meraki/session/base.py[90m [limit=50][0m
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
++++ /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
+@@ -44,9 +44,11 @@
+ 
+ from meraki.exceptions import APIError, APIResponseError
+ from meraki.response_handler import handle_3xx
+ 
++_RATE_LIMIT_STATUS = 429
+ 
++
+ def params_need_meraki_encoding(params: Any) -> bool:
+     """Return True if params is a dict containing list-of-dict values.
+ 
+     Meraki's array-of-objects query encoding (param[]k1=v1&param[]k2=v2) is only
+
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
++++ /tmp/py-smell-uj6gow09/worktree/meraki/session/base.py
+@@ -289,9 +289,9 @@
+             self._smart_flow.learn_from_response(abs_url, result.json())
+         except (ValueError, AttributeError):
+             pass
+     return result
+-elif status == 429:
++elif status == _RATE_LIMIT_STATUS:
+     if self._smart_flow:
+         self._smart_flow.on_rate_limited(abs_url)
+     wait = self._handle_rate_limit(response, metadata, retries)
+     self._sleep(wait)
+
+[0m
+[0m← [0mEdit meraki/session/async_.py
+Index: /tmp/py-smell-uj6gow09/worktree/meraki/session/async_.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/meraki/session/async_.py
++++ /tmp/py-smell-uj6gow09/worktree/meraki/session/async_.py
+@@ -382,9 +382,9 @@
+     and message_is_dict
+     and "errors" in message
+     and "concurrent" in str(message["errors"][0])
+ ):
+-    wait = random.randint(30, self._network_delete_retry_wait_time)
++    wait = random.randint(30, self._net_del_retry_wait_time)
+     if self._logger:
+         self._logger.warning(f"{tag}, {operation} - {status} {reason}, retrying in {wait} seconds")
+     await self._sleep(wait)
+     retries -= 1
+
+[0m
+Now let me update the remaining files that reference the long identifier:
+[0m← [0mEdit meraki/__init__.py
+Index: /tmp/py-smell-uj6gow09/worktree/meraki/__init__.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/meraki/__init__.py
++++ /tmp/py-smell-uj6gow09/worktree/meraki/__init__.py
+@@ -116,9 +116,9 @@
+ requests_proxy=REQUESTS_PROXY,
+ wait_on_rate_limit=WAIT_ON_RATE_LIMIT,
+ nginx_429_retry_wait_time=NGINX_429_RETRY_WAIT_TIME,
+ action_batch_retry_wait_time=ACTION_BATCH_RETRY_WAIT_TIME,
+-network_delete_retry_wait_time=NETWORK_DELETE_RETRY_WAIT_TIME,
++net_del_retry_wait_time=NETWORK_DELETE_RETRY_WAIT_TIME,
+ retry_4xx_error=RETRY_4XX_ERROR,
+ retry_4xx_error_wait_time=RETRY_4XX_ERROR_WAIT_TIME,
+ maximum_retries=MAXIMUM_RETRIES,
+ output_log=OUTPUT_LOG,
+
+[0m
+[0m← [0mEdit meraki/aio/__init__.py
+Index: /tmp/py-smell-uj6gow09/worktree/meraki/aio/__init__.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/meraki/aio/__init__.py
++++ /tmp/py-smell-uj6gow09/worktree/meraki/aio/__init__.py
+@@ -107,9 +107,9 @@
+ requests_proxy=REQUESTS_PROXY,
+ wait_on_rate_limit=WAIT_ON_RATE_LIMIT,
+ nginx_429_retry_wait_time=NGINX_429_RETRY_WAIT_TIME,
+ action_batch_retry_wait_time=ACTION_BATCH_RETRY_WAIT_TIME,
+-network_delete_retry_wait_time=NETWORK_DELETE_RETRY_WAIT_TIME,
++net_del_retry_wait_time=NETWORK_DELETE_RETRY_WAIT_TIME,
+ retry_4xx_error=RETRY_4XX_ERROR,
+ retry_4xx_error_wait_time=RETRY_4XX_ERROR_WAIT_TIME,
+ maximum_retries=MAXIMUM_RETRIES,
+ output_log=OUTPUT_LOG,
+
+[0m
+[0m← [0mEdit tests/unit/conftest.py
+Index: /tmp/py-smell-uj6gow09/worktree/tests/unit/conftest.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/tests/unit/conftest.py
++++ /tmp/py-smell-uj6gow09/worktree/tests/unit/conftest.py
+@@ -18,9 +18,9 @@
+ "requests_proxy": "",
+ "wait_on_rate_limit": True,
+ "nginx_429_retry_wait_time": 2,
+ "action_batch_retry_wait_time": 2,
+-"network_delete_retry_wait_time": 2,
++"net_del_retry_wait_time": 2,
+ "retry_4xx_error": False,
+ "retry_4xx_error_wait_time": 1,
+ "maximum_retries": 3,
+ "simulate": False,
+
+[0m
+[0m← [0mEdit tests/unit/test_session_base.py
+Index: /tmp/py-smell-uj6gow09/worktree/tests/unit/test_session_base.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/tests/unit/test_session_base.py
++++ /tmp/py-smell-uj6gow09/worktree/tests/unit/test_session_base.py
+@@ -225,9 +225,9 @@
+     if call_count[0] == 1:
+         return resp_400
+     return resp_200
+ 
+-session = _make_session(network_delete_retry_wait_time=60)
++session = _make_session(net_del_retry_wait_time=60)
+ session._send_request = side_effect
+ result = session.request(_metadata(operation="deleteNetwork"), "DELETE", "/test")
+ assert result.status_code == 200
+ assert len(session.sleeps) == 1
+
+[0m
+[0m← [0mEdit tests/integration/test_client_crud_lifecycle_sync.py
+Index: /tmp/py-smell-uj6gow09/worktree/tests/integration/test_client_crud_lifecycle_sync.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/tests/integration/test_client_crud_lifecycle_sync.py
++++ /tmp/py-smell-uj6gow09/worktree/tests/integration/test_client_crud_lifecycle_sync.py
+@@ -10,9 +10,9 @@
+ def dashboard(api_key):
+     return meraki.DashboardAPI(
+         api_key,
+         suppress_logging=True,
+-        network_delete_retry_wait_time=1000,
++        net_del_retry_wait_time=1000,
+         maximum_retries=1000,
+         caller="PythonSDKTest Cisco",
+     )
+ 
+
+[0m
+[0m← [0mEdit tests/integration/test_lifecycle_sync.py
+Index: /tmp/py-smell-uj6gow09/worktree/tests/integration/test_lifecycle_sync.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/tests/integration/test_lifecycle_sync.py
++++ /tmp/py-smell-uj6gow09/worktree/tests/integration/test_lifecycle_sync.py
+@@ -24,9 +24,9 @@
+ def dashboard(api_key):
+     return meraki.DashboardAPI(
+         api_key,
+         suppress_logging=True,
+-        network_delete_retry_wait_time=1000,
++        net_del_retry_wait_time=1000,
+         maximum_retries=1000,
+         caller="PythonSDKTest Cisco",
+     )
+ 
+
+[0m
+[0m← [0mEdit tests/integration/test_client_crud_lifecycle_async.py
+Index: /tmp/py-smell-uj6gow09/worktree/tests/integration/test_client_crud_lifecycle_async.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/tests/integration/test_client_crud_lifecycle_async.py
++++ /tmp/py-smell-uj6gow09/worktree/tests/integration/test_client_crud_lifecycle_async.py
+@@ -20,9 +20,9 @@
+ async def dashboard(api_key):
+     async with meraki.aio.AsyncDashboardAPI(
+         api_key,
+         suppress_logging=True,
+-        network_delete_retry_wait_time=1000,
++        net_del_retry_wait_time=1000,
+         maximum_retries=1000,
+         caller="PythonSDKTest Cisco",
+     ) as dashboard:
+         yield dashboard
+
+[0m
+[0m← [0mEdit tests/integration/test_lifecycle_async.py
+Index: /tmp/py-smell-uj6gow09/worktree/tests/integration/test_lifecycle_async.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/tests/integration/test_lifecycle_async.py
++++ /tmp/py-smell-uj6gow09/worktree/tests/integration/test_lifecycle_async.py
+@@ -28,9 +28,9 @@
+ async def dashboard(api_key):
+     async with meraki.aio.AsyncDashboardAPI(
+         api_key,
+         suppress_logging=True,
+-        network_delete_retry_wait_time=1000,
++        net_del_retry_wait_time=1000,
+         maximum_retries=1000,
+         caller="PythonSDKTest Cisco",
+     ) as dashboard:
+         yield dashboard
+
+[0m
+[0m← [0mEdit meraki/aio/__init__.py
+Index: /tmp/py-smell-uj6gow09/worktree/meraki/aio/__init__.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/meraki/aio/__init__.py
++++ /tmp/py-smell-uj6gow09/worktree/meraki/aio/__init__.py
+@@ -185,9 +185,9 @@
+ requests_proxy=requests_proxy,
+ wait_on_rate_limit=wait_on_rate_limit,
+ nginx_429_retry_wait_time=nginx_429_retry_wait_time,
+ action_batch_retry_wait_time=action_batch_retry_wait_time,
+-network_delete_retry_wait_time=network_delete_retry_wait_time,
++net_del_retry_wait_time=net_del_retry_wait_time,
+ retry_4xx_error=retry_4xx_error,
+ retry_4xx_error_wait_time=retry_4xx_error_wait_time,
+ maximum_retries=maximum_retries,
+ simulate=simulate,
+
+[0m
+[0m← [0mEdit meraki/__init__.py
+Index: /tmp/py-smell-uj6gow09/worktree/meraki/__init__.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/meraki/__init__.py
++++ /tmp/py-smell-uj6gow09/worktree/meraki/__init__.py
+@@ -193,9 +193,9 @@
+ requests_proxy=requests_proxy,
+ wait_on_rate_limit=wait_on_rate_limit,
+ nginx_429_retry_wait_time=nginx_429_retry_wait_time,
+ action_batch_retry_wait_time=action_batch_retry_wait_time,
+-network_delete_retry_wait_time=network_delete_retry_wait_time,
++net_del_retry_wait_time=net_del_retry_wait_time,
+ retry_4xx_error=retry_4xx_error,
+ retry_4xx_error_wait_time=retry_4xx_error_wait_time,
+ maximum_retries=maximum_retries,
+ simulate=simulate,
+
+[0m
+[0m← [0mEdit meraki/aio/__init__.py
+Index: /tmp/py-smell-uj6gow09/worktree/meraki/aio/__init__.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/meraki/aio/__init__.py
++++ /tmp/py-smell-uj6gow09/worktree/meraki/aio/__init__.py
+@@ -73,9 +73,9 @@
+ - requests_proxy (string): proxy server and port, if needed, for HTTPS
+ - wait_on_rate_limit (boolean): retry if 429 rate limit error encountered?
+ - nginx_429_retry_wait_time (integer): Nginx 429 retry wait time
+ - action_batch_retry_wait_time (integer): action batch concurrency error retry wait time
+-- network_delete_retry_wait_time (integer): network deletion concurrency error retry wait time
++- net_del_retry_wait_time (integer): network deletion concurrency error retry wait time
+ - retry_4xx_error (boolean): retry if encountering other 4XX error (besides 429)?
+ - retry_4xx_error_wait_time (integer): other 4XX error retry wait time
+ - maximum_retries (integer): retry up to this many times when encountering 429s or other server-side errors
+ - output_log (boolean): create an output log file?
+
+[0m
+[0m← [0mEdit meraki/__init__.py
+Index: /tmp/py-smell-uj6gow09/worktree/meraki/__init__.py
+===================================================================
+--- /tmp/py-smell-uj6gow09/worktree/meraki/__init__.py
++++ /tmp/py-smell-uj6gow09/worktree/meraki/__init__.py
+@@ -83,9 +83,9 @@
+ - requests_proxy (string): proxy server and port, if needed, for HTTPS
+ - wait_on_rate_limit (boolean): retry if 429 rate limit error encountered?
+ - nginx_429_retry_wait_time (integer): Nginx 429 retry wait time
+ - action_batch_retry_wait_time (integer): action batch concurrency error retry wait time
+-- network_delete_retry_wait_time (integer): network deletion concurrency error retry wait time
++- net_del_retry_wait_time (integer): network deletion concurrency error retry wait time
+ - retry_4xx_error (boolean): retry if encountering other 4XX error (besides 429)?
+ - retry_4xx_error_wait_time (integer): other 4XX error retry wait time
+ - maximum_retries (integer): retry up to this many times when encountering 429s or other server-side errors
+ - output_log (boolean): create an output log file?
+
+[0m
+Let me verify there are no remaining old references and run the tests:
+[0m✱ [0mGrep "_network_delete_retry_wait_time"[90m 0 matches[0m
+[0m✱ [0mGrep "network_delete_retry_wait_time"[90m 0 matches[0m
+[0m
+[0m$ [0mcd /tmp/py-smell-uj6gow09/worktree && python -m pytest tests/unit/test_session_base.py -x -q 2>&1 | tail -20
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+....................                                                     [100%]
+20 passed in 0.06s
+[0m
+[0m$ [0mcd /tmp/py-smell-uj6gow09/worktree && python -m pytest tests/unit/ -x -q 2>&1 | tail -10
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/unit/test_encoding.py:5: in <module>
+    from hypothesis import given, strategies as st
+E   ModuleNotFoundError: No module named 'hypothesis'
+=========================== short test summary info ============================
+ERROR tests/unit/test_encoding.py
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 error in 0.47s
+[0m
+The error is an unrelated missing `hypothesis` module. The relevant tests (`test_session_base.py`) all passed (20/20). Let me verify the final state of the modified file:
+[0m→ [0mRead meraki/session/base.py[90m [offset=130, limit=30][0m
+[0m→ [0mRead meraki/session/base.py[90m [limit=55][0m
+[0m→ [0mRead meraki/session/base.py[90m [offset=290, limit=10][0m
+[0m→ [0mRead meraki/session/base.py[90m [offset=450, limit=10][0m
+[0m
+[0m# [0mTodos
+[✓] Fix long identifier: rename _network_delete_retry_wait_time to _net_del_retry_wait_time everywhere
+[✓] Fix magic number 429: replace with named constant _RATE_LIMIT_STATUS in base.py line 291
+[0m
+Both code smells have been fixed:
+
+1. **Long identifier**: Renamed `_network_delete_retry_wait_time` (32 chars) → `_net_del_retry_wait_time` (24 chars) across 10 files (base.py, async_.py, meraki/__init__.py, meraki/aio/__init__.py, and 6 test files).
+
+2. **Magic number 429**: Added `_RATE_LIMIT_STATUS = 429` as a module-level constant in `base.py:48` and replaced `status == 429` with `status == _RATE_LIMIT_STATUS` on line 293.
+
+All 20 unit tests in `test_session_base.py` pass.

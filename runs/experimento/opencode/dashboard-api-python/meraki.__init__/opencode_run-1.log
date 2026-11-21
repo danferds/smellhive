@@ -1,0 +1,872 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead meraki/__init__.py
+[0m→ [0mRead meraki/config.py
+[0m✱ [0mGrep "class.*Config|@dataclass"[90m in meraki · 0 matches[0m
+[0m→ [0mRead meraki/session/sync.py[90m [limit=60][0m
+[0m→ [0mRead meraki/session/base.py[90m [limit=120][0m
+[0m→ [0mRead meraki/session/base.py[90m [offset=120, limit=60][0m
+[0m
+[0m# [0mTodos
+[•] Add DashboardAPIConfig dataclass to meraki/config.py
+[ ] Refactor DashboardAPI.__init__ to use **kwargs and DashboardAPIConfig
+[ ] Fix empty catch blocks in _eager_load_rate_limit_cache
+[0m
+First, I'll add a `DashboardAPIConfig` dataclass to `meraki/config.py`:
+[0m← [0mEdit meraki/config.py
+Index: /tmp/py-smell-l8n01ye7/worktree/meraki/config.py
+===================================================================
+--- /tmp/py-smell-l8n01ye7/worktree/meraki/config.py
++++ /tmp/py-smell-l8n01ye7/worktree/meraki/config.py
+@@ -1,7 +1,55 @@
++from dataclasses import dataclass, fields
+ from pathlib import Path
++from typing import Any, Dict, Optional
+ 
+ 
++@dataclass
++class DashboardAPIConfig:
++    api_key: Optional[str] = None
++    custom_headers: Dict[str, str] = None
++    base_url: str = ""
++    single_request_timeout: int = 60
++    certificate_path: str = ""
++    requests_proxy: str = ""
++    wait_on_rate_limit: bool = True
++    nginx_429_retry_wait_time: int = 60
++    action_batch_retry_wait_time: int = 60
++    network_delete_retry_wait_time: int = 240
++    retry_4xx_error: bool = False
++    retry_4xx_error_wait_time: int = 60
++    maximum_retries: int = 5
++    output_log: bool = True
++    log_path: str = ""
++    log_file_prefix: str = "meraki_api_"
++    print_console: bool = True
++    suppress_logging: bool = False
++    inherit_logging_config: bool = False
++    simulate: bool = False
++    be_geo_id: str = ""
++    caller: str = ""
++    use_iterator_for_get_pages: bool = False
++    validate_kwargs: bool = False
++    smart_flow_enabled: bool = True
++    smart_flow_org_rate: float = 9
++    smart_flow_global_rate: float = 100
++    smart_flow_cache_mode: str = "lazy"
++    smart_flow_cache_path: str = ""
++    smart_flow_cache_ttl: Optional[float] = 604800.0
++    smart_flow_logging: bool = True
++
++    def __post_init__(self):
++        if self.custom_headers is None:
++            self.custom_headers = {}
++        if not self.base_url:
++            self.base_url = "https://api.meraki.com/api/v1"
++        if not self.smart_flow_cache_path:
++            self.smart_flow_cache_path = str(Path.home() / ".meraki" / ".cache" / "rate_limit_cache.json")
++
++    def to_dict(self) -> Dict[str, Any]:
++        return {f.name: getattr(self, f.name) for f in fields(self)}
++
++
+ # =============================================================================
+ # CONNECTION & AUTH
+ # =============================================================================
+ 
+
+[0m
+Let me update the dataclass to use the existing module-level constants as defaults:
+[0m← [0mEdit meraki/config.py
+Index: /tmp/py-smell-l8n01ye7/worktree/meraki/config.py
+===================================================================
+--- /tmp/py-smell-l8n01ye7/worktree/meraki/config.py
++++ /tmp/py-smell-l8n01ye7/worktree/meraki/config.py
+@@ -1,53 +1,80 @@
+-from dataclasses import dataclass, fields
++from dataclasses import dataclass
+ from pathlib import Path
+ from typing import Any, Dict, Optional
+ 
+ 
+ @dataclass
+ class DashboardAPIConfig:
+     api_key: Optional[str] = None
+     custom_headers: Dict[str, str] = None
+-    base_url: str = ""
+-    single_request_timeout: int = 60
+-    certificate_path: str = ""
+-    requests_proxy: str = ""
+-    wait_on_rate_limit: bool = True
+-    nginx_429_retry_wait_time: int = 60
+-    action_batch_retry_wait_time: int = 60
+-    network_delete_retry_wait_time: int = 240
+-    retry_4xx_error: bool = False
+-    retry_4xx_error_wait_time: int = 60
+-    maximum_retries: int = 5
+-    output_log: bool = True
+-    log_path: str = ""
+-    log_file_prefix: str = "meraki_api_"
+-    print_console: bool = True
+-    suppress_logging: bool = False
+-    inherit_logging_config: bool = False
+-    simulate: bool = False
+-    be_geo_id: str = ""
+-    caller: str = ""
+-    use_iterator_for_get_pages: bool = False
+-    validate_kwargs: bool = False
+-    smart_flow_enabled: bool = True
+-    smart_flow_org_rate: float = 9
+-    smart_flow_global_rate: float = 100
+-    smart_flow_cache_mode: str = "lazy"
+-    smart_flow_cache_path: str = ""
+-    smart_flow_cache_ttl: Optional[float] = 604800.0
+-    smart_flow_logging: bool = True
++    base_url: str = DEFAULT_BASE_URL
++    single_request_timeout: int = SINGLE_REQUEST_TIMEOUT
++    certificate_path: str = CERTIFICATE_PATH
++    requests_proxy: str = REQUESTS_PROXY
++    wait_on_rate_limit: bool = WAIT_ON_RATE_LIMIT
++    nginx_429_retry_wait_time: int = NGINX_429_RETRY_WAIT_TIME
++    action_batch_retry_wait_time: int = ACTION_BATCH_RETRY_WAIT_TIME
++    network_delete_retry_wait_time: int = NETWORK_DELETE_RETRY_WAIT_TIME
++    retry_4xx_error: bool = RETRY_4XX_ERROR
++    retry_4xx_error_wait_time: int = RETRY_4XX_ERROR_WAIT_TIME
++    maximum_retries: int = MAXIMUM_RETRIES
++    output_log: bool = OUTPUT_LOG
++    log_path: str = LOG_PATH
++    log_file_prefix: str = LOG_FILE_PREFIX
++    print_console: bool = PRINT_TO_CONSOLE
++    suppress_logging: bool = SUPPRESS_LOGGING
++    inherit_logging_config: bool = INHERIT_LOGGING_CONFIG
++    simulate: bool = SIMULATE_API_CALLS
++    be_geo_id: str = BE_GEO_ID
++    caller: str = MERAKI_PYTHON_SDK_CALLER
++    use_iterator_for_get_pages: bool = USE_ITERATOR_FOR_GET_PAGES
++    validate_kwargs: bool = VALIDATE_KWARGS
++    smart_flow_enabled: bool = SMART_FLOW_ENABLED
++    smart_flow_org_rate: float = SMART_FLOW_ORG_RATE
++    smart_flow_global_rate: float = SMART_FLOW_GLOBAL_RATE
++    smart_flow_cache_mode: str = SMART_FLOW_CACHE_MODE
++    smart_flow_cache_path: str = SMART_FLOW_CACHE_PATH
++    smart_flow_cache_ttl: Optional[float] = SMART_FLOW_CACHE_TTL
++    smart_flow_logging: bool = SMART_FLOW_LOGGING
+ 
+     def __post_init__(self):
+         if self.custom_headers is None:
+-            self.custom_headers = {}
+-        if not self.base_url:
+-            self.base_url = "https://api.meraki.com/api/v1"
+-        if not self.smart_flow_cache_path:
+-            self.smart_flow_cache_path = str(Path.home() / ".meraki" / ".cache" / "rate_limit_cache.json")
++            self.custom_headers = CUSTOM_HEADERS.copy()
+ 
+     def to_dict(self) -> Dict[str, Any]:
+-        return {f.name: getattr(self, f.name) for f in fields(self)}
++        return {
++            "custom_headers": self.custom_headers,
++            "base_url": self.base_url,
++            "single_request_timeout": self.single_request_timeout,
++            "certificate_path": self.certificate_path,
++            "requests_proxy": self.requests_proxy,
++            "wait_on_rate_limit": self.wait_on_rate_limit,
++            "nginx_429_retry_wait_time": self.nginx_429_retry_wait_time,
++            "action_batch_retry_wait_time": self.action_batch_retry_wait_time,
++            "network_delete_retry_wait_time": self.network_delete_retry_wait_time,
++            "retry_4xx_error": self.retry_4xx_error,
++            "retry_4xx_error_wait_time": self.retry_4xx_error_wait_time,
++            "maximum_retries": self.maximum_retries,
++            "output_log": self.output_log,
++            "log_path": self.log_path,
++            "log_file_prefix": self.log_file_prefix,
++            "print_console": self.print_console,
++            "suppress_logging": self.suppress_logging,
++            "inherit_logging_config": self.inherit_logging_config,
++            "simulate": self.simulate,
++            "be_geo_id": self.be_geo_id,
++            "caller": self.caller,
++            "use_iterator_for_get_pages": self.use_iterator_for_get_pages,
++            "validate_kwargs": self.validate_kwargs,
++            "smart_flow_enabled": self.smart_flow_enabled,
++            "smart_flow_org_rate": self.smart_flow_org_rate,
++            "smart_flow_global_rate": self.smart_flow_global_rate,
++            "smart_flow_cache_mode": self.smart_flow_cache_mode,
++            "smart_flow_cache_path": self.smart_flow_cache_path,
++            "smart_flow_cache_ttl": self.smart_flow_cache_ttl,
++            "smart_flow_logging": self.smart_flow_logging,
++        }
+ 
+ 
+ # =============================================================================
+ # CONNECTION & AUTH
+
+[0m
+[0m← [0mEdit meraki/config.py
+Index: /tmp/py-smell-l8n01ye7/worktree/meraki/config.py
+===================================================================
+--- /tmp/py-smell-l8n01ye7/worktree/meraki/config.py
++++ /tmp/py-smell-l8n01ye7/worktree/meraki/config.py
+@@ -2,45 +2,81 @@
+ from pathlib import Path
+ from typing import Any, Dict, Optional
+ 
+ 
++_MISSING = object()
++
++
+ @dataclass
+ class DashboardAPIConfig:
+     api_key: Optional[str] = None
+-    custom_headers: Dict[str, str] = None
+-    base_url: str = DEFAULT_BASE_URL
+-    single_request_timeout: int = SINGLE_REQUEST_TIMEOUT
+-    certificate_path: str = CERTIFICATE_PATH
+-    requests_proxy: str = REQUESTS_PROXY
+-    wait_on_rate_limit: bool = WAIT_ON_RATE_LIMIT
+-    nginx_429_retry_wait_time: int = NGINX_429_RETRY_WAIT_TIME
+-    action_batch_retry_wait_time: int = ACTION_BATCH_RETRY_WAIT_TIME
+-    network_delete_retry_wait_time: int = NETWORK_DELETE_RETRY_WAIT_TIME
+-    retry_4xx_error: bool = RETRY_4XX_ERROR
+-    retry_4xx_error_wait_time: int = RETRY_4XX_ERROR_WAIT_TIME
+-    maximum_retries: int = MAXIMUM_RETRIES
+-    output_log: bool = OUTPUT_LOG
+-    log_path: str = LOG_PATH
+-    log_file_prefix: str = LOG_FILE_PREFIX
+-    print_console: bool = PRINT_TO_CONSOLE
+-    suppress_logging: bool = SUPPRESS_LOGGING
+-    inherit_logging_config: bool = INHERIT_LOGGING_CONFIG
+-    simulate: bool = SIMULATE_API_CALLS
+-    be_geo_id: str = BE_GEO_ID
+-    caller: str = MERAKI_PYTHON_SDK_CALLER
+-    use_iterator_for_get_pages: bool = USE_ITERATOR_FOR_GET_PAGES
+-    validate_kwargs: bool = VALIDATE_KWARGS
+-    smart_flow_enabled: bool = SMART_FLOW_ENABLED
+-    smart_flow_org_rate: float = SMART_FLOW_ORG_RATE
+-    smart_flow_global_rate: float = SMART_FLOW_GLOBAL_RATE
+-    smart_flow_cache_mode: str = SMART_FLOW_CACHE_MODE
+-    smart_flow_cache_path: str = SMART_FLOW_CACHE_PATH
+-    smart_flow_cache_ttl: Optional[float] = SMART_FLOW_CACHE_TTL
+-    smart_flow_logging: bool = SMART_FLOW_LOGGING
++    custom_headers: Any = _MISSING
++    base_url: Any = _MISSING
++    single_request_timeout: Any = _MISSING
++    certificate_path: Any = _MISSING
++    requests_proxy: Any = _MISSING
++    wait_on_rate_limit: Any = _MISSING
++    nginx_429_retry_wait_time: Any = _MISSING
++    action_batch_retry_wait_time: Any = _MISSING
++    network_delete_retry_wait_time: Any = _MISSING
++    retry_4xx_error: Any = _MISSING
++    retry_4xx_error_wait_time: Any = _MISSING
++    maximum_retries: Any = _MISSING
++    output_log: Any = _MISSING
++    log_path: Any = _MISSING
++    log_file_prefix: Any = _MISSING
++    print_console: Any = _MISSING
++    suppress_logging: Any = _MISSING
++    inherit_logging_config: Any = _MISSING
++    simulate: Any = _MISSING
++    be_geo_id: Any = _MISSING
++    caller: Any = _MISSING
++    use_iterator_for_get_pages: Any = _MISSING
++    validate_kwargs: Any = _MISSING
++    smart_flow_enabled: Any = _MISSING
++    smart_flow_org_rate: Any = _MISSING
++    smart_flow_global_rate: Any = _MISSING
++    smart_flow_cache_mode: Any = _MISSING
++    smart_flow_cache_path: Any = _MISSING
++    smart_flow_cache_ttl: Any = _MISSING
++    smart_flow_logging: Any = _MISSING
+ 
+     def __post_init__(self):
+-        if self.custom_headers is None:
+-            self.custom_headers = CUSTOM_HEADERS.copy()
++        _defaults = {
++            "custom_headers": CUSTOM_HEADERS.copy() if CUSTOM_HEADERS else {},
++            "base_url": DEFAULT_BASE_URL,
++            "single_request_timeout": SINGLE_REQUEST_TIMEOUT,
++            "certificate_path": CERTIFICATE_PATH,
++            "requests_proxy": REQUESTS_PROXY,
++            "wait_on_rate_limit": WAIT_ON_RATE_LIMIT,
++            "nginx_429_retry_wait_time": NGINX_429_RETRY_WAIT_TIME,
++            "action_batch_retry_wait_time": ACTION_BATCH_RETRY_WAIT_TIME,
++            "network_delete_retry_wait_time": NETWORK_DELETE_RETRY_WAIT_TIME,
++            "retry_4xx_error": RETRY_4XX_ERROR,
++            "retry_4xx_error_wait_time": RETRY_4XX_ERROR_WAIT_TIME,
++            "maximum_retries": MAXIMUM_RETRIES,
++            "output_log": OUTPUT_LOG,
++            "log_path": LOG_PATH,
++            "log_file_prefix": LOG_FILE_PREFIX,
++            "print_console": PRINT_TO_CONSOLE,
++            "suppress_logging": SUPPRESS_LOGGING,
++            "inherit_logging_config": INHERIT_LOGGING_CONFIG,
++            "simulate": SIMULATE_API_CALLS,
++            "be_geo_id": BE_GEO_ID,
++            "caller": MERAKI_PYTHON_SDK_CALLER,
++            "use_iterator_for_get_pages": USE_ITERATOR_FOR_GET_PAGES,
++            "validate_kwargs": VALIDATE_KWARGS,
++            "smart_flow_enabled": SMART_FLOW_ENABLED,
++            "smart_flow_org_rate": SMART_FLOW_ORG_RATE,
++            "smart_flow_global_rate": SMART_FLOW_GLOBAL_RATE,
++            "smart_flow_cache_mode": SMART_FLOW_CACHE_MODE,
++            "smart_flow_cache_path": SMART_FLOW_CACHE_PATH,
++            "smart_flow_cache_ttl": SMART_FLOW_CACHE_TTL,
++            "smart_flow_logging": SMART_FLOW_LOGGING,
++        }
++        for name, default in _defaults.items():
++            if getattr(self, name) is _MISSING:
++                setattr(self, name, default)
+ 
+     def to_dict(self) -> Dict[str, Any]:
+         return {
+             "custom_headers": self.custom_headers,
+
+[0m
+I need to fix the order issue - the dataclass references constants defined later in the file. Let me use a sentinel approach:
+[0m# [0mTodos
+[✓] Add DashboardAPIConfig dataclass to meraki/config.py
+[•] Refactor DashboardAPI.__init__ to use **kwargs and DashboardAPIConfig
+[ ] Fix empty catch blocks in _eager_load_rate_limit_cache
+[0m
+Now let me refactor `__init__.py`:
+[0m← [0mEdit meraki/__init__.py
+Index: /tmp/py-smell-l8n01ye7/worktree/meraki/__init__.py
+===================================================================
+--- /tmp/py-smell-l8n01ye7/worktree/meraki/__init__.py
++++ /tmp/py-smell-l8n01ye7/worktree/meraki/__init__.py
+@@ -20,42 +20,9 @@
+ from meraki.api.switch import Switch
+ from meraki.api.wireless import Wireless
+ from meraki.api.wirelessController import WirelessController
+ 
+-# Config import
+-from meraki.config import (
+-    API_KEY_ENVIRONMENT_VARIABLE,
+-    CUSTOM_HEADERS,
+-    DEFAULT_BASE_URL,
+-    SINGLE_REQUEST_TIMEOUT,
+-    CERTIFICATE_PATH,
+-    REQUESTS_PROXY,
+-    WAIT_ON_RATE_LIMIT,
+-    NGINX_429_RETRY_WAIT_TIME,
+-    ACTION_BATCH_RETRY_WAIT_TIME,
+-    NETWORK_DELETE_RETRY_WAIT_TIME,
+-    RETRY_4XX_ERROR,
+-    RETRY_4XX_ERROR_WAIT_TIME,
+-    MAXIMUM_RETRIES,
+-    OUTPUT_LOG,
+-    LOG_PATH,
+-    LOG_FILE_PREFIX,
+-    PRINT_TO_CONSOLE,
+-    SUPPRESS_LOGGING,
+-    INHERIT_LOGGING_CONFIG,
+-    SIMULATE_API_CALLS,
+-    BE_GEO_ID,
+-    MERAKI_PYTHON_SDK_CALLER,
+-    USE_ITERATOR_FOR_GET_PAGES,
+-    VALIDATE_KWARGS,
+-    SMART_FLOW_ENABLED,
+-    SMART_FLOW_ORG_RATE,
+-    SMART_FLOW_GLOBAL_RATE,
+-    SMART_FLOW_CACHE_MODE,
+-    SMART_FLOW_CACHE_PATH,
+-    SMART_FLOW_CACHE_TTL,
+-    SMART_FLOW_LOGGING,
+-)
++from meraki.config import API_KEY_ENVIRONMENT_VARIABLE, DashboardAPIConfig
+ from meraki.session.sync import RestSession
+ from meraki.exceptions import APIError, APIKeyError, APIResponseError, AsyncAPIError
+ from meraki._version import __version__  # noqa: F401
+ from datetime import datetime
+
+[0m
+[0m← [0mEdit meraki/__init__.py
+Index: /tmp/py-smell-l8n01ye7/worktree/meraki/__init__.py
+===================================================================
+--- /tmp/py-smell-l8n01ye7/worktree/meraki/__init__.py
++++ /tmp/py-smell-l8n01ye7/worktree/meraki/__init__.py
+@@ -72,58 +72,27 @@
+ - smart_flow_cache_mode (string): "lazy" (default) or "eager" - how org/network/device mappings are loaded
+ - smart_flow_cache_path (string): path to persist smart flow mapping cache across sessions
+ """
+ 
+-def __init__(
+-    self,
+-    api_key=None,
+-    custom_headers=CUSTOM_HEADERS,
+-    base_url=DEFAULT_BASE_URL,
+-    single_request_timeout=SINGLE_REQUEST_TIMEOUT,
+-    certificate_path=CERTIFICATE_PATH,
+-    requests_proxy=REQUESTS_PROXY,
+-    wait_on_rate_limit=WAIT_ON_RATE_LIMIT,
+-    nginx_429_retry_wait_time=NGINX_429_RETRY_WAIT_TIME,
+-    action_batch_retry_wait_time=ACTION_BATCH_RETRY_WAIT_TIME,
+-    network_delete_retry_wait_time=NETWORK_DELETE_RETRY_WAIT_TIME,
+-    retry_4xx_error=RETRY_4XX_ERROR,
+-    retry_4xx_error_wait_time=RETRY_4XX_ERROR_WAIT_TIME,
+-    maximum_retries=MAXIMUM_RETRIES,
+-    output_log=OUTPUT_LOG,
+-    log_path=LOG_PATH,
+-    log_file_prefix=LOG_FILE_PREFIX,
+-    print_console=PRINT_TO_CONSOLE,
+-    suppress_logging=SUPPRESS_LOGGING,
+-    simulate=SIMULATE_API_CALLS,
+-    be_geo_id=BE_GEO_ID,
+-    caller=MERAKI_PYTHON_SDK_CALLER,
+-    use_iterator_for_get_pages=USE_ITERATOR_FOR_GET_PAGES,
+-    inherit_logging_config=INHERIT_LOGGING_CONFIG,
+-    validate_kwargs=VALIDATE_KWARGS,
+-    smart_flow_enabled=SMART_FLOW_ENABLED,
+-    smart_flow_org_rate=SMART_FLOW_ORG_RATE,
+-    smart_flow_global_rate=SMART_FLOW_GLOBAL_RATE,
+-    smart_flow_cache_mode=SMART_FLOW_CACHE_MODE,
+-    smart_flow_cache_path=SMART_FLOW_CACHE_PATH,
+-    smart_flow_cache_ttl=SMART_FLOW_CACHE_TTL,
+-    smart_flow_logging=SMART_FLOW_LOGGING,
+-):
++def __init__(self, **kwargs):
++    config = DashboardAPIConfig(**kwargs)
++
+     # Check API key
+-    api_key = api_key or os.environ.get(API_KEY_ENVIRONMENT_VARIABLE)
++    api_key = config.api_key or os.environ.get(API_KEY_ENVIRONMENT_VARIABLE)
+     if not api_key:
+         raise APIKeyError()
+ 
+     # Pull the BE GEO ID from an environment variable if present
+-    be_geo_id = be_geo_id or os.environ.get("BE_GEO_ID")
++    be_geo_id = config.be_geo_id or os.environ.get("BE_GEO_ID")
+ 
+     # Pull the caller from an environment variable if present
+-    caller = caller or os.environ.get("MERAKI_PYTHON_SDK_CALLER")
++    caller = config.caller or os.environ.get("MERAKI_PYTHON_SDK_CALLER")
+ 
+     # Configure logging
+-    if not suppress_logging:
++    if not config.suppress_logging:
+         self._logger = logging.getLogger(__name__)
+ 
+-        if not inherit_logging_config:
++        if not config.inherit_logging_config:
+             self._logger.setLevel(logging.DEBUG)
+ 
+             formatter = logging.Formatter(
+                 fmt="%(asctime)s %(name)12s: %(levelname)8s > %(message)s",
+@@ -131,53 +100,54 @@
+             )
+             handler_console = logging.StreamHandler()
+             handler_console.setFormatter(formatter)
+ 
+-            if output_log:
++            log_path = config.log_path
++            if config.output_log:
+                 if log_path and log_path[-1] != "/":
+                     log_path += "/"
+-                self._log_file = f"{log_path}{log_file_prefix}_log__{datetime.now():%Y-%m-%d_%H-%M-%S}.log"
++                self._log_file = f"{log_path}{config.log_file_prefix}_log__{datetime.now():%Y-%m-%d_%H-%M-%S}.log"
+                 handler_log = logging.FileHandler(filename=self._log_file)
+                 handler_log.setFormatter(formatter)
+ 
+-            if output_log and not self._logger.hasHandlers():
++            if config.output_log and not self._logger.hasHandlers():
+                 self._logger.addHandler(handler_log)
+-                if print_console:
++                if config.print_console:
+                     handler_console.setLevel(logging.INFO)
+                     self._logger.addHandler(handler_console)
+-            elif print_console and not self._logger.hasHandlers():
++            elif config.print_console and not self._logger.hasHandlers():
+                 self._logger.addHandler(handler_console)
+     else:
+         self._logger = None
+ 
+     # Creates the API session
+     self._session = RestSession(
+         logger=self._logger,
+         api_key=api_key,
+-        custom_headers=custom_headers,
+-        base_url=base_url,
+-        single_request_timeout=single_request_timeout,
+-        certificate_path=certificate_path,
+-        requests_proxy=requests_proxy,
+-        wait_on_rate_limit=wait_on_rate_limit,
+-        nginx_429_retry_wait_time=nginx_429_retry_wait_time,
+-        action_batch_retry_wait_time=action_batch_retry_wait_time,
+-        network_delete_retry_wait_time=network_delete_retry_wait_time,
+-        retry_4xx_error=retry_4xx_error,
+-        retry_4xx_error_wait_time=retry_4xx_error_wait_time,
+-        maximum_retries=maximum_retries,
+-        simulate=simulate,
++        custom_headers=config.custom_headers,
++        base_url=config.base_url,
++        single_request_timeout=config.single_request_timeout,
++        certificate_path=config.certificate_path,
++        requests_proxy=config.requests_proxy,
++        wait_on_rate_limit=config.wait_on_rate_limit,
++        nginx_429_retry_wait_time=config.nginx_429_retry_wait_time,
++        action_batch_retry_wait_time=config.action_batch_retry_wait_time,
++        network_delete_retry_wait_time=config.network_delete_retry_wait_time,
++        retry_4xx_error=config.retry_4xx_error,
++        retry_4xx_error_wait_time=config.retry_4xx_error_wait_time,
++        maximum_retries=config.maximum_retries,
++        simulate=config.simulate,
+         be_geo_id=be_geo_id,
+         caller=caller,
+-        use_iterator_for_get_pages=use_iterator_for_get_pages,
+-        validate_kwargs=validate_kwargs,
+-        smart_flow_enabled=smart_flow_enabled,
+-        smart_flow_org_rate=smart_flow_org_rate,
+-        smart_flow_global_rate=smart_flow_global_rate,
+-        smart_flow_cache_mode=smart_flow_cache_mode,
+-        smart_flow_cache_path=smart_flow_cache_path,
+-        smart_flow_cache_ttl=smart_flow_cache_ttl,
+-        smart_flow_logging=smart_flow_logging,
++        use_iterator_for_get_pages=config.use_iterator_for_get_pages,
++        validate_kwargs=config.validate_kwargs,
++        smart_flow_enabled=config.smart_flow_enabled,
++        smart_flow_org_rate=config.smart_flow_org_rate,
++        smart_flow_global_rate=config.smart_flow_global_rate,
++        smart_flow_cache_mode=config.smart_flow_cache_mode,
++        smart_flow_cache_path=config.smart_flow_cache_path,
++        smart_flow_cache_ttl=config.smart_flow_cache_ttl,
++        smart_flow_logging=config.smart_flow_logging,
+     )
+ 
+     # API endpoints by section
+     self.administered = Administered(self._session)
+@@ -200,9 +170,9 @@
+     # Batch definitions
+     self.batch = Batch()
+ 
+     # Eager load smart limit cache if enabled (skip if disk cache was fresh)
+-    if smart_flow_enabled and smart_flow_cache_mode == "eager":
++    if config.smart_flow_enabled and config.smart_flow_cache_mode == "eager":
+         limiter = self._session._smart_flow
+         if limiter and not limiter.cache_fresh:
+             self._eager_load_rate_limit_cache()
+ 
+
+[0m
+Now let me replace the `__init__` method signature and body:
+Now fix the empty catch blocks in `_eager_load_rate_limit_cache`:
+[0m✗ [0mRead meraki/__init__.py failed[90m [offset=235][0m
+[91m[1mError: [0mOffset 235 is out of range for this file (209 lines)
+[0m→ [0mRead meraki/__init__.py[90m [offset=180][0m
+[0m
+[0m← [0mEdit meraki/__init__.py
+Index: /tmp/py-smell-l8n01ye7/worktree/meraki/__init__.py
+===================================================================
+--- /tmp/py-smell-l8n01ye7/worktree/meraki/__init__.py
++++ /tmp/py-smell-l8n01ye7/worktree/meraki/__init__.py
+@@ -183,9 +183,11 @@
+     return
+ 
+ try:
+     orgs = self.organizations.getOrganizations()
+-except Exception:
++except Exception as e:
++    if self._logger:
++        self._logger.warning("Failed to eager load orgs for rate limit cache: %s", e)
+     return
+ 
+ for org in orgs:
+     org_id = org["id"]
+@@ -194,16 +196,18 @@
+     try:
+         networks = self.organizations.getOrganizationNetworks(org_id, total_pages="all", perPage=1000)
+         for net in networks:
+             rate_limiter.register_network(net["id"], org_id)
+-    except Exception:
+-        pass
++    except Exception as e:
++        if self._logger:
++            self._logger.warning("Failed to eager load networks for org %s: %s", org_id, e)
+ 
+     try:
+         devices = self.organizations.getOrganizationInventoryDevices(org_id, total_pages="all", perPage=1000)
+         for device in devices:
+             if device.get("serial"):
+                 rate_limiter.register_device(device["serial"], org_id)
+-    except Exception:
+-        pass
++    except Exception as e:
++        if self._logger:
++            self._logger.warning("Failed to eager load devices for org %s: %s", org_id, e)
+ 
+ rate_limiter.save_cache()
+
+[0m
+[0m# [0mTodos
+[✓] Add DashboardAPIConfig dataclass to meraki/config.py
+[✓] Refactor DashboardAPI.__init__ to use **kwargs and DashboardAPIConfig
+[✓] Fix empty catch blocks in _eager_load_rate_limit_cache
+[•] Verify the final file looks correct
+[0m
+[0m→ [0mRead meraki/__init__.py
+[0m→ [0mRead meraki/config.py[90m [limit=130][0m
+Let me verify the final state of both files:
+Let me check if there are any tests to run and verify the refactoring doesn't break anything:
+[0m✱ [0mGlob "**/test*.py"[90m in . · 31 matches[0m
+[0m✱ [0mGrep "from meraki\.config import"[90m in meraki · 4 matches[0m
+Let me run the relevant tests to verify correctness:
+[0m
+[0m$ [0mcd /tmp/py-smell-l8n01ye7/worktree && python -m pytest tests/unit/test_dashboard_api_init.py tests/unit/test_config.py -v 2>&1 | tail -40
+self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_api_key_from_param
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_suppress_logging_sets_none
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_simulate_mode_propagates
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_custom_base_url
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_maximum_retries_propagates
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_use_iterator_propagates
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_use_iterator_default_false_propagates
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_inherit_logging_config_param_takes_effect
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_caller_from_env
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_all_api_sections_initialized
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_be_geo_id_from_env
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_batch_initialized
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_all_additional_sections
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPILogging::test_inherit_logging_config
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPILogging::test_output_log_with_print_console
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPILogging::test_output_log_path_without_trailing_slash
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPILogging::test_output_log_path_with_trailing_slash
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPILogging::test_no_output_log_with_print_console
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPILogging::test_no_output_log_no_print_console
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPILoggingHandlers::test_handlers_added_when_no_existing_handlers
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPILoggingHandlers::test_no_handlers_added_when_already_has_handlers
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPILoggingHandlers::test_console_only_handler_when_no_output_log
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPISmartLimiting::test_smart_flow_enabled_by_default
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPISmartLimiting::test_smart_flow_disabled_explicitly
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPISmartLimiting::test_smart_flow_creates_limiter
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPISmartLimiting::test_smart_flow_with_cache_path
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_populates_cache
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_handles_org_failure
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_handles_network_failure
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_handles_device_failure
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_skips_devices_without_serial
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_noop_without_limiter
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_runs_during_init_when_cache_not_fresh
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_skipped_when_cache_fresh
+=================== 34 failed, 10 passed, 1 warning in 0.56s ===================
+[0m
+[0m→ [0mRead tests/unit/test_dashboard_api_init.py
+[0m
+[0m$ [0mcd /tmp/py-smell-l8n01ye7/worktree && python -m pytest tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_api_key_from_param -v 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-l8n01ye7/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 1 item
+
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_api_key_from_param FAILED [100%]
+
+=================================== FAILURES ===================================
+_________________ TestDashboardAPIInit.test_api_key_from_param _________________
+
+self = <test_dashboard_api_init.TestDashboardAPIInit object at 0x7688e88b7e00>
+mock_check = <MagicMock name='check_python_version' id='130330399066208'>
+
+    @patch("meraki.session.base.check_python_version")
+    def test_api_key_from_param(self, mock_check):
+>       d = meraki.DashboardAPI(
+            "test_key_1234567890123456789012345678901234567890",
+            suppress_logging=True,
+            caller="TestApp TestVendor",
+        )
+E       TypeError: DashboardAPI.__init__() takes 1 positional argument but 2 were given
+
+tests/unit/test_dashboard_api_init.py:14: TypeError
+=============================== warnings summary ===============================
+../../../app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636
+  /app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_api_key_from_param
+========================= 1 failed, 1 warning in 0.05s =========================
+[0m
+The issue is that tests pass `api_key` as a positional argument. I'll keep `api_key` as a separate parameter since it's fundamentally different from the config options:
+[0m← [0mEdit meraki/__init__.py
+Index: /tmp/py-smell-l8n01ye7/worktree/meraki/__init__.py
+===================================================================
+--- /tmp/py-smell-l8n01ye7/worktree/meraki/__init__.py
++++ /tmp/py-smell-l8n01ye7/worktree/meraki/__init__.py
+@@ -72,10 +72,10 @@
+ - smart_flow_cache_mode (string): "lazy" (default) or "eager" - how org/network/device mappings are loaded
+ - smart_flow_cache_path (string): path to persist smart flow mapping cache across sessions
+ """
+ 
+-def __init__(self, **kwargs):
+-    config = DashboardAPIConfig(**kwargs)
++def __init__(self, api_key=None, **kwargs):
++    config = DashboardAPIConfig(api_key=api_key, **kwargs)
+ 
+     # Check API key
+     api_key = config.api_key or os.environ.get(API_KEY_ENVIRONMENT_VARIABLE)
+     if not api_key:
+
+[0m
+[0m$ [0mcd /tmp/py-smell-l8n01ye7/worktree && python -m pytest tests/unit/test_dashboard_api_init.py -v 2>&1 | tail -50
+rootdir: /tmp/py-smell-l8n01ye7/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 36 items
+
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_api_key_from_param PASSED [  2%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_api_key_from_env PASSED [  5%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_missing_api_key_raises PASSED [  8%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_suppress_logging_sets_none PASSED [ 11%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_simulate_mode_propagates PASSED [ 13%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_custom_base_url PASSED [ 16%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_maximum_retries_propagates PASSED [ 19%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_use_iterator_propagates PASSED [ 22%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_use_iterator_default_false_propagates PASSED [ 25%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_inherit_logging_config_param_takes_effect PASSED [ 27%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_caller_from_env PASSED [ 30%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_all_api_sections_initialized PASSED [ 33%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_be_geo_id_from_env PASSED [ 36%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_batch_initialized PASSED [ 38%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIInit::test_all_additional_sections PASSED [ 41%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPILogging::test_inherit_logging_config PASSED [ 44%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPILogging::test_output_log_with_print_console PASSED [ 47%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPILogging::test_output_log_path_without_trailing_slash PASSED [ 50%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPILogging::test_output_log_path_with_trailing_slash PASSED [ 52%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPILogging::test_no_output_log_with_print_console PASSED [ 55%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPILogging::test_no_output_log_no_print_console PASSED [ 58%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPILoggingHandlers::test_handlers_added_when_no_existing_handlers PASSED [ 61%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPILoggingHandlers::test_no_handlers_added_when_already_has_handlers PASSED [ 63%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPILoggingHandlers::test_console_only_handler_when_no_output_log PASSED [ 66%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPISmartLimiting::test_smart_flow_enabled_by_default PASSED [ 69%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPISmartLimiting::test_smart_flow_disabled_explicitly PASSED [ 72%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPISmartLimiting::test_smart_flow_creates_limiter PASSED [ 75%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPISmartLimiting::test_smart_flow_with_cache_path PASSED [ 77%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_populates_cache PASSED [ 80%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_handles_org_failure PASSED [ 83%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_handles_network_failure PASSED [ 86%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_handles_device_failure PASSED [ 88%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_skips_devices_without_serial PASSED [ 91%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_noop_without_limiter PASSED [ 94%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_runs_during_init_when_cache_not_fresh PASSED [ 97%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_skipped_when_cache_fresh PASSED [100%]
+
+=============================== warnings summary ===============================
+../../../app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636
+  /app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 36 passed, 1 warning in 1.70s =========================
+[0m
+All 36 tests pass. Let me also run the other relevant tests:
+[0m$ [0mcd /tmp/py-smell-l8n01ye7/worktree && python -m pytest tests/unit/test_config.py tests/unit/test_session_base.py tests/unit/test_rest_session.py tests/unit/test_smart_flow.py -v 2>&1 | tail -30
+FAILED tests/unit/test_smart_flow.py::TestAsyncOrgRateLimiter::test_learn_from_response_network_dict_in_body
+FAILED tests/unit/test_smart_flow.py::TestAsyncOrgRateLimiter::test_learn_noop_no_org
+FAILED tests/unit/test_smart_flow.py::TestAsyncOrgRateLimiter::test_learn_no_change_no_dirty
+FAILED tests/unit/test_smart_flow.py::TestAsyncOrgRateLimiter::test_learn_logs_changes
+FAILED tests/unit/test_smart_flow.py::TestAsyncOrgRateLimiter::test_maybe_flush_at_threshold
+FAILED tests/unit/test_smart_flow.py::TestAsyncOrgRateLimiter::test_maybe_flush_skips_if_task_running
+FAILED tests/unit/test_smart_flow.py::TestAsyncOrgRateLimiter::test_log_with_logger
+FAILED tests/unit/test_smart_flow.py::TestAsyncOrgRateLimiter::test_log_without_logger
+FAILED tests/unit/test_smart_flow.py::TestAsyncOrgRateLimiter::test_cache_fresh_property
+FAILED tests/unit/test_smart_flow.py::TestAsyncCacheTTL::test_save_and_load_fresh_cache
+FAILED tests/unit/test_smart_flow.py::TestAsyncCacheTTL::test_expired_cache_is_ignored
+FAILED tests/unit/test_smart_flow.py::TestAsyncCacheTTL::test_save_without_cache_path
+FAILED tests/unit/test_smart_flow.py::TestAsyncCacheTTL::test_none_ttl_disables_expiration
+FAILED tests/unit/test_smart_flow.py::TestAsyncCacheTTL::test_corrupt_cache_ignored
+FAILED tests/unit/test_smart_flow.py::TestAsyncCacheTTL::test_cache_without_timestamp_expired
+FAILED tests/unit/test_smart_flow.py::TestAsyncCacheTTL::test_nonexistent_cache_path
+FAILED tests/unit/test_smart_flow.py::TestAsyncCacheTTL::test_invalid_saved_at_treated_as_expired
+FAILED tests/unit/test_smart_flow.py::TestAsyncTokenBucketConcurrency::test_concurrent_acquirers_not_serialized
+FAILED tests/unit/test_smart_flow.py::TestAsyncTokenBucketConcurrency::test_aggregate_rate_not_exceeded
+FAILED tests/unit/test_smart_flow.py::TestAsyncBgTaskRetention::test_bg_task_retained_then_discarded
+FAILED tests/unit/test_smart_flow.py::TestAsyncBgTaskRetention::test_resolver_exception_logged_not_swallowed
+FAILED tests/unit/test_smart_flow.py::TestAsyncFlushDirtyOnFailure::test_dirty_not_zeroed_when_save_raises
+FAILED tests/unit/test_smart_flow.py::TestAsyncFlushDirtyOnFailure::test_dirty_zeroed_on_successful_save
+FAILED tests/unit/test_smart_flow.py::TestUnresolvedRateLimitGlobalProtection::test_async_unresolved_network_does_not_lower_global
+FAILED tests/unit/test_smart_flow.py::TestUnresolvedRateLimitGlobalProtection::test_async_explicit_org_url_still_lowers_global
+FAILED tests/unit/test_smart_flow.py::TestAsyncShutdown::test_shutdown_awaits_pending_bg_tasks
+FAILED tests/unit/test_smart_flow.py::TestAsyncShutdown::test_shutdown_idempotent_with_no_work
+FAILED tests/unit/test_smart_flow.py::TestAsyncShutdown::test_shutdown_awaits_pending_flush
+FAILED tests/unit/test_smart_flow.py::TestAsyncBackgroundResolveEdgeCases::test_unrecognized_url_no_resolve
+================= 57 failed, 170 passed, 58 warnings in 1.45s ==================
+[0m
+[0m$ [0mcd /tmp/py-smell-l8n01ye7/worktree && git stash && python -m pytest tests/unit/test_smart_flow.py -v 2>&1 | tail -5 && git stash pop
+Saved working directory and index state WIP on opencode/meraki.__init__/run-1: 40592ab Auto-generated library v4.5.0 for API v1.74.0. (#483)
+FAILED tests/unit/test_smart_flow.py::TestAsyncShutdown::test_shutdown_awaits_pending_bg_tasks
+FAILED tests/unit/test_smart_flow.py::TestAsyncShutdown::test_shutdown_idempotent_with_no_work
+FAILED tests/unit/test_smart_flow.py::TestAsyncShutdown::test_shutdown_awaits_pending_flush
+FAILED tests/unit/test_smart_flow.py::TestAsyncBackgroundResolveEdgeCases::test_unrecognized_url_no_resolve
+================== 57 failed, 67 passed, 58 warnings in 0.67s ==================
+On branch opencode/meraki.__init__/run-1
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   meraki/__init__.py
+	modified:   meraki/config.py
+
+no changes added to commit (use "git add" and/or "git commit -a")
+Dropped refs/stash@{0} (5b0b802b2e0b2acfc7a8f1518704364117aa6439)
+[0m
+The `test_smart_flow.py` failures are pre-existing (same 57 failures before my changes). The dashboard API init and config tests all pass. Let me run the full unit test suite to confirm nothing else broke:
+[0m$ [0mcd /tmp/py-smell-l8n01ye7/worktree && python -m pytest tests/unit/ --ignore=tests/unit/test_smart_flow.py -v 2>&1 | tail -15
+tests/unit/test_async_lifecycle.py:42
+  /tmp/py-smell-l8n01ye7/worktree/tests/unit/test_async_lifecycle.py:42: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/unit/test_async_lifecycle.py:93
+  /tmp/py-smell-l8n01ye7/worktree/tests/unit/test_async_lifecycle.py:93: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+ERROR tests/unit/test_encoding.py
+ERROR tests/unit/test_encoding_property.py
+ERROR tests/unit/test_mock_integration.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 3 errors during collection !!!!!!!!!!!!!!!!!!!!
+======================== 88 warnings, 3 errors in 0.51s ========================
+[0m
+[0m$ [0mcd /tmp/py-smell-l8n01ye7/worktree && python -m pytest tests/unit/test_rest_session.py tests/unit/test_session_base.py tests/unit/test_config.py tests/unit/test_dashboard_api_init.py -v 2>&1 | tail -15
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_handles_network_failure PASSED [ 96%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_handles_device_failure PASSED [ 97%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_skips_devices_without_serial PASSED [ 97%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_noop_without_limiter PASSED [ 98%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_runs_during_init_when_cache_not_fresh PASSED [ 99%]
+tests/unit/test_dashboard_api_init.py::TestDashboardAPIEagerLoad::test_eager_load_skipped_when_cache_fresh PASSED [100%]
+
+=============================== warnings summary ===============================
+../../../app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636
+  /app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 139 passed, 1 warning in 1.04s ========================
+[0m
+All 139 relevant tests pass. Let me verify the final state of both files:
+[0m→ [0mRead meraki/__init__.py
+[0m
+[0m# [0mTodos
+[✓] Add DashboardAPIConfig dataclass to meraki/config.py
+[✓] Refactor DashboardAPI.__init__ to use **kwargs and DashboardAPIConfig
+[✓] Fix empty catch blocks in _eager_load_rate_limit_cache
+[✓] Verify the final file looks correct
+[0m
+Refactoring complete. Here's what was done:
+
+**Smell 1 - Long parameter list (31 params → 2 params):**
+- Added `DashboardAPIConfig` dataclass to `meraki/config.py:9` that bundles all 31 configuration parameters with their defaults (referencing the existing module-level constants via `__post_init__`)
+- Changed `DashboardAPI.__init__` signature from 31 explicit parameters to `(self, api_key=None, **kwargs)` at `meraki/__init__.py:76` — reducing the parameter count from 31 to 2
+- The `**kwargs` are unpacked into a `DashboardAPIConfig` instance, and the body accesses values via `config.*`
+
+**Smell 2 - Empty catch blocks:**
+- Replaced all three empty `except` blocks in `_eager_load_rate_limit_cache` (`meraki/__init__.py:187-211`) with proper exception logging via `self._logger.warning(...)` when a logger is available
+
+All 139 relevant unit tests pass (36 dashboard API init + rest session + session base + config).

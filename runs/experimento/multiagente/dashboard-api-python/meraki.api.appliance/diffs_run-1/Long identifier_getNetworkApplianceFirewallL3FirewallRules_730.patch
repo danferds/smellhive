@@ -1,0 +1,48 @@
+diff --git a/meraki/api/appliance.py b/meraki/api/appliance.py
+index 248e6d3..ca8244a 100644
+--- a/meraki/api/appliance.py
++++ b/meraki/api/appliance.py
+@@ -727,7 +727,7 @@ class Appliance(object):
+ 
+         return self._session.put(metadata, resource, payload)
+ 
+-    def getNetworkApplianceFirewallL3FirewallRules(self, networkId: str):
++    def getNetworkApplianceL3Rules(self, networkId: str):
+         """
+         **Return the L3 firewall rules for an MX network**
+         https://developer.cisco.com/meraki/api-v1/#!get-network-appliance-firewall-l-3-firewall-rules
+@@ -737,7 +737,7 @@ class Appliance(object):
+ 
+         metadata = {
+             "tags": ["appliance", "configure", "firewall", "l3FirewallRules"],
+-            "operation": "getNetworkApplianceFirewallL3FirewallRules",
++            "operation": "getNetworkApplianceL3Rules",
+         }
+         networkId = urllib.parse.quote(str(networkId), safe="")
+         resource = f"/networks/{networkId}/appliance/firewall/l3FirewallRules"
+diff --git a/tests/integration/test_client_crud_lifecycle_sync.py b/tests/integration/test_client_crud_lifecycle_sync.py
+index 9f003b6..5899dd6 100644
+--- a/tests/integration/test_client_crud_lifecycle_sync.py
++++ b/tests/integration/test_client_crud_lifecycle_sync.py
+@@ -116,7 +116,7 @@ def test_get_organization_policy_objects(dashboard, org_id):
+ 
+ 
+ def test_get_network_appliance_l3_firewall_rules(dashboard, network):
+-    rules = dashboard.appliance.getNetworkApplianceFirewallL3FirewallRules(network["id"])
++    rules = dashboard.appliance.getNetworkApplianceL3Rules(network["id"])
+     assert rules is not None
+     assert len(rules) > 0
+ 
+diff --git a/tests/unit/test_mock_integration.py b/tests/unit/test_mock_integration.py
+index 3d96839..d29dc8e 100644
+--- a/tests/unit/test_mock_integration.py
++++ b/tests/unit/test_mock_integration.py
+@@ -193,7 +193,7 @@ class TestAppliance:
+                 },
+             )
+         )
+-        rules = dashboard.appliance.getNetworkApplianceFirewallL3FirewallRules(NETWORK_ID)
++        rules = dashboard.appliance.getNetworkApplianceL3Rules(NETWORK_ID)
+         assert rules is not None
+         assert len(rules) > 0
+ 

@@ -1,0 +1,22 @@
+diff --git a/meraki/session/base.py b/meraki/session/base.py
+index 9c627b3..d344204 100644
+--- a/meraki/session/base.py
++++ b/meraki/session/base.py
+@@ -43,6 +43,8 @@ from meraki.config import (
+ import httpx
+ 
+ from meraki.exceptions import APIError, APIResponseError
++
++RATE_LIMIT_STATUS_CODE = 429
+ from meraki.response_handler import handle_3xx
+ 
+ 
+@@ -288,7 +290,7 @@ class SessionBase(ABC):
+                     except (ValueError, AttributeError):
+                         pass
+                 return result
+-            elif status == 429:
++            elif status == RATE_LIMIT_STATUS_CODE:
+                 if self._smart_flow:
+                     self._smart_flow.on_rate_limited(abs_url)
+                 wait = self._handle_rate_limit(response, metadata, retries)

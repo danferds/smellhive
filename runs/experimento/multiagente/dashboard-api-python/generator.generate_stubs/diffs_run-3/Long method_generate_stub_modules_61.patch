@@ -1,0 +1,104 @@
+diff --git a/generator/generate_stubs.py b/generator/generate_stubs.py
+index 2619410..9428a8e 100644
+--- a/generator/generate_stubs.py
++++ b/generator/generate_stubs.py
+@@ -58,6 +58,50 @@ def _python_type_annotation(param_dict: dict) -> str:
+     return base_type
+ 
+ 
++def _build_method_signature(operation: str, all_params: dict, path: str) -> str:
++    signature_parts = ["self"]
++    defined_params = set()
++
++    # Add required params
++    for p, values in return_params(operation, all_params, ["required"]).items():
++        defined_params.add(p)
++        annotation = _python_type_annotation(values)
++        signature_parts.append(f"{_safe_param_name(p)}: {annotation}")
++
++    # Add path params (if not already in required)
++    for p, values in return_params(operation, all_params, ["path"]).items():
++        if p not in defined_params:
++            defined_params.add(p)
++            annotation = _python_type_annotation(values)
++            signature_parts.append(f"{_safe_param_name(p)}: {annotation}")
++
++    # Catch params referenced in URL but not declared
++    for p in re.findall(r"\{(\w+)\}", path):
++        if p not in defined_params:
++            defined_params.add(p)
++            signature_parts.append(f"{_safe_param_name(p)}: str")
++
++    # Add pagination params if perPage exists
++    if "perPage" in all_params:
++        if operation in REVERSE_PAGINATION:
++            signature_parts.append("total_pages: int = 1")
++            signature_parts.append("direction: str = 'prev'")
++        else:
++            signature_parts.append("total_pages: int = 1")
++            signature_parts.append("direction: str = 'next'")
++        if operation == "getNetworkEvents":
++            signature_parts.append("event_log_end_time: Any | None = None")
++
++    # Add optional params explicitly (stubs need full signatures, not **kwargs)
++    optional_params = return_params(operation, all_params, ["optional"])
++    for p, values in optional_params.items():
++        if p not in defined_params:
++            annotation = _python_type_annotation(values)
++            signature_parts.append(f"{_safe_param_name(p)}: {annotation} = None")
++
++    return ", ".join(signature_parts)
++
++
+ def generate_stub_modules(spec: dict, scopes: dict, jinja_env: jinja2.Environment, template_dir: str):
+     """
+     Generate .pyi stub modules for each scope.
+@@ -95,47 +139,7 @@ def generate_stub_modules(spec: dict, scopes: dict, jinja_env: jinja2.Environmen
+                     all_params, metadata = parse_params_v3(endpoint, path_item, spec)
+ 
+                     # Build method signature
+-                    signature_parts = ["self"]
+-                    defined_params = set()
+-
+-                    # Add required params
+-                    for p, values in return_params(operation, all_params, ["required"]).items():
+-                        defined_params.add(p)
+-                        annotation = _python_type_annotation(values)
+-                        signature_parts.append(f"{_safe_param_name(p)}: {annotation}")
+-
+-                    # Add path params (if not already in required)
+-                    for p, values in return_params(operation, all_params, ["path"]).items():
+-                        if p not in defined_params:
+-                            defined_params.add(p)
+-                            annotation = _python_type_annotation(values)
+-                            signature_parts.append(f"{_safe_param_name(p)}: {annotation}")
+-
+-                    # Catch params referenced in URL but not declared
+-                    for p in re.findall(r"\{(\w+)\}", path):
+-                        if p not in defined_params:
+-                            defined_params.add(p)
+-                            signature_parts.append(f"{_safe_param_name(p)}: str")
+-
+-                    # Add pagination params if perPage exists
+-                    if "perPage" in all_params:
+-                        if operation in REVERSE_PAGINATION:
+-                            signature_parts.append("total_pages: int = 1")
+-                            signature_parts.append("direction: str = 'prev'")
+-                        else:
+-                            signature_parts.append("total_pages: int = 1")
+-                            signature_parts.append("direction: str = 'next'")
+-                        if operation == "getNetworkEvents":
+-                            signature_parts.append("event_log_end_time: Any | None = None")
+-
+-                    # Add optional params explicitly (stubs need full signatures, not **kwargs)
+-                    optional_params = return_params(operation, all_params, ["optional"])
+-                    for p, values in optional_params.items():
+-                        if p not in defined_params:
+-                            annotation = _python_type_annotation(values)
+-                            signature_parts.append(f"{_safe_param_name(p)}: {annotation} = None")
+-
+-                    signature = ", ".join(signature_parts)
++                    signature = _build_method_signature(operation, all_params, path)
+ 
+                     # Write method stub
+                     stub_output.write(f"\n    def {operation}({signature}) -> Any: ...\n")

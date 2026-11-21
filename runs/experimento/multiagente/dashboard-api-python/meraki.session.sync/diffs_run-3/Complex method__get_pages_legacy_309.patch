@@ -1,0 +1,177 @@
+diff --git a/meraki/session/sync.py b/meraki/session/sync.py
+index 474c9bc..61a3758 100644
+--- a/meraki/session/sync.py
++++ b/meraki/session/sync.py
+@@ -75,6 +75,48 @@ def _extract_items_from_results(results, direction):
+     return return_items
+ 
+ 
++def _get_initial_results(response, metadata, direction):
++    """Handle 204 No Content and initial event log reversal."""
++    if response.status_code == 204:
++        return None
++    results = response.json()
++    if isinstance(results, dict) and metadata["operation"] == "getNetworkEvents" and direction == "next":
++        results["events"] = results["events"][::-1]
++    return results
++
++
++def _append_page_results(results, response, direction, logger):
++    """Append page results based on response type."""
++    if isinstance(results, list):
++        results.extend(response.json())
++    elif isinstance(results, dict) and "items" in results:
++        results["items"].extend(response.json()["items"])
++        if "meta" in results:
++            results["meta"]["counts"]["items"]["remaining"] = response.json()["meta"]["counts"]["items"]["remaining"]
++    elif isinstance(results, dict):
++        _append_event_log_results(results, response, direction, logger)
++    return results
++
++
++def _append_event_log_results(results, response, direction, logger):
++    """Append results for the event log endpoint."""
++    try:
++        start = response.json()["pageStartAt"]
++    except KeyError:
++        if logger:
++            logger.warning(f"pageStartAt missing from response: {response.headers}")
++        start = results["pageStartAt"]
++    end = response.json()["pageEndAt"]
++    events = response.json()["events"]
++    if direction == "next":
++        events = events[::-1]
++    if start < results["pageStartAt"]:
++        results["pageStartAt"] = start
++    if end > results["pageEndAt"]:
++        results["pageEndAt"] = end
++    results["events"].extend(events)
++
++
+ @dataclass(frozen=True)
+ class PageConfig:
+     total_pages: int = -1
+@@ -338,6 +380,24 @@ class RestSession(SessionBase):
+             if total_pages != 0:
+                 response = self.request(metadata, "GET", nextlink)
+ 
++    def _get_next_legacy_page(self, metadata, links, page_config):
++        """Fetch the next page when direction is 'next', or return None."""
++        if page_config.direction == "next" and "next" in links:
++            if _check_network_events_next(metadata, links, page_config.event_log_end_time):
++                return None
++            metadata["page"] += 1
++            return self.request(metadata, "GET", links["next"]["url"])
++        return None
++
++    def _get_prev_legacy_page(self, metadata, links, page_config):
++        """Fetch the previous page when direction is 'prev', or return None."""
++        if page_config.direction == "prev" and "prev" in links:
++            if _check_network_events_prev(metadata, links):
++                return None
++            metadata["page"] += 1
++            return self.request(metadata, "GET", links["prev"]["url"])
++        return None
++
+     def _get_pages_legacy(
+         self,
+         metadata,
+@@ -345,31 +405,14 @@ class RestSession(SessionBase):
+         params=None,
+         page_config=PageConfig(),
+     ):
+-        if isinstance(page_config.total_pages, str) and page_config.total_pages.lower() == "all":
+-            page_config = PageConfig(-1, page_config.direction, page_config.event_log_end_time)
+-        elif isinstance(page_config.total_pages, str) and page_config.total_pages.isnumeric():
+-            page_config = PageConfig(int(page_config.total_pages), page_config.direction, page_config.event_log_end_time)
+-        elif not isinstance(page_config.total_pages, int):
+-            raise SessionInputError(
+-                "total_pages",
+-                page_config.total_pages,
+-                "total_pages must be either an integer or 'all' as a string (remember to add the quotation marks).",
+-                None,
+-            )
++        total_pages = _validate_total_pages(page_config.total_pages)
++        page_config = PageConfig(total_pages, page_config.direction, page_config.event_log_end_time)
+ 
+         metadata["page"] = 1
+ 
+         response = self.request(metadata, "GET", url, params=params)
+ 
+-        # Handle GETs that produce 204 No Content responses
+-        if response.status_code == 204:
+-            results = None
+-        else:
+-            results = response.json()
+-
+-        # For event log endpoint when using 'next' direction, so results/events are sorted chronologically
+-        if isinstance(results, dict) and metadata["operation"] == "getNetworkEvents" and page_config.direction == "next":
+-            results["events"] = results["events"][::-1]
++        results = _get_initial_results(response, metadata, page_config.direction)
+ 
+         # Get additional pages if more than one requested
+         while page_config.total_pages != 1:
+@@ -377,58 +420,13 @@ class RestSession(SessionBase):
+             response.close()
+             response = None
+ 
+-            # GET the subsequent page
+-            if page_config.direction == "next" and "next" in links:
+-                # Prevent getNetworkEvents from infinite loop as time goes forward
+-                if metadata["operation"] == "getNetworkEvents":
+-                    starting_after = urllib.parse.unquote(links["next"]["url"].split("startingAfter=")[1])
+-                    delta = datetime.now(timezone.utc) - datetime.fromisoformat(starting_after)
+-                    # Break out of loop if startingAfter returned from next link is within 5 minutes of current time
+-                    if delta.total_seconds() < 300:
+-                        break
+-                    # Or if next page is past the specified window's end time
+-                    elif page_config.event_log_end_time and starting_after > page_config.event_log_end_time:
+-                        break
+-
+-                metadata["page"] += 1
+-                response = self.request(metadata, "GET", links["next"]["url"])
+-            elif page_config.direction == "prev" and "prev" in links:
+-                # Prevent getNetworkEvents from infinite loop as time goes backward (to epoch 0)
+-                if metadata["operation"] == "getNetworkEvents":
+-                    ending_before = urllib.parse.unquote(links["prev"]["url"].split("endingBefore=")[1])
+-                    # Break out of loop if endingBefore returned from prev link is before 2014
+-                    if ending_before < "2014-01-01":
+-                        break
+-
+-                metadata["page"] += 1
+-                response = self.request(metadata, "GET", links["prev"]["url"])
+-            else:
++            response = self._get_next_legacy_page(metadata, links, page_config)
++            if response is None:
++                response = self._get_prev_legacy_page(metadata, links, page_config)
++            if response is None:
+                 break
+ 
+-            # Append that page's results, depending on the endpoint
+-            if isinstance(results, list):
+-                results.extend(response.json())
+-            elif isinstance(results, dict) and "items" in results:
+-                results["items"].extend(response.json()["items"])
+-                if "meta" in results:
+-                    results["meta"]["counts"]["items"]["remaining"] = response.json()["meta"]["counts"]["items"]["remaining"]
+-            # For event log endpoint
+-            elif isinstance(results, dict):
+-                try:
+-                    start = response.json()["pageStartAt"]
+-                except KeyError:
+-                    if self._logger:
+-                        self._logger.warning(f"pageStartAt missing from response: {response.headers}")
+-                    start = results["pageStartAt"]  # fallback: keep existing value
+-                end = response.json()["pageEndAt"]
+-                events = response.json()["events"]
+-                if page_config.direction == "next":
+-                    events = events[::-1]
+-                if start < results["pageStartAt"]:
+-                    results["pageStartAt"] = start
+-                if end > results["pageEndAt"]:
+-                    results["pageEndAt"] = end
+-                results["events"].extend(events)
++            results = _append_page_results(results, response, page_config.direction, self._logger)
+ 
+             page_config = PageConfig(page_config.total_pages - 1, page_config.direction, page_config.event_log_end_time)
+ 

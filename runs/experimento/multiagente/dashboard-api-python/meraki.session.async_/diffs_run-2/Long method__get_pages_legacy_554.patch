@@ -1,0 +1,106 @@
+diff --git a/meraki/session/async_.py b/meraki/session/async_.py
+index a01bcec..fec5404 100644
+--- a/meraki/session/async_.py
++++ b/meraki/session/async_.py
+@@ -553,14 +553,7 @@ class AsyncRestSession(SessionBase):
+                 except Exception:
+                     pass
+ 
+-    async def _get_pages_legacy(
+-        self,
+-        metadata,
+-        url,
+-        params=None,
+-        total_pages=-1,
+-        direction="next",
+-    ):
++    def _parse_total_pages(self, total_pages):
+         if isinstance(total_pages, str) and total_pages.lower() == "all":
+             total_pages = -1
+         elif isinstance(total_pages, str) and total_pages.isnumeric():
+@@ -572,8 +565,9 @@ class AsyncRestSession(SessionBase):
+                 "total_pages must be either an integer or 'all' as a string (remember to add the quotation marks).",
+                 None,
+             )
+-        metadata["page"] = 1
++        return total_pages
+ 
++    async def _make_initial_request(self, metadata, url, params, direction):
+         response = await self.request(metadata, "GET", url, params=params)
+ 
+         if response.status_code == 204:
+@@ -588,6 +582,46 @@ class AsyncRestSession(SessionBase):
+         links = response.links
+         await response.aclose()
+ 
++        return results, links
++
++    def _merge_page_results(self, results, response, direction):
++        if isinstance(results, list):
++            results.extend(response.json())
++        elif isinstance(results, dict) and "items" in results:
++            json_response = response.json()
++            results["items"].extend(json_response["items"])
++            if "meta" in results:
++                results["meta"]["counts"]["items"]["remaining"] = json_response["meta"]["counts"]["items"]["remaining"]
++        # For event log endpoint
++        elif isinstance(results, dict):
++            self._merge_event_log_results(results, response, direction)
++
++    def _merge_event_log_results(self, results, response, direction):
++        json_response = response.json()
++        start = json_response["pageStartAt"]
++        end = json_response["pageEndAt"]
++        events = json_response["events"]
++        if direction == "next":
++            events = events[::-1]
++        if start < results["pageStartAt"]:
++            results["pageStartAt"] = start
++        if end > results["pageEndAt"]:
++            results["pageEndAt"] = end
++        results["events"].extend(events)
++
++    async def _get_pages_legacy(
++        self,
++        metadata,
++        url,
++        params=None,
++        total_pages=-1,
++        direction="next",
++    ):
++        total_pages = self._parse_total_pages(total_pages)
++        metadata["page"] = 1
++
++        results, links = await self._make_initial_request(metadata, url, params, direction)
++
+         # Get additional pages if more than one requested
+         while total_pages != 1:
+             # GET the subsequent page
+@@ -616,26 +650,7 @@ class AsyncRestSession(SessionBase):
+ 
+             response = await self.request(metadata, "GET", nextlink)
+             links = response.links
+-            if isinstance(results, list):
+-                results.extend(response.json())
+-            elif isinstance(results, dict) and "items" in results:
+-                json_response = response.json()
+-                results["items"].extend(json_response["items"])
+-                if "meta" in results:
+-                    results["meta"]["counts"]["items"]["remaining"] = json_response["meta"]["counts"]["items"]["remaining"]
+-            # For event log endpoint
+-            elif isinstance(results, dict):
+-                json_response = response.json()
+-                start = json_response["pageStartAt"]
+-                end = json_response["pageEndAt"]
+-                events = json_response["events"]
+-                if direction == "next":
+-                    events = events[::-1]
+-                if start < results["pageStartAt"]:
+-                    results["pageStartAt"] = start
+-                if end > results["pageEndAt"]:
+-                    results["pageEndAt"] = end
+-                results["events"].extend(events)
++            self._merge_page_results(results, response, direction)
+ 
+             await response.aclose()
+             total_pages = total_pages - 1

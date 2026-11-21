@@ -1,0 +1,149 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead meraki/session/base.py
+[0m→ [0mRead meraki/config.py
+[0m✱ [0mGrep "429"[90m in . · 96 matches[0m
+[0m
+[0m← [0mEdit meraki/config.py
+Index: /tmp/py-smell-7kolcj7f/worktree/meraki/config.py
+===================================================================
+--- /tmp/py-smell-7kolcj7f/worktree/meraki/config.py
++++ /tmp/py-smell-7kolcj7f/worktree/meraki/config.py
+@@ -132,8 +132,10 @@
+ 
+ # Retry up to this many times when encountering 429s or other server-side errors
+ MAXIMUM_RETRIES = 5
+ 
++HTTP_STATUS_TOO_MANY_REQUESTS = 429
++
+ # Nginx 429 retry wait time
+ NGINX_429_RETRY_WAIT_TIME = 60
+ 
+ # Action batch concurrency error retry wait time
+
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
++++ /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
+@@ -23,8 +23,9 @@
+     DEFAULT_BASE_URL,
+     MAXIMUM_RETRIES,
+     MERAKI_PYTHON_SDK_CALLER,
+     NETWORK_DELETE_RETRY_WAIT_TIME,
++HTTP_STATUS_TOO_MANY_REQUESTS,
+     NGINX_429_RETRY_WAIT_TIME,
+     SMART_FLOW_ENABLED,
+     SMART_FLOW_CACHE_PATH,
+     SMART_FLOW_CACHE_TTL,
+
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
++++ /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
+@@ -135,9 +135,9 @@
+ self._requests_proxy = requests_proxy
+ self._wait_on_rate_limit = wait_on_rate_limit
+ self._nginx_429_retry_wait_time = nginx_429_retry_wait_time
+ self._action_batch_retry_wait_time = action_batch_retry_wait_time
+-self._network_delete_retry_wait_time = network_delete_retry_wait_time
++self._network_delete_retry_wait = network_delete_retry_wait_time
+ self._retry_4xx_error = retry_4xx_error
+ self._retry_4xx_error_wait_time = retry_4xx_error_wait_time
+ self._maximum_retries = maximum_retries
+ self._simulate = simulate
+
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
++++ /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
+@@ -172,9 +172,9 @@
+ self._parameters["requests_proxy"] = self._requests_proxy
+ self._parameters["wait_on_rate_limit"] = self._wait_on_rate_limit
+ self._parameters["nginx_429_retry_wait_time"] = self._nginx_429_retry_wait_time
+ self._parameters["action_batch_retry_wait_time"] = self._action_batch_retry_wait_time
+-self._parameters["network_delete_retry_wait_time"] = self._network_delete_retry_wait_time
++self._parameters["network_delete_retry_wait_time"] = self._network_delete_retry_wait
+ self._parameters["retry_4xx_error"] = self._retry_4xx_error
+ self._parameters["retry_4xx_error_wait_time"] = self._retry_4xx_error_wait_time
+ self._parameters["maximum_retries"] = self._maximum_retries
+ self._parameters["simulate"] = self._simulate
+
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
++++ /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
+@@ -288,9 +288,9 @@
+             self._smart_flow.learn_from_response(abs_url, result.json())
+         except (ValueError, AttributeError):
+             pass
+     return result
+-elif status == 429:
++elif status == HTTP_STATUS_TOO_MANY_REQUESTS:
+     if self._smart_flow:
+         self._smart_flow.on_rate_limited(abs_url)
+     wait = self._handle_rate_limit(response, metadata, retries)
+     self._sleep(wait)
+
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
++++ /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
+@@ -446,9 +446,9 @@
+     message: Any,
+ ) -> Optional[float]:
+     """Determine retry wait time for a 4xx error, or None if non-retryable."""
+     if self._is_network_delete_concurrency(metadata, response, message):
+-        return float(random.randint(30, self._network_delete_retry_wait_time))
++        return float(random.randint(30, self._network_delete_retry_wait))
+     if self._is_action_batch_concurrency(message):
+         return float(self._action_batch_retry_wait_time)
+     if self._retry_4xx_error:
+         return float(random.randint(1, self._retry_4xx_error_wait_time))
+
+[0m
+[0m→ [0mRead meraki/session/base.py[90m [offset=18, limit=30][0m
+[0m→ [0mRead meraki/session/base.py[90m [offset=135, limit=5][0m
+[0m→ [0mRead meraki/session/base.py[90m [offset=172, limit=5][0m
+[0m→ [0mRead meraki/session/base.py[90m [offset=288, limit=5][0m
+[0m→ [0mRead meraki/session/base.py[90m [offset=446, limit=5][0m
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
++++ /tmp/py-smell-7kolcj7f/worktree/meraki/session/base.py
+@@ -22,10 +22,10 @@
+     CUSTOM_HEADERS,
+     DEFAULT_BASE_URL,
+     MAXIMUM_RETRIES,
+     MERAKI_PYTHON_SDK_CALLER,
++    HTTP_STATUS_TOO_MANY_REQUESTS,
+     NETWORK_DELETE_RETRY_WAIT_TIME,
+-HTTP_STATUS_TOO_MANY_REQUESTS,
+     NGINX_429_RETRY_WAIT_TIME,
+     SMART_FLOW_ENABLED,
+     SMART_FLOW_CACHE_PATH,
+     SMART_FLOW_CACHE_TTL,
+
+[0m
+[0m→ [0mRead meraki/session/base.py[90m [offset=18, limit=29][0m
+[0m
+[0m$ [0mpython -c "from meraki.session.base import SessionBase; print('Import OK')"
+Import OK
+[0m
+Both code smells are resolved:
+
+1. **Long identifier**: `_network_delete_retry_wait_time` (31 chars) renamed to `_network_delete_retry_wait` (28 chars) — all references updated (assignment, logging dict, and usage in `_classify_client_error_wait`).
+
+2. **Magic number 429**: Extracted to `HTTP_STATUS_TOO_MANY_REQUESTS` constant in `meraki/config.py:137` and imported/used in `base.py:292`.

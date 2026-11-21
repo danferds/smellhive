@@ -1,0 +1,111 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead meraki/api/appliance.py[90m [offset=720, limit=50][0m
+[0m→ [0mRead meraki/api/appliance.py[90m [limit=30, offset=769][0m
+Let me also check the class structure to see how other methods look:
+[0m→ [0mRead meraki/api/appliance.py[90m [limit=30, offset=1][0m
+[0m✱ [0mGrep "getNetworkApplianceFirewallL3FirewallRules|updateNetworkApplianceFirewallL3FirewallRules"[90m in . · 17 matches[0m
+Let me check for any existing methods with those shorter names and see the async file:
+[0m✱ [0mGrep "def (get|update|delete)L3FirewallRules"[90m in . · 0 matches[0m
+[0m→ [0mRead meraki/aio/api/appliance.py[90m [limit=50, offset=725][0m
+[0m
+[0m$ [0msed -n '738p' /tmp/py-smell-l0bhm9jm/worktree/meraki/api/appliance.py | wc -c
+21
+[0m
+[0m$ [0msed -n '738p' /tmp/py-smell-l0bhm9jm/worktree/meraki/api/appliance.py | cat -A
+metadata = {$
+[0m
+[0m# [0mTodos
+[•] Rename getNetworkApplianceFirewallL3FirewallRules -> getL3FirewallRules in meraki/api/appliance.py
+[ ] Fix long statement (metadata assignment) on line 738 in meraki/api/appliance.py
+[ ] Rename updateNetworkApplianceFirewallL3FirewallRules -> updateL3FirewallRules in meraki/api/appliance.py
+[ ] Apply same changes to meraki/aio/api/appliance.py
+[ ] Update callers in test files
+[0m
+Now I have a clear picture. Let me implement the fixes. I'll rename both methods to shorter names (≤30 chars) and fix the long statement.
+[0m← [0mEdit meraki/api/appliance.py
+Index: /tmp/py-smell-l0bhm9jm/worktree/meraki/api/appliance.py
+===================================================================
+--- /tmp/py-smell-l0bhm9jm/worktree/meraki/api/appliance.py
++++ /tmp/py-smell-l0bhm9jm/worktree/meraki/api/appliance.py
+@@ -726,20 +726,19 @@
+             )
+ 
+     return self._session.put(metadata, resource, payload)
+ 
+-def getNetworkApplianceFirewallL3FirewallRules(self, networkId: str):
++def getL3FirewallRules(self, networkId: str):
+     """
+     **Return the L3 firewall rules for an MX network**
+     https://developer.cisco.com/meraki/api-v1/#!get-network-appliance-firewall-l-3-firewall-rules
+ 
+     - networkId (string): Network ID
+     """
+ 
+-    metadata = {
+-        "tags": ["appliance", "configure", "firewall", "l3FirewallRules"],
+-        "operation": "getNetworkApplianceFirewallL3FirewallRules",
+-    }
++    metadata = {"tags": ["appliance", "configure", "firewall",
++                         "l3FirewallRules"],
++                "operation": "getL3FirewallRules"}
+     networkId = urllib.parse.quote(str(networkId), safe="")
+     resource = f"/networks/{networkId}/appliance/firewall/l3FirewallRules"
+ 
+     return self._session.get(metadata, resource)
+
+[0m
+[0m← [0mEdit meraki/api/appliance.py
+Index: /tmp/py-smell-l0bhm9jm/worktree/meraki/api/appliance.py
+===================================================================
+--- /tmp/py-smell-l0bhm9jm/worktree/meraki/api/appliance.py
++++ /tmp/py-smell-l0bhm9jm/worktree/meraki/api/appliance.py
+@@ -742,9 +742,9 @@
+     resource = f"/networks/{networkId}/appliance/firewall/l3FirewallRules"
+ 
+     return self._session.get(metadata, resource)
+ 
+-def updateNetworkApplianceFirewallL3FirewallRules(self, networkId: str, **kwargs):
++def updateL3FirewallRules(self, networkId: str, **kwargs):
+     """
+     **Update the L3 firewall rules of an MX network**
+     https://developer.cisco.com/meraki/api-v1/#!update-network-appliance-firewall-l-3-firewall-rules
+ 
+@@ -754,12 +754,11 @@
+     """
+ 
+     kwargs.update(locals())
+ 
+-    metadata = {
+-        "tags": ["appliance", "configure", "firewall", "l3FirewallRules"],
+-        "operation": "updateNetworkApplianceFirewallL3FirewallRules",
+-    }
++    metadata = {"tags": ["appliance", "configure", "firewall",
++                         "l3FirewallRules"],
++                "operation": "updateL3FirewallRules"}
+     networkId = urllib.parse.quote(str(networkId), safe="")
+     resource = f"/networks/{networkId}/appliance/firewall/l3FirewallRules"
+ 
+     body_params = [
+
+[0m
+[0m← [0mEdit meraki/api/appliance.py
+Index: /tmp/py-smell-l0bhm9jm/worktree/meraki/api/appliance.py
+===================================================================
+--- /tmp/py-smell-l0bhm9jm/worktree/meraki/api/appliance.py
++++ /tmp/py-smell-l0bhm9jm/worktree/meraki/api/appliance.py
+@@ -771,9 +771,9 @@
+     all_params = [] + body_params
+     invalid = [k for k in kwargs if k.strip() not in all_params and k != "self"]
+     if invalid and self._session._logger:
+         self._session._logger.warning(
+-            f"updateNetworkApplianceFirewallL3FirewallRules: ignoring unrecognized kwargs: {invalid}"
++            f"updateL3FirewallRules: ignoring unrecognized kwargs: {invalid}"
+         )
+ 
+ return self._session.put(metadata, resource, payload)
+ 
+
+[0m
+[91m[1mError: [0m[DeepInfra] deepseek/deepseek-v4-flash is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok

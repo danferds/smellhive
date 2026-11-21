@@ -1,0 +1,74 @@
+diff --git a/meraki/session/async_.py b/meraki/session/async_.py
+index fc9ee51..2ec4186 100644
+--- a/meraki/session/async_.py
++++ b/meraki/session/async_.py
+@@ -454,7 +454,6 @@ class AsyncRestSession(SessionBase):
+         params=None,
+         total_pages=-1,
+         direction="next",
+-        event_log_end_time=None,
+     ):
+         if isinstance(total_pages, str) and total_pages.lower() == "all":
+             total_pages = -1
+@@ -495,7 +494,7 @@ class AsyncRestSession(SessionBase):
+                         if delta.total_seconds() < 300:
+                             break
+                         # Or if next page is past the specified window's end time
+-                        elif event_log_end_time and starting_after > event_log_end_time:
++                        elif metadata.get("event_log_end_time") and starting_after > metadata["event_log_end_time"]:
+                             break
+ 
+                     metadata["page"] += 1
+@@ -560,7 +559,6 @@ class AsyncRestSession(SessionBase):
+         params=None,
+         total_pages=-1,
+         direction="next",
+-        event_log_end_time=None,
+     ):
+         if isinstance(total_pages, str) and total_pages.lower() == "all":
+             total_pages = -1
+@@ -599,7 +597,7 @@ class AsyncRestSession(SessionBase):
+                     delta = datetime.now(timezone.utc) - datetime.fromisoformat(starting_after)
+                     if delta.total_seconds() < 300:
+                         break
+-                    elif event_log_end_time and starting_after > event_log_end_time:
++                    elif metadata.get("event_log_end_time") and starting_after > metadata["event_log_end_time"]:
+                         break
+ 
+                 metadata["page"] += 1
+diff --git a/tests/unit/test_aio_rest_session.py b/tests/unit/test_aio_rest_session.py
+index 2db7750..3bf023d 100644
+--- a/tests/unit/test_aio_rest_session.py
++++ b/tests/unit/test_aio_rest_session.py
+@@ -798,6 +798,7 @@ class TestAsyncPaginationLegacy:
+         async_session._client.request = AsyncMock(return_value=resp1)
+ 
+         metadata = _metadata(operation="getNetworkEvents")
++        metadata["event_log_end_time"] = "2024-05-01T00:00:00Z"
+         from datetime import datetime
+ 
+         with patch("meraki.session.async_.datetime") as mock_dt:
+@@ -807,7 +808,6 @@ class TestAsyncPaginationLegacy:
+                 metadata,
+                 "/events",
+                 direction="next",
+-                event_log_end_time="2024-05-01T00:00:00Z",
+             )
+         assert result["events"] == [{"ts": "a"}]
+ 
+@@ -1010,6 +1010,7 @@ class TestAsyncPaginationIterator:
+         async_session._client.request = AsyncMock(side_effect=[resp1, resp2])
+ 
+         metadata = _metadata(operation="getNetworkEvents")
++        metadata["event_log_end_time"] = "2024-05-01T00:00:00Z"
+         from datetime import datetime
+ 
+         call_count = [0]
+@@ -1031,7 +1032,6 @@ class TestAsyncPaginationIterator:
+                 metadata,
+                 "/events",
+                 direction="next",
+-                event_log_end_time="2024-05-01T00:00:00Z",
+             ):
+                 items.append(item)
+         assert items == [{"ts": "a"}]

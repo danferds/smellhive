@@ -1,0 +1,382 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead generator/generate_stubs.py
+[0m→ [0mRead generator/common.py
+[0m
+[0m← [0mEdit generator/generate_stubs.py
+Index: /tmp/py-smell-am3aq73u/worktree/generator/generate_stubs.py
+===================================================================
+--- /tmp/py-smell-am3aq73u/worktree/generator/generate_stubs.py
++++ /tmp/py-smell-am3aq73u/worktree/generator/generate_stubs.py
+@@ -57,8 +57,50 @@
+ 
+     return base_type
+ 
+ 
++def _render_stub_header(jinja_env, template_dir, class_name):
++    with open(f"{template_dir}stub_template.jinja2", encoding="utf-8", newline=None) as fp:
++        class_template = fp.read()
++        template = jinja_env.from_string(class_template)
++        return template.render(class_name=class_name)
++
++
++def _build_method_signature(operation, path, all_params):
++    signature_parts = ["self"]
++    defined_params = set()
++
++    for p, values in return_params(operation, all_params, ["required"]).items():
++        defined_params.add(p)
++        signature_parts.append(f"{_safe_param_name(p)}: {_python_type_annotation(values)}")
++
++    for p, values in return_params(operation, all_params, ["path"]).items():
++        if p not in defined_params:
++            defined_params.add(p)
++            signature_parts.append(f"{_safe_param_name(p)}: {_python_type_annotation(values)}")
++
++    for p in re.findall(r"\{(\w+)\}", path):
++        if p not in defined_params:
++            defined_params.add(p)
++            signature_parts.append(f"{_safe_param_name(p)}: str")
++
++    if "perPage" in all_params:
++        if operation in REVERSE_PAGINATION:
++            signature_parts.append("total_pages: int = 1")
++            signature_parts.append("direction: str = 'prev'")
++        else:
++            signature_parts.append("total_pages: int = 1")
++            signature_parts.append("direction: str = 'next'")
++        if operation == "getNetworkEvents":
++            signature_parts.append("event_log_end_time: Any | None = None")
++
++    for p, values in return_params(operation, all_params, ["optional"]).items():
++        if p not in defined_params:
++            signature_parts.append(f"{_safe_param_name(p)}: {_python_type_annotation(values)} = None")
++
++    return ", ".join(signature_parts)
++
++
+ def generate_stub_modules(spec: dict, scopes: dict, jinja_env: jinja2.Environment, template_dir: str):
+     """
+     Generate .pyi stub modules for each scope.
+ 
+@@ -70,72 +112,15 @@
+     """
+     for scope in scopes:
+         section = scopes[scope]
+ 
+-        # cwd-relative, matching the .py writers in generate_modules()
+         with open(f"meraki/api/{scope}.pyi", "w", encoding="utf-8", newline=None) as stub_output:
+-            # Render class header
+-            with open(f"{template_dir}stub_template.jinja2", encoding="utf-8", newline=None) as fp:
+-                class_template = fp.read()
+-                template = jinja_env.from_string(class_template)
+-                stub_output.write(
+-                    template.render(
+-                        class_name=scope[0].upper() + scope[1:],
+-                    )
+-                )
++            header = _render_stub_header(jinja_env, template_dir, scope[0].upper() + scope[1:])
++            stub_output.write(header)
+ 
+-            # Generate method signatures
+             for path, methods in section.items():
+                 for method, endpoint in methods.items():
+                     operation = endpoint["operationId"]
+-
+-                    # Get path_item from spec
+                     path_item = spec["paths"][path]
+-
+-                    # Parse params using v3 parser
+                     all_params, metadata = parse_params_v3(endpoint, path_item, spec)
+-
+-                    # Build method signature
+-                    signature_parts = ["self"]
+-                    defined_params = set()
+-
+-                    # Add required params
+-                    for p, values in return_params(operation, all_params, ["required"]).items():
+-                        defined_params.add(p)
+-                        annotation = _python_type_annotation(values)
+-                        signature_parts.append(f"{_safe_param_name(p)}: {annotation}")
+-
+-                    # Add path params (if not already in required)
+-                    for p, values in return_params(operation, all_params, ["path"]).items():
+-                        if p not in defined_params:
+-                            defined_params.add(p)
+-                            annotation = _python_type_annotation(values)
+-                            signature_parts.append(f"{_safe_param_name(p)}: {annotation}")
+-
+-                    # Catch params referenced in URL but not declared
+-                    for p in re.findall(r"\{(\w+)\}", path):
+-                        if p not in defined_params:
+-                            defined_params.add(p)
+-                            signature_parts.append(f"{_safe_param_name(p)}: str")
+-
+-                    # Add pagination params if perPage exists
+-                    if "perPage" in all_params:
+-                        if operation in REVERSE_PAGINATION:
+-                            signature_parts.append("total_pages: int = 1")
+-                            signature_parts.append("direction: str = 'prev'")
+-                        else:
+-                            signature_parts.append("total_pages: int = 1")
+-                            signature_parts.append("direction: str = 'next'")
+-                        if operation == "getNetworkEvents":
+-                            signature_parts.append("event_log_end_time: Any | None = None")
+-
+-                    # Add optional params explicitly (stubs need full signatures, not **kwargs)
+-                    optional_params = return_params(operation, all_params, ["optional"])
+-                    for p, values in optional_params.items():
+-                        if p not in defined_params:
+-                            annotation = _python_type_annotation(values)
+-                            signature_parts.append(f"{_safe_param_name(p)}: {annotation} = None")
+-
+-                    signature = ", ".join(signature_parts)
+-
+-                    # Write method stub
++                    signature = _build_method_signature(operation, path, all_params)
+                     stub_output.write(f"\n    def {operation}({signature}) -> Any: ...\n")
+
+[0m
+[0m→ [0mRead generator/generate_stubs.py
+[0m✱ [0mGlob "**/test*.py"[90m 31 matches[0m
+[0m✱ [0mGlob "**/test*generate*"[90m 2 matches[0m
+[0m
+[0m$ [0mpython -m pytest tests/generator/test_generate_stubs.py -v 2>&1 | tail -30
+tests/generator/test_generate_stubs.py:209: ModuleNotFoundError
+________________ TestStubGeneration.test_stub_body_is_ellipsis _________________
+
+self = <tests.generator.test_generate_stubs.TestStubGeneration object at 0x7fdc6043cb00>
+v3_spec = {'openapi': '3.0.1', 'info': {'title': 'Synthetic Meraki v3 for Generator Tests', 'version': '1.0.0'}, 'tags': [{'name...ration': 'update'}, {'summary': 'Delete a network', 'resource': '/networks/{networkId}', 'operation': 'destroy'}], ...}
+output_dir = PosixPath('/tmp/pytest-of-root/pytest-189/test_stub_body_is_ellipsis0')
+
+    def test_stub_body_is_ellipsis(self, v3_spec, output_dir):
+        """Test 8: .pyi contains no function bodies (only '...' after signature)."""
+>       import jinja2
+E       ModuleNotFoundError: No module named 'jinja2'
+
+tests/generator/test_generate_stubs.py:240: ModuleNotFoundError
+=============================== warnings summary ===============================
+../../../app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636
+  /app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_produces_pyi_file
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_contains_typed_class
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_required_string_param_no_default
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_optional_string_param_with_default
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_nullable_required_param_renders_nullable
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_oneof_param_renders_union
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_required_int_param
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_stub_body_is_ellipsis
+========================= 8 failed, 1 warning in 0.16s =========================
+[0m
+[0m$ [0mpip install jinja2 2>&1 | tail -5
+Successfully installed MarkupSafe-3.0.4 jinja2-3.1.6
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mpython -m pytest tests/generator/test_generate_stubs.py -v 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-am3aq73u/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 8 items
+
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_produces_pyi_file FAILED [ 12%]
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_contains_typed_class FAILED [ 25%]
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_required_string_param_no_default FAILED [ 37%]
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_optional_string_param_with_default FAILED [ 50%]
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_nullable_required_param_renders_nullable FAILED [ 62%]
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_oneof_param_renders_union FAILED [ 75%]
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_required_int_param FAILED [ 87%]
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_stub_body_is_ellipsis FAILED [100%]
+
+=================================== FAILURES ===================================
+__________________ TestStubGeneration.test_produces_pyi_file ___________________
+
+self = <tests.generator.test_generate_stubs.TestStubGeneration object at 0x7e52ddb4a1b0>
+v3_spec = {'openapi': '3.0.1', 'info': {'title': 'Synthetic Meraki v3 for Generator Tests', 'version': '1.0.0'}, 'tags': [{'name...ration': 'update'}, {'summary': 'Delete a network', 'resource': '/networks/{networkId}', 'operation': 'destroy'}], ...}
+output_dir = PosixPath('/tmp/pytest-of-root/pytest-190/test_produces_pyi_file0')
+
+    def test_produces_pyi_file(self, v3_spec, output_dir):
+        """Test 1: generate_stub_modules produces meraki/api/networks.pyi file."""
+>       import jinja2
+E       ModuleNotFoundError: No module named 'jinja2'
+
+tests/generator/test_generate_stubs.py:32: ModuleNotFoundError
+_________________ TestStubGeneration.test_contains_typed_class _________________
+
+self = <tests.generator.test_generate_stubs.TestStubGeneration object at 0x7e52ddb4a3c0>
+v3_spec = {'openapi': '3.0.1', 'info': {'title': 'Synthetic Meraki v3 for Generator Tests', 'version': '1.0.0'}, 'tags': [{'name...ration': 'update'}, {'summary': 'Delete a network', 'resource': '/networks/{networkId}', 'operation': 'destroy'}], ...}
+output_dir = PosixPath('/tmp/pytest-of-root/pytest-190/test_contains_typed_class0')
+
+    def test_contains_typed_class(self, v3_spec, output_dir):
+        """Test 2: .pyi file contains class Networks with typed method signatures."""
+>       import jinja2
+E       ModuleNotFoundError: No module named 'jinja2'
+
+tests/generator/test_generate_stubs.py:53: ModuleNotFoundError
+___________ TestStubGeneration.test_required_string_param_no_default ___________
+
+self = <tests.generator.test_generate_stubs.TestStubGeneration object at 0x7e52ddb4a390>
+v3_spec = {'openapi': '3.0.1', 'info': {'title': 'Synthetic Meraki v3 for Generator Tests', 'version': '1.0.0'}, 'tags': [{'name...ration': 'update'}, {'summary': 'Delete a network', 'resource': '/networks/{networkId}', 'operation': 'destroy'}], ...}
+output_dir = PosixPath('/tmp/pytest-of-root/pytest-190/test_required_string_param_no_0')
+
+    def test_required_string_param_no_default(self, v3_spec, output_dir):
+        """Test 3: Required string param renders as 'networkId: str' (no default)."""
+>       import jinja2
+E       ModuleNotFoundError: No module named 'jinja2'
+
+tests/generator/test_generate_stubs.py:84: ModuleNotFoundError
+__________ TestStubGeneration.test_optional_string_param_with_default __________
+
+self = <tests.generator.test_generate_stubs.TestStubGeneration object at 0x7e52ddb4a4e0>
+v3_spec = {'openapi': '3.0.1', 'info': {'title': 'Synthetic Meraki v3 for Generator Tests', 'version': '1.0.0'}, 'tags': [{'name...ration': 'update'}, {'summary': 'Delete a network', 'resource': '/networks/{networkId}', 'operation': 'destroy'}], ...}
+output_dir = PosixPath('/tmp/pytest-of-root/pytest-190/test_optional_string_param_wit0')
+
+    def test_optional_string_param_with_default(self, v3_spec, output_dir):
+        """Test 4: Optional string param renders as 'name: str | None = None'."""
+>       import jinja2
+E       ModuleNotFoundError: No module named 'jinja2'
+
+tests/generator/test_generate_stubs.py:116: ModuleNotFoundError
+_______ TestStubGeneration.test_nullable_required_param_renders_nullable _______
+
+self = <tests.generator.test_generate_stubs.TestStubGeneration object at 0x7e52ddb4a720>
+v3_spec = {'openapi': '3.0.1', 'info': {'title': 'Synthetic Meraki v3 for Generator Tests', 'version': '1.0.0'}, 'tags': [{'name...ration': 'update'}, {'summary': 'Delete a network', 'resource': '/networks/{networkId}', 'operation': 'destroy'}], ...}
+output_dir = PosixPath('/tmp/pytest-of-root/pytest-190/test_nullable_required_param_r0')
+
+    def test_nullable_required_param_renders_nullable(self, v3_spec, output_dir):
+        """Test 5: Nullable required param renders as 'deviceName: str | None' (no default, but nullable)."""
+>       import jinja2
+E       ModuleNotFoundError: No module named 'jinja2'
+
+tests/generator/test_generate_stubs.py:147: ModuleNotFoundError
+______________ TestStubGeneration.test_oneof_param_renders_union _______________
+
+self = <tests.generator.test_generate_stubs.TestStubGeneration object at 0x7e52ddb4a960>
+v3_spec = {'openapi': '3.0.1', 'info': {'title': 'Synthetic Meraki v3 for Generator Tests', 'version': '1.0.0'}, 'tags': [{'name...ration': 'update'}, {'summary': 'Delete a network', 'resource': '/networks/{networkId}', 'operation': 'destroy'}], ...}
+output_dir = PosixPath('/tmp/pytest-of-root/pytest-190/test_oneof_param_renders_union0')
+
+    def test_oneof_param_renders_union(self, v3_spec, output_dir):
+        """Test 6: OneOf param (type 'string or object') renders as 'filter: dict | str | None = None'."""
+>       import jinja2
+E       ModuleNotFoundError: No module named 'jinja2'
+
+tests/generator/test_generate_stubs.py:178: ModuleNotFoundError
+__________________ TestStubGeneration.test_required_int_param __________________
+
+self = <tests.generator.test_generate_stubs.TestStubGeneration object at 0x7e52ddb4aba0>
+v3_spec = {'openapi': '3.0.1', 'info': {'title': 'Synthetic Meraki v3 for Generator Tests', 'version': '1.0.0'}, 'tags': [{'name...ration': 'update'}, {'summary': 'Delete a network', 'resource': '/networks/{networkId}', 'operation': 'destroy'}], ...}
+output_dir = PosixPath('/tmp/pytest-of-root/pytest-190/test_required_int_param0')
+
+    def test_required_int_param(self, v3_spec, output_dir):
+        """Test 7: Required int param renders as 'count: int'."""
+>       import jinja2
+E       ModuleNotFoundError: No module named 'jinja2'
+
+tests/generator/test_generate_stubs.py:209: ModuleNotFoundError
+________________ TestStubGeneration.test_stub_body_is_ellipsis _________________
+
+self = <tests.generator.test_generate_stubs.TestStubGeneration object at 0x7e52ddb4ade0>
+v3_spec = {'openapi': '3.0.1', 'info': {'title': 'Synthetic Meraki v3 for Generator Tests', 'version': '1.0.0'}, 'tags': [{'name...ration': 'update'}, {'summary': 'Delete a network', 'resource': '/networks/{networkId}', 'operation': 'destroy'}], ...}
+output_dir = PosixPath('/tmp/pytest-of-root/pytest-190/test_stub_body_is_ellipsis0')
+
+    def test_stub_body_is_ellipsis(self, v3_spec, output_dir):
+        """Test 8: .pyi contains no function bodies (only '...' after signature)."""
+>       import jinja2
+E       ModuleNotFoundError: No module named 'jinja2'
+
+tests/generator/test_generate_stubs.py:240: ModuleNotFoundError
+=============================== warnings summary ===============================
+../../../app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636
+  /app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_produces_pyi_file
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_contains_typed_class
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_required_string_param_no_default
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_optional_string_param_with_default
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_nullable_required_param_renders_nullable
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_oneof_param_renders_union
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_required_int_param
+FAILED tests/generator/test_generate_stubs.py::TestStubGeneration::test_stub_body_is_ellipsis
+========================= 8 failed, 1 warning in 0.14s =========================
+[0m
+[0m$ [0m/app/.venv/bin/pip install jinja2 2>&1 | tail -5
+/usr/bin/bash: line 1: /app/.venv/bin/pip: No such file or directory
+[0m
+[0m$ [0mwhich python && python -c "import sys; print(sys.executable)"
+/app/.venv/bin/python
+/app/.venv/bin/python
+[0m
+[0m$ [0mpython -m pip install jinja2 2>&1 | tail -5
+/app/.venv/bin/python: No module named pip
+[0m
+[0m$ [0mpython -c "import jinja2; print(jinja2.__version__)"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'jinja2'
+[0m
+[0m$ [0mpip install jinja2 2>&1 | tail -3 && python -c "import jinja2; print(jinja2.__version__)"
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'jinja2'
+[0m
+[0m$ [0mpip --version && which pip && pip install --target=/app/.venv/lib/python3.12/site-packages jinja2 2>&1 | tail -5
+pip 25.0.1 from /usr/local/lib/python3.12/site-packages/pip (python 3.12)
+/usr/local/bin/pip
+Successfully installed MarkupSafe-3.0.4 jinja2-3.1.6
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mpython -c "import jinja2; print(jinja2.__version__)" && python -m pytest tests/generator/test_generate_stubs.py -v 2>&1
+3.1.6
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-am3aq73u/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 8 items
+
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_produces_pyi_file PASSED [ 12%]
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_contains_typed_class PASSED [ 25%]
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_required_string_param_no_default PASSED [ 37%]
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_optional_string_param_with_default PASSED [ 50%]
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_nullable_required_param_renders_nullable PASSED [ 62%]
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_oneof_param_renders_union PASSED [ 75%]
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_required_int_param PASSED [ 87%]
+tests/generator/test_generate_stubs.py::TestStubGeneration::test_stub_body_is_ellipsis PASSED [100%]
+
+=============================== warnings summary ===============================
+../../../app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636
+  /app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+========================= 8 passed, 1 warning in 0.16s =========================
+[0m
+All 8 tests pass. The refactoring is complete.
+
+**Summary:** Extracted two helper functions from `generate_stub_modules`:
+- `_render_stub_header` (line 61) — handles Jinja template loading and rendering for the class header
+- `_build_method_signature` (line 68) — builds the comma-separated parameter signature string for each method
+
+`generate_stub_modules` shrank from 74 lines to 24 lines (line 103), eliminating the long method smell.

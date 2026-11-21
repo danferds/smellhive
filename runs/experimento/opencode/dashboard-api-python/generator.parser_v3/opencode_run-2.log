@@ -1,0 +1,149 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead generator/parser_v3.py[90m [offset=1, limit=100][0m
+[0m→ [0mRead generator/parser_v3.py[90m [offset=40, limit=40][0m
+[0m
+[0m← [0mEdit generator/parser_v3.py
+Index: /tmp/py-smell-6wbo79j5/worktree/generator/parser_v3.py
+===================================================================
+--- /tmp/py-smell-6wbo79j5/worktree/generator/parser_v3.py
++++ /tmp/py-smell-6wbo79j5/worktree/generator/parser_v3.py
+@@ -18,8 +18,34 @@
+     """Clear ref cache between generator runs. Call at generator entry point."""
+     _ref_cache.clear()
+ 
+ 
++def _validate_ref(ref: str) -> None:
++    if not ref.startswith("#/"):
++        raise ValueError(f"Only internal refs supported: {ref}")
++
++
++def _detect_cycle(ref: str, _visited: set | None) -> tuple[set, bool]:
++    if _visited is None:
++        _visited = set()
++    if ref in _visited:
++        return _visited, True
++    _visited.add(ref)
++    return _visited, False
++
++
++def _traverse_pointer(spec: dict, ref: str) -> dict:
++    parts = ref[2:].split("/")
++    result = spec
++    for part in parts:
++        part = part.replace("~1", "/").replace("~0", "~")
++        if isinstance(result, dict) and part in result:
++            result = result[part]
++        else:
++            raise KeyError(f"Unresolvable $ref: {ref}")
++    return result
++
++
+ def resolve_ref(spec: dict, ref: str, _visited: set | None = None) -> dict:
+     """
+     Resolve a JSON pointer ($ref) within an OpenAPI spec.
+ 
+@@ -37,41 +63,22 @@
+     Raises:
+         ValueError: If ref is not an internal reference (doesn't start with "#/").
+         KeyError: If pointer path cannot be resolved in spec.
+     """
+-    # Reject external refs
+-    if not ref.startswith("#/"):
+-        raise ValueError(f"Only internal refs supported: {ref}")
++    _validate_ref(ref)
+ 
+-    # Check cache first (D-01)
+     if ref in _ref_cache:
+         return _ref_cache[ref]
+ 
+-    # Cycle detection (D-02)
+-    if _visited is None:
+-        _visited = set()
++    _visited, cycled = _detect_cycle(ref, _visited)
++    if cycled:
++        return {}
+ 
+-    if ref in _visited:
+-        return {}  # Sentinel for circular reference
++    result = _traverse_pointer(spec, ref)
+ 
+-    _visited.add(ref)
+-
+-    # Parse JSON pointer (RFC 6901)
+-    parts = ref[2:].split("/")
+-    result = spec
+-    for part in parts:
+-        # Unescape JSON pointer tokens per RFC 6901
+-        part = part.replace("~1", "/").replace("~0", "~")
+-        if isinstance(result, dict) and part in result:
+-            result = result[part]
+-        else:
+-            raise KeyError(f"Unresolvable $ref: {ref}")
+-
+-    # If resolved value itself contains $ref, resolve recursively
+     if isinstance(result, dict) and "$ref" in result:
+         result = resolve_ref(spec, result["$ref"], _visited)
+ 
+-    # Cache resolved value (D-01)
+     _ref_cache[ref] = result
+     return result
+ 
+ 
+
+[0m
+Let me verify the result and run any tests:
+[0m→ [0mRead generator/parser_v3.py[90m [limit=100, offset=22][0m
+[0m
+[0m$ [0mls /tmp/py-smell-6wbo79j5/worktree/tests/ 2>/dev/null || echo "No tests directory"; ls /tmp/py-smell-6wbo79j5/worktree/*.py 2>/dev/null; ls /tmp/py-smell-6wbo79j5/worktree/*.cfg /tmp/py-smell-6wbo79j5/worktree/*.toml /tmp/py-smell-6wbo79j5/worktree/*.ini 2>/dev/null
+__init__.py
+benchmarks
+conftest.py
+generator
+integration
+unit
+/tmp/py-smell-6wbo79j5/worktree/pyproject.toml
+[0m
+[0m✱ [0mGlob "**/test*ref*"[90m 0 matches[0m
+[0m✱ [0mGlob "**/test*parser_v3*"[90m 1 match[0m
+[0m
+[0m$ [0mcd /tmp/py-smell-6wbo79j5/worktree && python -m pytest tests/generator/test_parser_v3.py -v 2>&1 | tail -30
+tests/generator/test_parser_v3.py::TestParseRequestBody::test_content_type_json PASSED [ 41%]
+tests/generator/test_parser_v3.py::TestParseRequestBody::test_no_request_body PASSED [ 44%]
+tests/generator/test_parser_v3.py::TestParseRequestBody::test_ref_in_schema PASSED [ 47%]
+tests/generator/test_parser_v3.py::TestParseRequestBody::test_octet_stream PASSED [ 50%]
+tests/generator/test_parser_v3.py::TestParseRequestBody::test_multipart_form_data PASSED [ 52%]
+tests/generator/test_parser_v3.py::TestParseRequestBody::test_array_type_includes_items PASSED [ 55%]
+tests/generator/test_parser_v3.py::TestParseRequestBody::test_v2_format_keys_present PASSED [ 58%]
+tests/generator/test_parser_v3.py::TestParseParamsV3::test_path_level_inheritance PASSED [ 61%]
+tests/generator/test_parser_v3.py::TestParseParamsV3::test_operation_overrides_path_param PASSED [ 64%]
+tests/generator/test_parser_v3.py::TestParseParamsV3::test_nullable_query_param PASSED [ 67%]
+tests/generator/test_parser_v3.py::TestParseParamsV3::test_non_nullable_default PASSED [ 70%]
+tests/generator/test_parser_v3.py::TestParseParamsV3::test_oneof_query_param PASSED [ 73%]
+tests/generator/test_parser_v3.py::TestParseParamsV3::test_array_param_defaults PASSED [ 76%]
+tests/generator/test_parser_v3.py::TestParseParamsV3::test_pagination_injection PASSED [ 79%]
+tests/generator/test_parser_v3.py::TestParseParamsV3::test_body_params_merged PASSED [ 82%]
+tests/generator/test_parser_v3.py::TestParseParamsV3::test_metadata_content_type PASSED [ 85%]
+tests/generator/test_parser_v3.py::TestParseParamsV3::test_no_params_returns_empty PASSED [ 88%]
+tests/generator/test_parser_v3.py::TestParseParamsV3::test_ref_in_parameter PASSED [ 91%]
+tests/generator/test_parser_v3.py::TestParseParamsV3::test_param_filters_required PASSED [ 94%]
+tests/generator/test_parser_v3.py::TestParseParamsV3::test_param_filters_none PASSED [ 97%]
+tests/generator/test_parser_v3.py::TestParseParamsV3::test_golden_file PASSED [100%]
+
+=============================== warnings summary ===============================
+../../../app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636
+  /app/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 34 passed, 1 warning in 0.06s =========================
+[0m
+All 34 tests pass. The refactoring:
+
+- Extracted `_validate_ref` — handles the external-ref rejection (1 decision point removed)
+- Extracted `_detect_cycle` — handles visited-set init and cycle check (2 decision points removed)
+- Extracted `_traverse_pointer` — handles JSON pointer traversal with compound guard (2 decision points removed)
+
+`resolve_ref` now has only 3 decision points (cache check, cycle check return, recursive resolution compound), giving it a cyclomatic complexity of **4** — well under the max of 6.

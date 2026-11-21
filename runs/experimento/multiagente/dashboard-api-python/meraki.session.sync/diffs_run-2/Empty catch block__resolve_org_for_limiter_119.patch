@@ -1,0 +1,28 @@
+diff --git a/meraki/session/sync.py b/meraki/session/sync.py
+index b486762..3952c16 100644
+--- a/meraki/session/sync.py
++++ b/meraki/session/sync.py
+@@ -2,6 +2,7 @@
+ 
+ from __future__ import annotations
+ 
++import contextlib
+ import time
+ import urllib.parse
+ from datetime import datetime, timezone
+@@ -110,14 +111,12 @@ class RestSession(SessionBase):
+             endpoint = f"{self._base_url}/networks/{identifier}"
+         else:
+             endpoint = f"{self._base_url}/devices/{identifier}"
+-        try:
++        with contextlib.suppress(Exception):
+             self._acquire_global_bucket()
+             response = self._client.request("GET", endpoint, follow_redirects=True)
+             if response.status_code == 200:
+                 data = response.json()
+                 return data.get("organizationId")
+-        except Exception:
+-            pass
+         return None
+ 
+     def _hydrate_org_for_limiter(self, org_id: str) -> None:

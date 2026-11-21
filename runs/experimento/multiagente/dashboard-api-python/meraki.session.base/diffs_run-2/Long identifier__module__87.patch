@@ -1,0 +1,44 @@
+diff --git a/meraki/session/async_.py b/meraki/session/async_.py
+index 750a957..aceb905 100644
+--- a/meraki/session/async_.py
++++ b/meraki/session/async_.py
+@@ -383,7 +383,7 @@ class AsyncRestSession(SessionBase):
+             and "errors" in message
+             and "concurrent" in str(message["errors"][0])
+         ):
+-            wait = random.randint(30, self._network_delete_retry_wait_time)
++            wait = random.randint(30, self._network_del_retry_wait_time)
+             if self._logger:
+                 self._logger.warning(f"{tag}, {operation} - {status} {reason}, retrying in {wait} seconds")
+             await self._sleep(wait)
+diff --git a/meraki/session/base.py b/meraki/session/base.py
+index 51a786b..291b582 100644
+--- a/meraki/session/base.py
++++ b/meraki/session/base.py
+@@ -135,7 +135,7 @@ class SessionBase(ABC):
+         self._wait_on_rate_limit = wait_on_rate_limit
+         self._nginx_429_retry_wait_time = nginx_429_retry_wait_time
+         self._action_batch_retry_wait_time = action_batch_retry_wait_time
+-        self._network_delete_retry_wait_time = network_delete_retry_wait_time
++        self._network_del_retry_wait_time = network_delete_retry_wait_time
+         self._retry_4xx_error = retry_4xx_error
+         self._retry_4xx_error_wait_time = retry_4xx_error_wait_time
+         self._maximum_retries = maximum_retries
+@@ -172,7 +172,7 @@ class SessionBase(ABC):
+         self._parameters["wait_on_rate_limit"] = self._wait_on_rate_limit
+         self._parameters["nginx_429_retry_wait_time"] = self._nginx_429_retry_wait_time
+         self._parameters["action_batch_retry_wait_time"] = self._action_batch_retry_wait_time
+-        self._parameters["network_delete_retry_wait_time"] = self._network_delete_retry_wait_time
++        self._parameters["network_delete_retry_wait_time"] = self._network_del_retry_wait_time
+         self._parameters["retry_4xx_error"] = self._retry_4xx_error
+         self._parameters["retry_4xx_error_wait_time"] = self._retry_4xx_error_wait_time
+         self._parameters["maximum_retries"] = self._maximum_retries
+@@ -446,7 +446,7 @@ class SessionBase(ABC):
+     ) -> Optional[float]:
+         """Determine retry wait time for a 4xx error, or None if non-retryable."""
+         if self._is_network_delete_concurrency(metadata, response, message):
+-            return float(random.randint(30, self._network_delete_retry_wait_time))
++            return float(random.randint(30, self._network_del_retry_wait_time))
+         if self._is_action_batch_concurrency(message):
+             return float(self._action_batch_retry_wait_time)
+         if self._retry_4xx_error:

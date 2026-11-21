@@ -1,0 +1,133 @@
+diff --git a/generator/generate_stubs.py b/generator/generate_stubs.py
+index 2619410..db597d3 100644
+--- a/generator/generate_stubs.py
++++ b/generator/generate_stubs.py
+@@ -58,6 +58,61 @@ def _python_type_annotation(param_dict: dict) -> str:
+     return base_type
+ 
+ 
++def _render_class_header(scope, jinja_env, template_dir):
++    """Render the class header from the stub template."""
++    with open(f"{template_dir}stub_template.jinja2", encoding="utf-8", newline=None) as fp:
++        class_template = fp.read()
++        template = jinja_env.from_string(class_template)
++        return template.render(
++            class_name=scope[0].upper() + scope[1:],
++        )
++
++
++def _build_method_signature(operation, all_params, path):
++    """Build method signature string from parsed params."""
++    signature_parts = ["self"]
++    defined_params = set()
++
++    # Add required params
++    for p, values in return_params(operation, all_params, ["required"]).items():
++        defined_params.add(p)
++        annotation = _python_type_annotation(values)
++        signature_parts.append(f"{_safe_param_name(p)}: {annotation}")
++
++    # Add path params (if not already in required)
++    for p, values in return_params(operation, all_params, ["path"]).items():
++        if p not in defined_params:
++            defined_params.add(p)
++            annotation = _python_type_annotation(values)
++            signature_parts.append(f"{_safe_param_name(p)}: {annotation}")
++
++    # Catch params referenced in URL but not declared
++    for p in re.findall(r"\{(\w+)\}", path):
++        if p not in defined_params:
++            defined_params.add(p)
++            signature_parts.append(f"{_safe_param_name(p)}: str")
++
++    # Add pagination params if perPage exists
++    if "perPage" in all_params:
++        if operation in REVERSE_PAGINATION:
++            signature_parts.append("total_pages: int = 1")
++            signature_parts.append("direction: str = 'prev'")
++        else:
++            signature_parts.append("total_pages: int = 1")
++            signature_parts.append("direction: str = 'next'")
++        if operation == "getNetworkEvents":
++            signature_parts.append("event_log_end_time: Any | None = None")
++
++    # Add optional params explicitly (stubs need full signatures, not **kwargs)
++    optional_params = return_params(operation, all_params, ["optional"])
++    for p, values in optional_params.items():
++        if p not in defined_params:
++            annotation = _python_type_annotation(values)
++            signature_parts.append(f"{_safe_param_name(p)}: {annotation} = None")
++
++    return ", ".join(signature_parts)
++
++
+ def generate_stub_modules(spec: dict, scopes: dict, jinja_env: jinja2.Environment, template_dir: str):
+     """
+     Generate .pyi stub modules for each scope.
+@@ -74,14 +129,7 @@ def generate_stub_modules(spec: dict, scopes: dict, jinja_env: jinja2.Environmen
+         # cwd-relative, matching the .py writers in generate_modules()
+         with open(f"meraki/api/{scope}.pyi", "w", encoding="utf-8", newline=None) as stub_output:
+             # Render class header
+-            with open(f"{template_dir}stub_template.jinja2", encoding="utf-8", newline=None) as fp:
+-                class_template = fp.read()
+-                template = jinja_env.from_string(class_template)
+-                stub_output.write(
+-                    template.render(
+-                        class_name=scope[0].upper() + scope[1:],
+-                    )
+-                )
++            stub_output.write(_render_class_header(scope, jinja_env, template_dir))
+ 
+             # Generate method signatures
+             for path, methods in section.items():
+@@ -94,48 +142,6 @@ def generate_stub_modules(spec: dict, scopes: dict, jinja_env: jinja2.Environmen
+                     # Parse params using v3 parser
+                     all_params, metadata = parse_params_v3(endpoint, path_item, spec)
+ 
+-                    # Build method signature
+-                    signature_parts = ["self"]
+-                    defined_params = set()
+-
+-                    # Add required params
+-                    for p, values in return_params(operation, all_params, ["required"]).items():
+-                        defined_params.add(p)
+-                        annotation = _python_type_annotation(values)
+-                        signature_parts.append(f"{_safe_param_name(p)}: {annotation}")
+-
+-                    # Add path params (if not already in required)
+-                    for p, values in return_params(operation, all_params, ["path"]).items():
+-                        if p not in defined_params:
+-                            defined_params.add(p)
+-                            annotation = _python_type_annotation(values)
+-                            signature_parts.append(f"{_safe_param_name(p)}: {annotation}")
+-
+-                    # Catch params referenced in URL but not declared
+-                    for p in re.findall(r"\{(\w+)\}", path):
+-                        if p not in defined_params:
+-                            defined_params.add(p)
+-                            signature_parts.append(f"{_safe_param_name(p)}: str")
+-
+-                    # Add pagination params if perPage exists
+-                    if "perPage" in all_params:
+-                        if operation in REVERSE_PAGINATION:
+-                            signature_parts.append("total_pages: int = 1")
+-                            signature_parts.append("direction: str = 'prev'")
+-                        else:
+-                            signature_parts.append("total_pages: int = 1")
+-                            signature_parts.append("direction: str = 'next'")
+-                        if operation == "getNetworkEvents":
+-                            signature_parts.append("event_log_end_time: Any | None = None")
+-
+-                    # Add optional params explicitly (stubs need full signatures, not **kwargs)
+-                    optional_params = return_params(operation, all_params, ["optional"])
+-                    for p, values in optional_params.items():
+-                        if p not in defined_params:
+-                            annotation = _python_type_annotation(values)
+-                            signature_parts.append(f"{_safe_param_name(p)}: {annotation} = None")
+-
+-                    signature = ", ".join(signature_parts)
+-
+-                    # Write method stub
++                    # Build method signature and write stub
++                    signature = _build_method_signature(operation, all_params, path)
+                     stub_output.write(f"\n    def {operation}({signature}) -> Any: ...\n")

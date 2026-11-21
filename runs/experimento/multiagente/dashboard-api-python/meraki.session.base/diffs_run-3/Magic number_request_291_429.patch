@@ -1,0 +1,22 @@
+diff --git a/meraki/session/base.py b/meraki/session/base.py
+index 64f2a70..23b1580 100644
+--- a/meraki/session/base.py
++++ b/meraki/session/base.py
+@@ -45,6 +45,8 @@ import httpx
+ from meraki.exceptions import APIError, APIResponseError
+ from meraki.response_handler import handle_3xx
+ 
++RATE_LIMIT_STATUS_CODE = 429
++
+ 
+ def params_need_meraki_encoding(params: Any) -> bool:
+     """Return True if params is a dict containing list-of-dict values.
+@@ -288,7 +290,7 @@ class SessionBase(ABC):
+                     except (ValueError, AttributeError):
+                         pass
+                 return result
+-            elif status == 429:
++            elif status == RATE_LIMIT_STATUS_CODE:
+                 if self._smart_flow:
+                     self._smart_flow.on_rate_limited(abs_url)
+                 wait = self._handle_rate_limit(response, metadata, retries)

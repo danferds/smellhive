@@ -1,0 +1,60 @@
+diff --git a/generator/parser_v3.py b/generator/parser_v3.py
+index 7bb7bbd..eb61269 100644
+--- a/generator/parser_v3.py
++++ b/generator/parser_v3.py
+@@ -19,6 +19,27 @@ def clear_cache() -> None:
+     _ref_cache.clear()
+ 
+ 
++def _is_circular_ref(ref: str, _visited: set | None) -> tuple[set, bool]:
++    if _visited is None:
++        _visited = set()
++    if ref in _visited:
++        return _visited, True
++    _visited.add(ref)
++    return _visited, False
++
++
++def _follow_pointer(spec: dict, ref: str) -> dict:
++    parts = ref[2:].split("/")
++    result = spec
++    for part in parts:
++        part = part.replace("~1", "/").replace("~0", "~")
++        if isinstance(result, dict) and part in result:
++            result = result[part]
++        else:
++            raise KeyError(f"Unresolvable $ref: {ref}")
++    return result
++
++
+ def resolve_ref(spec: dict, ref: str, _visited: set | None = None) -> dict:
+     """
+     Resolve a JSON pointer ($ref) within an OpenAPI spec.
+@@ -47,24 +68,12 @@ def resolve_ref(spec: dict, ref: str, _visited: set | None = None) -> dict:
+         return _ref_cache[ref]
+ 
+     # Cycle detection (D-02)
+-    if _visited is None:
+-        _visited = set()
+-
+-    if ref in _visited:
++    _visited, is_circular = _is_circular_ref(ref, _visited)
++    if is_circular:
+         return {}  # Sentinel for circular reference
+ 
+-    _visited.add(ref)
+-
+     # Parse JSON pointer (RFC 6901)
+-    parts = ref[2:].split("/")
+-    result = spec
+-    for part in parts:
+-        # Unescape JSON pointer tokens per RFC 6901
+-        part = part.replace("~1", "/").replace("~0", "~")
+-        if isinstance(result, dict) and part in result:
+-            result = result[part]
+-        else:
+-            raise KeyError(f"Unresolvable $ref: {ref}")
++    result = _follow_pointer(spec, ref)
+ 
+     # If resolved value itself contains $ref, resolve recursively
+     if isinstance(result, dict) and "$ref" in result:

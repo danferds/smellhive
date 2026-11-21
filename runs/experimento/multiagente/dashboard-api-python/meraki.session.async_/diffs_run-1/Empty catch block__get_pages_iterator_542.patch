@@ -1,0 +1,24 @@
+diff --git a/meraki/session/async_.py b/meraki/session/async_.py
+index 329e64f..71a8512 100644
+--- a/meraki/session/async_.py
++++ b/meraki/session/async_.py
+@@ -3,6 +3,7 @@
+ from __future__ import annotations
+ 
+ import asyncio
++import contextlib
+ import json
+ import random
+ import urllib.parse
+@@ -542,9 +543,8 @@ class AsyncRestSession(SessionBase):
+             if request_task is not None and not request_task.done():
+                 request_task.cancel()
+                 try:
+-                    await request_task
+-                except asyncio.CancelledError:
+-                    pass
++                    with contextlib.suppress(asyncio.CancelledError):
++                        await request_task
+                 except Exception:
+                     pass
+             elif request_task is not None and request_task.cancelled() is False:

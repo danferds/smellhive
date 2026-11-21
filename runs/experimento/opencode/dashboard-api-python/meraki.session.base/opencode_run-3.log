@@ -1,0 +1,183 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead meraki/session/base.py[90m [offset=280, limit=25][0m
+[0m→ [0mRead meraki/session/base.py[90m [offset=80, limit=20][0m
+[0m→ [0mRead meraki/session/base.py[90m [offset=96, limit=80][0m
+[0m✱ [0mGrep "_network_delete_retry_wait_time"[90m in . · 4 matches[0m
+[0m✱ [0mGrep "status == 429"[90m in . · 2 matches[0m
+[0m✱ [0mGrep "network_delete_retry_wait_time"[90m in . · 17 matches[0m
+[0m→ [0mRead meraki/session/base.py[90m [limit=50][0m
+[0m→ [0mRead meraki/session/async_.py[90m [limit=15, offset=244][0m
+[0m→ [0mRead meraki/session/async_.py[90m [limit=10, offset=380][0m
+[0m→ [0mRead meraki/session/async_.py[90m [limit=15][0m
+[0m→ [0mRead meraki/session/async_.py[90m [limit=25, offset=14][0m
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
++++ /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
+@@ -45,8 +45,11 @@
+ from meraki.exceptions import APIError, APIResponseError
+ from meraki.response_handler import handle_3xx
+ 
+ 
++HTTP_TOO_MANY_REQUESTS = 429
++
++
+ def params_need_meraki_encoding(params: Any) -> bool:
+     """Return True if params is a dict containing list-of-dict values.
+ 
+     Meraki's array-of-objects query encoding (param[]k1=v1&param[]k2=v2) is only
+
+[0m
+[0m← [0mEdit meraki/session/async_.py
+Index: /tmp/py-smell-1qu2w9kr/worktree/meraki/session/async_.py
+===================================================================
+--- /tmp/py-smell-1qu2w9kr/worktree/meraki/session/async_.py
++++ /tmp/py-smell-1qu2w9kr/worktree/meraki/session/async_.py
+@@ -14,9 +14,9 @@
+ from meraki.common import validate_base_url, validate_user_agent
+ from meraki.config import AIO_MAXIMUM_CONCURRENT_REQUESTS
+ from meraki.exceptions import APIError, SessionInputError
+ from meraki.smart_flow import AsyncOrgRateLimiter
+-from meraki.session.base import SessionBase, apply_meraki_param_encoding
++from meraki.session.base import HTTP_TOO_MANY_REQUESTS, SessionBase, apply_meraki_param_encoding
+ 
+ 
+ class AsyncRestSession(SessionBase):
+     """Asynchronous session using httpx.AsyncClient.
+
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
++++ /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
+@@ -137,9 +137,9 @@
+ self._requests_proxy = requests_proxy
+ self._wait_on_rate_limit = wait_on_rate_limit
+ self._nginx_429_retry_wait_time = nginx_429_retry_wait_time
+ self._action_batch_retry_wait_time = action_batch_retry_wait_time
+-self._network_delete_retry_wait_time = network_delete_retry_wait_time
++self._network_delete_retry_wait = network_delete_retry_wait_time
+ self._retry_4xx_error = retry_4xx_error
+ self._retry_4xx_error_wait_time = retry_4xx_error_wait_time
+ self._maximum_retries = maximum_retries
+ self._simulate = simulate
+
+[0m
+[0m← [0mEdit meraki/session/async_.py
+Index: /tmp/py-smell-1qu2w9kr/worktree/meraki/session/async_.py
+===================================================================
+--- /tmp/py-smell-1qu2w9kr/worktree/meraki/session/async_.py
++++ /tmp/py-smell-1qu2w9kr/worktree/meraki/session/async_.py
+@@ -246,9 +246,9 @@
+             self._smart_flow.learn_from_response(abs_url, parsed_body)
+         except (ValueError, AttributeError):
+             pass
+     return result
+-elif status == 429:
++elif status == HTTP_TOO_MANY_REQUESTS:
+     if self._smart_flow:
+         self._smart_flow.on_rate_limited(abs_url)
+     wait = self._handle_rate_limit_async(response, metadata, retries)
+     await self._sleep(wait)
+
+[0m
+[0m← [0mEdit meraki/session/async_.py
+Index: /tmp/py-smell-1qu2w9kr/worktree/meraki/session/async_.py
+===================================================================
+--- /tmp/py-smell-1qu2w9kr/worktree/meraki/session/async_.py
++++ /tmp/py-smell-1qu2w9kr/worktree/meraki/session/async_.py
+@@ -382,9 +382,9 @@
+     and message_is_dict
+     and "errors" in message
+     and "concurrent" in str(message["errors"][0])
+ ):
+-    wait = random.randint(30, self._network_delete_retry_wait_time)
++    wait = random.randint(30, self._network_delete_retry_wait)
+     if self._logger:
+         self._logger.warning(f"{tag}, {operation} - {status} {reason}, retrying in {wait} seconds")
+     await self._sleep(wait)
+     retries -= 1
+
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
++++ /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
+@@ -174,9 +174,9 @@
+ self._parameters["requests_proxy"] = self._requests_proxy
+ self._parameters["wait_on_rate_limit"] = self._wait_on_rate_limit
+ self._parameters["nginx_429_retry_wait_time"] = self._nginx_429_retry_wait_time
+ self._parameters["action_batch_retry_wait_time"] = self._action_batch_retry_wait_time
+-self._parameters["network_delete_retry_wait_time"] = self._network_delete_retry_wait_time
++self._parameters["network_delete_retry_wait_time"] = self._network_delete_retry_wait
+ self._parameters["retry_4xx_error"] = self._retry_4xx_error
+ self._parameters["retry_4xx_error_wait_time"] = self._retry_4xx_error_wait_time
+ self._parameters["maximum_retries"] = self._maximum_retries
+ self._parameters["simulate"] = self._simulate
+
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
++++ /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
+@@ -290,9 +290,9 @@
+             self._smart_flow.learn_from_response(abs_url, result.json())
+         except (ValueError, AttributeError):
+             pass
+     return result
+-elif status == 429:
++elif status == HTTP_TOO_MANY_REQUESTS:
+     if self._smart_flow:
+         self._smart_flow.on_rate_limited(abs_url)
+     wait = self._handle_rate_limit(response, metadata, retries)
+     self._sleep(wait)
+
+[0m
+[0m← [0mEdit meraki/session/base.py
+Index: /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
+===================================================================
+--- /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
++++ /tmp/py-smell-1qu2w9kr/worktree/meraki/session/base.py
+@@ -448,9 +448,9 @@
+     message: Any,
+ ) -> Optional[float]:
+     """Determine retry wait time for a 4xx error, or None if non-retryable."""
+     if self._is_network_delete_concurrency(metadata, response, message):
+-        return float(random.randint(30, self._network_delete_retry_wait_time))
++        return float(random.randint(30, self._network_delete_retry_wait))
+     if self._is_action_batch_concurrency(message):
+         return float(self._action_batch_retry_wait_time)
+     if self._retry_4xx_error:
+         return float(random.randint(1, self._retry_4xx_error_wait_time))
+
+[0m
+[0m✱ [0mGrep "status == 429"[90m in meraki/session · 0 matches[0m
+[0m✱ [0mGrep "_network_delete_retry_wait_time"[90m in meraki/session · 0 matches[0m
+All references cleaned up. Let me run the unit tests to verify nothing broke:
+[0m
+[0m$ [0mcd /tmp/py-smell-1qu2w9kr/worktree && python -m pytest tests/unit/test_session_base.py -x -q 2>&1 | tail -20
+/app/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+....................                                                     [100%]
+20 passed in 0.05s
+[0m
+All 20 tests pass. Here's a summary of changes:
+
+**`meraki/session/base.py`:**
+1. Added `HTTP_TOO_MANY_REQUESTS = 429` constant at module level (line 48)
+2. Renamed `_network_delete_retry_wait_time` (33 chars) → `_network_delete_retry_wait` (28 chars) — all 3 usages updated
+3. Replaced magic number `429` → `HTTP_TOO_MANY_REQUESTS`
+
+**`meraki/session/async_.py`:**
+1. Imported `HTTP_TOO_MANY_REQUESTS` from base
+2. Replaced `status == 429` → `status == HTTP_TOO_MANY_REQUESTS`
+3. Updated reference to renamed attribute `_network_delete_retry_wait`

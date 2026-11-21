@@ -1,0 +1,23 @@
+diff --git a/meraki/session/base.py b/meraki/session/base.py
+index 291b582..072542f 100644
+--- a/meraki/session/base.py
++++ b/meraki/session/base.py
+@@ -46,6 +46,9 @@ from meraki.exceptions import APIError, APIResponseError
+ from meraki.response_handler import handle_3xx
+ 
+ 
++HTTP_TOO_MANY_REQUESTS = 429
++
++
+ def params_need_meraki_encoding(params: Any) -> bool:
+     """Return True if params is a dict containing list-of-dict values.
+ 
+@@ -288,7 +291,7 @@ class SessionBase(ABC):
+                     except (ValueError, AttributeError):
+                         pass
+                 return result
+-            elif status == 429:
++            elif status == HTTP_TOO_MANY_REQUESTS:
+                 if self._smart_flow:
+                     self._smart_flow.on_rate_limited(abs_url)
+                 wait = self._handle_rate_limit(response, metadata, retries)

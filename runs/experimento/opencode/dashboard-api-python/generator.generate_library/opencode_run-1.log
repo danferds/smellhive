@@ -1,0 +1,182 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead generator/generate_library.py
+Let me check for references to `generate_action_batch_functions`:
+[0m✱ [0mGrep "generate_action_batch_functions"[90m 6 matches[0m
+[0m→ [0mRead tests/generator/test_generator_audit.py[90m [offset=230, limit=20][0m
+[0m
+[0m# [0mTodos
+[•] Fix complex conditional on line 420 (generate_standard_and_async_functions) - extract conditions into boolean vars
+[ ] Rename long identifier generate_action_batch_functions on line 530
+[ ] Add missing default case in generate_action_batch_functions on line 656
+[ ] Fix complex conditional on line 660 (generate_action_batch_functions) - extract conditions into boolean vars
+[ ] Update all references to renamed function
+[0m
+Now I have a clear picture. Let me implement all four fixes:
+**Fix 1**: Extract conditions into boolean variables for the complex conditional on line 420:
+[0m← [0mEdit generator/generate_library.py
+Index: /tmp/py-smell-z1tgk5pl/worktree/generator/generate_library.py
+===================================================================
+--- /tmp/py-smell-z1tgk5pl/worktree/generator/generate_library.py
++++ /tmp/py-smell-z1tgk5pl/worktree/generator/generate_library.py
+@@ -416,9 +416,11 @@
+ elif method == "delete":
+     path_params = return_params(operation, all_params, ["path"])
+ 
+ # Add **kwargs if optional params OR body/query/array params exist (templates use kwargs.items())
+-if return_params(operation, all_params, ["optional"]) or body_params or query_params or array_params:
++has_optional = return_params(operation, all_params, ["optional"])
++has_body_or_query_params = body_params or query_params or array_params
++if has_optional or has_body_or_query_params:
+     definition += ", **kwargs"
+ 
+ # Docstring
+ param_descriptions = list()
+
+[0m
+[0m# [0mTodos
+[✓] Fix complex conditional on line 420 (generate_standard_and_async_functions) - extract conditions into boolean vars
+[•] Rename long identifier generate_action_batch_functions on line 530
+[ ] Add missing default case in generate_action_batch_functions on line 656
+[ ] Fix complex conditional on line 660 (generate_action_batch_functions) - extract conditions into boolean vars
+[ ] Update all references to renamed function
+[0m
+**Fix 2**: Rename the function definition and all references. New name: `gen_action_batch_funcs`:
+[0m← [0mEdit generator/generate_library.py
+Index: /tmp/py-smell-z1tgk5pl/worktree/generator/generate_library.py
+===================================================================
+--- /tmp/py-smell-z1tgk5pl/worktree/generator/generate_library.py
++++ /tmp/py-smell-z1tgk5pl/worktree/generator/generate_library.py
+@@ -284,9 +284,9 @@
+             # Generate API & Asyncio API functions
+             generate_standard_and_async_functions(jinja_env, template_dir, section, output, async_output, spec)
+ 
+             # Generate API action batch functions
+-            generate_action_batch_functions(
++gen_action_batch_funcs(
+                 jinja_env,
+                 template_dir,
+                 section,
+                 batch_output,
+
+[0m
+[0m← [0mEdit tests/generator/test_generator_audit.py
+Index: /tmp/py-smell-z1tgk5pl/worktree/tests/generator/test_generator_audit.py
+===================================================================
+--- /tmp/py-smell-z1tgk5pl/worktree/tests/generator/test_generator_audit.py
++++ /tmp/py-smell-z1tgk5pl/worktree/tests/generator/test_generator_audit.py
+@@ -233,9 +233,9 @@
+ async_output = io.StringIO()
+ batch_output = io.StringIO()
+ 
+ generate_library.generate_standard_and_async_functions(_jinja_env(), TEMPLATE_DIR, section, output, async_output, spec)
+-generate_library.generate_action_batch_functions(
++generate_library.gen_action_batch_funcs(
+     _jinja_env(),
+     TEMPLATE_DIR,
+     section,
+     batch_output,
+
+[0m
+**Fix 3**: Add missing default case to the method conditional:
+[0m→ [0mRead generator/generate_library.py[90m [offset=650, limit=15][0m
+[0m
+[0m← [0mEdit generator/generate_library.py
+Index: /tmp/py-smell-z1tgk5pl/worktree/generator/generate_library.py
+===================================================================
+--- /tmp/py-smell-z1tgk5pl/worktree/generator/generate_library.py
++++ /tmp/py-smell-z1tgk5pl/worktree/generator/generate_library.py
+@@ -656,11 +656,15 @@
+ 
+ # Function body for POST/PUT endpoints
+ if method == "post" or method == "put":
+     body_params = return_params(operation, all_params, ["body"])
++else:
++    body_params = {}
+ 
+ # Add **kwargs if optional params OR body/query/array params exist (batch template uses kwargs.items())
+-if return_params(operation, all_params, ["optional"]) or body_params or query_params or array_params:
++has_optional = return_params(operation, all_params, ["optional"])
++has_body_or_query_params = body_params or query_params or array_params
++if has_optional or has_body_or_query_params:
+     definition += ", **kwargs"
+ 
+ # Docstring
+ param_descriptions = list()
+
+[0m
+[0m# [0mTodos
+[✓] Fix complex conditional on line 420 (generate_standard_and_async_functions) - extract conditions into boolean vars
+[✓] Rename long identifier generate_action_batch_functions on line 530
+[✓] Add missing default case in generate_action_batch_functions on line 656
+[✓] Fix complex conditional on line 660 (generate_action_batch_functions) - extract conditions into boolean vars
+[✓] Update all references to renamed function
+[•] Verify all changes are correct
+[0m
+[0m$ [0mrg "generate_action_batch_functions" --include="*.py"
+error: Found argument '--include' which wasn't expected, or isn't valid in this context
+	Did you mean --include-zero?
+
+USAGE:
+    
+    rg [OPTIONS] PATTERN [PATH ...]
+    rg [OPTIONS] -e PATTERN ... [PATH ...]
+    rg [OPTIONS] -f PATTERNFILE ... [PATH ...]
+    rg [OPTIONS] --files [PATH ...]
+    rg [OPTIONS] --type-list
+    command | rg [OPTIONS] PATTERN
+    rg [OPTIONS] --help
+    rg [OPTIONS] --version
+
+For more information try --help
+[0m
+[0m✱ [0mGrep "generate_action_batch_functions"[90m 1 match[0m
+[0m→ [0mRead generator/generate_library.py[90m [limit=10, offset=285][0m
+[0m→ [0mRead generator/generate_library.py[90m [limit=10, offset=527][0m
+[0m
+[0m← [0mEdit generator/generate_library.py
+Index: /tmp/py-smell-z1tgk5pl/worktree/generator/generate_library.py
+===================================================================
+--- /tmp/py-smell-z1tgk5pl/worktree/generator/generate_library.py
++++ /tmp/py-smell-z1tgk5pl/worktree/generator/generate_library.py
+@@ -528,9 +528,9 @@
+                 output.write("\n\n" + rendered)
+                 async_output.write("\n\n" + rendered)
+ 
+ 
+-def generate_action_batch_functions(
++def gen_action_batch_funcs(
+     jinja_env: jinja2.Environment,
+     template_dir: str,
+     section: dict,
+     batch_output: open,
+
+[0m
+[0m✱ [0mGrep "generate_action_batch_functions"[90m 0 matches[0m
+Let me verify all the changed areas look correct:
+[0m→ [0mRead generator/generate_library.py[90m [offset=416, limit=10][0m
+[0m→ [0mRead generator/generate_library.py[90m [offset=654, limit=15][0m
+[0m→ [0mRead generator/generate_library.py[90m [offset=528, limit=10][0m
+[0m→ [0mRead tests/generator/test_generator_audit.py[90m [limit=10, offset=235][0m
+[0m
+[0m$ [0mpython3 -c "import py_compile; py_compile.compile('generator/generate_library.py', doraise=True)" && echo "OK"
+OK
+[0m
+[0m# [0mTodos
+[✓] Fix complex conditional on line 420 (generate_standard_and_async_functions) - extract conditions into boolean vars
+[✓] Rename long identifier generate_action_batch_functions on line 530
+[✓] Add missing default case in generate_action_batch_functions on line 656
+[✓] Fix complex conditional on line 660 (generate_action_batch_functions) - extract conditions into boolean vars
+[✓] Update all references to renamed function
+[✓] Verify all changes are correct
+[0m
+All four code smells have been resolved:
+
+1. **Complex conditional (line 420)**: Extracted `has_optional` and `has_body_or_query_params` boolean variables to simplify the `if` condition from 4 parts to 2.
+
+2. **Long identifier (line 530)**: Renamed `generate_action_batch_functions` → `gen_action_batch_funcs` (22 chars, down from 31). Updated all call sites in `generate_library.py` and `test_generator_audit.py`.
+
+3. **Missing default (line 656)**: Added an `else` clause (`body_params = {}`) to the `if method == "post" or method == "put"` conditional in `gen_action_batch_funcs`.
+
+4. **Complex conditional (line 660)**: Same extraction pattern as #1 — `has_optional` and `has_body_or_query_params` boolean variables.

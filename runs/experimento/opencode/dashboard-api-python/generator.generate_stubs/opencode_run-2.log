@@ -1,0 +1,163 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead generator/generate_stubs.py
+[0m
+[0m← [0mEdit generator/generate_stubs.py
+Index: /tmp/py-smell-37lpf_j1/worktree/generator/generate_stubs.py
+===================================================================
+--- /tmp/py-smell-37lpf_j1/worktree/generator/generate_stubs.py
++++ /tmp/py-smell-37lpf_j1/worktree/generator/generate_stubs.py
+@@ -57,85 +57,75 @@
+ 
+     return base_type
+ 
+ 
+-def generate_stub_modules(spec: dict, scopes: dict, jinja_env: jinja2.Environment, template_dir: str):
+-    """
+-    Generate .pyi stub modules for each scope.
++def _write_class_header(stub_output, scope, jinja_env, template_dir):
++    with open(f"{template_dir}stub_template.jinja2", encoding="utf-8", newline=None) as fp:
++        class_template = fp.read()
++        template = jinja_env.from_string(class_template)
++        stub_output.write(
++            template.render(
++                class_name=scope[0].upper() + scope[1:],
++            )
++        )
+ 
+-    Args:
+-        spec: Full OpenAPI spec dict
+-        scopes: Dict of scope name -> {path: {method: endpoint}}
+-        jinja_env: Jinja2 environment
+-        template_dir: Directory containing templates (empty string if cwd)
+-    """
+-    for scope in scopes:
+-        section = scopes[scope]
+ 
+-        # cwd-relative, matching the .py writers in generate_modules()
+-        with open(f"meraki/api/{scope}.pyi", "w", encoding="utf-8", newline=None) as stub_output:
+-            # Render class header
+-            with open(f"{template_dir}stub_template.jinja2", encoding="utf-8", newline=None) as fp:
+-                class_template = fp.read()
+-                template = jinja_env.from_string(class_template)
+-                stub_output.write(
+-                    template.render(
+-                        class_name=scope[0].upper() + scope[1:],
+-                    )
+-                )
++def _add_pagination_params(signature_parts, all_params, operation):
++    if "perPage" not in all_params:
++        return
++    if operation in REVERSE_PAGINATION:
++        signature_parts.append("total_pages: int = 1")
++        signature_parts.append("direction: str = 'prev'")
++    else:
++        signature_parts.append("total_pages: int = 1")
++        signature_parts.append("direction: str = 'next'")
++    if operation == "getNetworkEvents":
++        signature_parts.append("event_log_end_time: Any | None = None")
+ 
+-            # Generate method signatures
+-            for path, methods in section.items():
+-                for method, endpoint in methods.items():
+-                    operation = endpoint["operationId"]
+ 
+-                    # Get path_item from spec
+-                    path_item = spec["paths"][path]
++def _build_method_signature(endpoint, path, operation, all_params):
++    signature_parts = ["self"]
++    defined_params = set()
+ 
+-                    # Parse params using v3 parser
+-                    all_params, metadata = parse_params_v3(endpoint, path_item, spec)
++    for p, values in return_params(operation, all_params, ["required"]).items():
++        defined_params.add(p)
++        annotation = _python_type_annotation(values)
++        signature_parts.append(f"{_safe_param_name(p)}: {annotation}")
+ 
+-                    # Build method signature
+-                    signature_parts = ["self"]
+-                    defined_params = set()
++    for p, values in return_params(operation, all_params, ["path"]).items():
++        if p not in defined_params:
++            defined_params.add(p)
++            annotation = _python_type_annotation(values)
++            signature_parts.append(f"{_safe_param_name(p)}: {annotation}")
+ 
+-                    # Add required params
+-                    for p, values in return_params(operation, all_params, ["required"]).items():
+-                        defined_params.add(p)
+-                        annotation = _python_type_annotation(values)
+-                        signature_parts.append(f"{_safe_param_name(p)}: {annotation}")
++    for p in re.findall(r"\{(\w+)\}", path):
++        if p not in defined_params:
++            defined_params.add(p)
++            signature_parts.append(f"{_safe_param_name(p)}: str")
+ 
+-                    # Add path params (if not already in required)
+-                    for p, values in return_params(operation, all_params, ["path"]).items():
+-                        if p not in defined_params:
+-                            defined_params.add(p)
+-                            annotation = _python_type_annotation(values)
+-                            signature_parts.append(f"{_safe_param_name(p)}: {annotation}")
++    _add_pagination_params(signature_parts, all_params, operation)
+ 
+-                    # Catch params referenced in URL but not declared
+-                    for p in re.findall(r"\{(\w+)\}", path):
+-                        if p not in defined_params:
+-                            defined_params.add(p)
+-                            signature_parts.append(f"{_safe_param_name(p)}: str")
++    optional_params = return_params(operation, all_params, ["optional"])
++    for p, values in optional_params.items():
++        if p not in defined_params:
++            annotation = _python_type_annotation(values)
++            signature_parts.append(f"{_safe_param_name(p)}: {annotation} = None")
+ 
+-                    # Add pagination params if perPage exists
+-                    if "perPage" in all_params:
+-                        if operation in REVERSE_PAGINATION:
+-                            signature_parts.append("total_pages: int = 1")
+-                            signature_parts.append("direction: str = 'prev'")
+-                        else:
+-                            signature_parts.append("total_pages: int = 1")
+-                            signature_parts.append("direction: str = 'next'")
+-                        if operation == "getNetworkEvents":
+-                            signature_parts.append("event_log_end_time: Any | None = None")
++    return ", ".join(signature_parts)
+ 
+-                    # Add optional params explicitly (stubs need full signatures, not **kwargs)
+-                    optional_params = return_params(operation, all_params, ["optional"])
+-                    for p, values in optional_params.items():
+-                        if p not in defined_params:
+-                            annotation = _python_type_annotation(values)
+-                            signature_parts.append(f"{_safe_param_name(p)}: {annotation} = None")
+ 
+-                    signature = ", ".join(signature_parts)
++def generate_stub_modules(spec: dict, scopes: dict, jinja_env: jinja2.Environment, template_dir: str):
++    for scope in scopes:
++        section = scopes[scope]
+ 
+-                    # Write method stub
++        with open(f"meraki/api/{scope}.pyi", "w", encoding="utf-8", newline=None) as stub_output:
++            _write_class_header(stub_output, scope, jinja_env, template_dir)
++
++            for path, methods in section.items():
++                for method, endpoint in methods.items():
++                    operation = endpoint["operationId"]
++                    path_item = spec["paths"][path]
++                    all_params, metadata = parse_params_v3(endpoint, path_item, spec)
++
++                    signature = _build_method_signature(endpoint, path, operation, all_params)
++
+                     stub_output.write(f"\n    def {operation}({signature}) -> Any: ...\n")
+
+[0m
+[0m→ [0mRead generator/generate_stubs.py
+Refactored `generate_stub_modules` from 74 lines down to 16 by extracting three helper methods:
+
+- **`_write_class_header`** (line 61) — template reading and rendering
+- **`_add_pagination_params`** (line 72) — pagination parameter addition
+- **`_build_method_signature`** (line 85) — full signature construction
+
+The original logic and call sequence are preserved exactly. `generate_stub_modules` (line 116) now orchestrates calls to these helpers instead of containing all logic inline.

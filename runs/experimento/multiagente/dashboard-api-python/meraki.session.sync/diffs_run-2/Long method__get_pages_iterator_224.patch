@@ -1,0 +1,148 @@
+diff --git a/meraki/session/sync.py b/meraki/session/sync.py
+index 50432f7..9f5d671 100644
+--- a/meraki/session/sync.py
++++ b/meraki/session/sync.py
+@@ -28,6 +28,35 @@ class PageConfig:
+     event_log_end_time: Optional[str] = None
+ 
+ 
++def _parse_total_pages(total_pages):
++    if isinstance(total_pages, str) and total_pages.lower() == "all":
++        return -1
++    elif isinstance(total_pages, str) and total_pages.isnumeric():
++        return int(total_pages)
++    elif not isinstance(total_pages, int):
++        raise SessionInputError(
++            "total_pages",
++            total_pages,
++            "total_pages must be either an integer or 'all' as a string (remember to add the quotation marks).",
++            None,
++        )
++    return total_pages
++
++
++def _extract_return_items(results, direction):
++    return_items = []
++    if isinstance(results, list):
++        return_items = results
++    elif isinstance(results, dict) and "items" in results:
++        return_items = results["items"]
++    elif isinstance(results, dict):
++        if direction == "next":
++            return_items = results["events"][::-1]
++        else:
++            return_items = results["events"]
++    return return_items
++
++
+ class RestSession(SessionBase):
+     """Synchronous session using httpx.Client.
+ 
+@@ -229,6 +258,31 @@ class RestSession(SessionBase):
+             return self._get_pages_iterator(metadata, url, params, total_pages, direction, None)
+         return self._get_pages_legacy(metadata, url, params, PageConfig(total_pages, direction, None))
+ 
++    def _process_next_link(self, metadata, links, event_log_end_time):
++        """Process next-direction link. Returns (url, should_break, no_more)."""
++        if "next" not in links:
++            return None, False, True
++        if metadata["operation"] == "getNetworkEvents":
++            starting_after = urllib.parse.unquote(str(links["next"]["url"]).split("startingAfter=")[1])
++            delta = datetime.now(timezone.utc) - datetime.fromisoformat(starting_after)
++            if delta.total_seconds() < 300:
++                return None, True, False
++            if event_log_end_time and starting_after > event_log_end_time:
++                return None, True, False
++        metadata["page"] += 1
++        return links["next"]["url"], False, False
++
++    def _process_prev_link(self, metadata, links):
++        """Process prev-direction link. Returns (url, should_break, no_more)."""
++        if "prev" not in links:
++            return None, False, True
++        if metadata["operation"] == "getNetworkEvents":
++            ending_before = urllib.parse.unquote(str(links["prev"]["url"]).split("endingBefore=")[1])
++            if ending_before < "2014-01-01":
++                return None, True, False
++        metadata["page"] += 1
++        return links["prev"]["url"], False, False
++
+     def _get_pages_iterator(
+         self,
+         metadata,
+@@ -238,17 +292,7 @@ class RestSession(SessionBase):
+         direction="next",
+         event_log_end_time=None,
+     ):
+-        if isinstance(total_pages, str) and total_pages.lower() == "all":
+-            total_pages = -1
+-        elif isinstance(total_pages, str) and total_pages.isnumeric():
+-            total_pages = int(total_pages)
+-        elif not isinstance(total_pages, int):
+-            raise SessionInputError(
+-                "total_pages",
+-                total_pages,
+-                "total_pages must be either an integer or 'all' as a string (remember to add the quotation marks).",
+-                None,
+-            )
++        total_pages = _parse_total_pages(total_pages)
+         metadata["page"] = 1
+ 
+         response = self.request(metadata, "GET", url, params=params)
+@@ -263,48 +307,19 @@ class RestSession(SessionBase):
+             results = response.json()
+             links = response.links
+ 
+-            # GET the subsequent page
+-            if direction == "next" and "next" in links:
+-                # Prevent getNetworkEvents from infinite loop as time goes forward
+-                if metadata["operation"] == "getNetworkEvents":
+-                    starting_after = urllib.parse.unquote(str(links["next"]["url"]).split("startingAfter=")[1])
+-                    delta = datetime.now(timezone.utc) - datetime.fromisoformat(starting_after)
+-                    # Break out of loop if startingAfter returned from next link is within 5 minutes of current time
+-                    if delta.total_seconds() < 300:
+-                        break
+-                    # Or if the next page is past the specified window's end time
+-                    elif event_log_end_time and starting_after > event_log_end_time:
+-                        break
+-
+-                metadata["page"] += 1
+-                nextlink = links["next"]["url"]
+-            elif direction == "prev" and "prev" in links:
+-                # Prevent getNetworkEvents from infinite loop as time goes backward (to epoch 0)
+-                if metadata["operation"] == "getNetworkEvents":
+-                    ending_before = urllib.parse.unquote(str(links["prev"]["url"]).split("endingBefore=")[1])
+-                    # Break out of loop if endingBefore returned from prev link is before 2014
+-                    if ending_before < "2014-01-01":
+-                        break
+-
+-                metadata["page"] += 1
+-                nextlink = links["prev"]["url"]
++            if direction == "next":
++                nextlink, should_break, no_more_pages = self._process_next_link(metadata, links, event_log_end_time)
+             else:
++                nextlink, should_break, no_more_pages = self._process_prev_link(metadata, links)
++
++            if should_break:
++                break
++            if no_more_pages:
+                 total_pages = 1
+ 
+             response.close()
+ 
+-            return_items = []
+-            # Just prepare the list
+-            if isinstance(results, list):
+-                return_items = results
+-            elif isinstance(results, dict) and "items" in results:
+-                return_items = results["items"]
+-            # For event log endpoint
+-            elif isinstance(results, dict):
+-                if direction == "next":
+-                    return_items = results["events"][::-1]
+-                else:
+-                    return_items = results["events"]
++            return_items = _extract_return_items(results, direction)
+ 
+             for item in return_items:
+                 yield item

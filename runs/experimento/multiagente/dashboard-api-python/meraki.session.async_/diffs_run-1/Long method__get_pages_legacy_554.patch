@@ -1,0 +1,147 @@
+diff --git a/meraki/session/async_.py b/meraki/session/async_.py
+index 71a8512..cf8e662 100644
+--- a/meraki/session/async_.py
++++ b/meraki/session/async_.py
+@@ -555,19 +555,12 @@ class AsyncRestSession(SessionBase):
+                 except Exception:
+                     pass
+ 
+-    async def _get_pages_legacy(
+-        self,
+-        metadata,
+-        url,
+-        params=None,
+-        total_pages=-1,
+-        direction="next",
+-        event_log_end_time=None,
+-    ):
++    @staticmethod
++    def _validate_total_pages(total_pages):
+         if isinstance(total_pages, str) and total_pages.lower() == "all":
+-            total_pages = -1
++            return -1
+         elif isinstance(total_pages, str) and total_pages.isnumeric():
+-            total_pages = int(total_pages)
++            return int(total_pages)
+         elif not isinstance(total_pages, int):
+             raise SessionInputError(
+                 "total_pages",
+@@ -575,6 +568,61 @@ class AsyncRestSession(SessionBase):
+                 "total_pages must be either an integer or 'all' as a string (remember to add the quotation marks).",
+                 None,
+             )
++        return total_pages
++
++    async def _get_next_legacy_link_next(self, links, metadata, event_log_end_time):
++        if metadata["operation"] == "getNetworkEvents":
++            starting_after = urllib.parse.unquote(str(links["next"]["url"]).split("startingAfter=")[1])
++            delta = datetime.now(timezone.utc) - datetime.fromisoformat(starting_after)
++            if delta.total_seconds() < 300:
++                return None, True
++            elif event_log_end_time and starting_after > event_log_end_time:
++                return None, True
++        metadata["page"] += 1
++        return links["next"]["url"], False
++
++    async def _get_next_legacy_link_prev(self, links, metadata):
++        if metadata["operation"] == "getNetworkEvents":
++            ending_before = urllib.parse.unquote(str(links["prev"]["url"]).split("endingBefore=")[1])
++            if ending_before < "2014-01-01":
++                return None, True
++        metadata["page"] += 1
++        return links["prev"]["url"], False
++
++    def _merge_legacy_results(self, results, response, direction):
++        if isinstance(results, list):
++            results.extend(response.json())
++        elif isinstance(results, dict):
++            json_response = response.json()
++            if "items" in results:
++                results["items"].extend(json_response["items"])
++                if "meta" in results:
++                    results["meta"]["counts"]["items"]["remaining"] = json_response["meta"]["counts"]["items"]["remaining"]
++            else:
++                self._merge_legacy_event_log_results(results, json_response, direction)
++
++    def _merge_legacy_event_log_results(self, results, json_response, direction):
++        start = json_response["pageStartAt"]
++        end = json_response["pageEndAt"]
++        events = json_response["events"]
++        if direction == "next":
++            events = events[::-1]
++        if start < results["pageStartAt"]:
++            results["pageStartAt"] = start
++        if end > results["pageEndAt"]:
++            results["pageEndAt"] = end
++        results["events"].extend(events)
++
++    async def _get_pages_legacy(
++        self,
++        metadata,
++        url,
++        params=None,
++        total_pages=-1,
++        direction="next",
++        event_log_end_time=None,
++    ):
++        total_pages = self._validate_total_pages(total_pages)
+         metadata["page"] = 1
+ 
+         response = await self.request(metadata, "GET", url, params=params)
+@@ -595,50 +643,18 @@ class AsyncRestSession(SessionBase):
+         while total_pages != 1:
+             # GET the subsequent page
+             if direction == "next" and "next" in links:
+-                # Prevent getNetworkEvents from infinite loop as time goes forward
+-                if metadata["operation"] == "getNetworkEvents":
+-                    starting_after = urllib.parse.unquote(str(links["next"]["url"]).split("startingAfter=")[1])
+-                    delta = datetime.now(timezone.utc) - datetime.fromisoformat(starting_after)
+-                    if delta.total_seconds() < 300:
+-                        break
+-                    elif event_log_end_time and starting_after > event_log_end_time:
+-                        break
+-
+-                metadata["page"] += 1
+-                nextlink = links["next"]["url"]
++                nextlink, should_break = await self._get_next_legacy_link_next(links, metadata, event_log_end_time)
+             elif direction == "prev" and "prev" in links:
+-                if metadata["operation"] == "getNetworkEvents":
+-                    ending_before = urllib.parse.unquote(str(links["prev"]["url"]).split("endingBefore=")[1])
+-                    if ending_before < "2014-01-01":
+-                        break
+-
+-                metadata["page"] += 1
+-                nextlink = links["prev"]["url"]
++                nextlink, should_break = await self._get_next_legacy_link_prev(links, metadata)
+             else:
+                 break
+ 
++            if should_break:
++                break
++
+             response = await self.request(metadata, "GET", nextlink)
+             links = response.links
+-            if isinstance(results, list):
+-                results.extend(response.json())
+-            elif isinstance(results, dict) and "items" in results:
+-                json_response = response.json()
+-                results["items"].extend(json_response["items"])
+-                if "meta" in results:
+-                    results["meta"]["counts"]["items"]["remaining"] = json_response["meta"]["counts"]["items"]["remaining"]
+-            # For event log endpoint
+-            elif isinstance(results, dict):
+-                json_response = response.json()
+-                start = json_response["pageStartAt"]
+-                end = json_response["pageEndAt"]
+-                events = json_response["events"]
+-                if direction == "next":
+-                    events = events[::-1]
+-                if start < results["pageStartAt"]:
+-                    results["pageStartAt"] = start
+-                if end > results["pageEndAt"]:
+-                    results["pageEndAt"] = end
+-                results["events"].extend(events)
++            self._merge_legacy_results(results, response, direction)
+ 
+             await response.aclose()
+             total_pages = total_pages - 1

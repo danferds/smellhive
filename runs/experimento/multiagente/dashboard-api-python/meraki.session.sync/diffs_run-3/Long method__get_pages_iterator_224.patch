@@ -1,0 +1,137 @@
+diff --git a/meraki/session/sync.py b/meraki/session/sync.py
+index 9e28a13..474c9bc 100644
+--- a/meraki/session/sync.py
++++ b/meraki/session/sync.py
+@@ -19,6 +19,62 @@ from meraki.smart_flow import OrgRateLimiter
+ from meraki.session.base import SessionBase, apply_meraki_param_encoding
+ 
+ 
++def _validate_total_pages(total_pages):
++    if isinstance(total_pages, str) and total_pages.lower() == "all":
++        total_pages = -1
++    elif isinstance(total_pages, str) and total_pages.isnumeric():
++        total_pages = int(total_pages)
++    elif not isinstance(total_pages, int):
++        raise SessionInputError(
++            "total_pages",
++            total_pages,
++            "total_pages must be either an integer or 'all' as a string (remember to add the quotation marks).",
++            None,
++        )
++    return total_pages
++
++
++def _check_network_events_next(metadata, links, event_log_end_time):
++    """Check if we should break out of the pagination loop for network events (next direction)."""
++    if metadata["operation"] == "getNetworkEvents":
++        starting_after = urllib.parse.unquote(str(links["next"]["url"]).split("startingAfter=")[1])
++        delta = datetime.now(timezone.utc) - datetime.fromisoformat(starting_after)
++        # Break out of loop if startingAfter returned from next link is within 5 minutes of current time
++        if delta.total_seconds() < 300:
++            return True
++        # Or if the next page is past the specified window's end time
++        elif event_log_end_time and starting_after > event_log_end_time:
++            return True
++    return False
++
++
++def _check_network_events_prev(metadata, links):
++    """Check if we should break out of the pagination loop for network events (prev direction)."""
++    if metadata["operation"] == "getNetworkEvents":
++        ending_before = urllib.parse.unquote(str(links["prev"]["url"]).split("endingBefore=")[1])
++        # Break out of loop if endingBefore returned from prev link is before 2014
++        if ending_before < "2014-01-01":
++            return True
++    return False
++
++
++def _extract_items_from_results(results, direction):
++    """Extract the list of items from a paginated response."""
++    return_items = []
++    # Just prepare the list
++    if isinstance(results, list):
++        return_items = results
++    elif isinstance(results, dict) and "items" in results:
++        return_items = results["items"]
++    # For event log endpoint
++    elif isinstance(results, dict):
++        if direction == "next":
++            return_items = results["events"][::-1]
++        else:
++            return_items = results["events"]
++    return return_items
++
++
+ @dataclass(frozen=True)
+ class PageConfig:
+     total_pages: int = -1
+@@ -239,17 +295,7 @@ class RestSession(SessionBase):
+         direction="next",
+         event_log_end_time=None,
+     ):
+-        if isinstance(total_pages, str) and total_pages.lower() == "all":
+-            total_pages = -1
+-        elif isinstance(total_pages, str) and total_pages.isnumeric():
+-            total_pages = int(total_pages)
+-        elif not isinstance(total_pages, int):
+-            raise SessionInputError(
+-                "total_pages",
+-                total_pages,
+-                "total_pages must be either an integer or 'all' as a string (remember to add the quotation marks).",
+-                None,
+-            )
++        total_pages = _validate_total_pages(total_pages)
+         metadata["page"] = 1
+ 
+         response = self.request(metadata, "GET", url, params=params)
+@@ -266,26 +312,14 @@ class RestSession(SessionBase):
+ 
+             # GET the subsequent page
+             if direction == "next" and "next" in links:
+-                # Prevent getNetworkEvents from infinite loop as time goes forward
+-                if metadata["operation"] == "getNetworkEvents":
+-                    starting_after = urllib.parse.unquote(str(links["next"]["url"]).split("startingAfter=")[1])
+-                    delta = datetime.now(timezone.utc) - datetime.fromisoformat(starting_after)
+-                    # Break out of loop if startingAfter returned from next link is within 5 minutes of current time
+-                    if delta.total_seconds() < 300:
+-                        break
+-                    # Or if the next page is past the specified window's end time
+-                    elif event_log_end_time and starting_after > event_log_end_time:
+-                        break
++                if _check_network_events_next(metadata, links, event_log_end_time):
++                    break
+ 
+                 metadata["page"] += 1
+                 nextlink = links["next"]["url"]
+             elif direction == "prev" and "prev" in links:
+-                # Prevent getNetworkEvents from infinite loop as time goes backward (to epoch 0)
+-                if metadata["operation"] == "getNetworkEvents":
+-                    ending_before = urllib.parse.unquote(str(links["prev"]["url"]).split("endingBefore=")[1])
+-                    # Break out of loop if endingBefore returned from prev link is before 2014
+-                    if ending_before < "2014-01-01":
+-                        break
++                if _check_network_events_prev(metadata, links):
++                    break
+ 
+                 metadata["page"] += 1
+                 nextlink = links["prev"]["url"]
+@@ -294,18 +328,7 @@ class RestSession(SessionBase):
+ 
+             response.close()
+ 
+-            return_items = []
+-            # Just prepare the list
+-            if isinstance(results, list):
+-                return_items = results
+-            elif isinstance(results, dict) and "items" in results:
+-                return_items = results["items"]
+-            # For event log endpoint
+-            elif isinstance(results, dict):
+-                if direction == "next":
+-                    return_items = results["events"][::-1]
+-                else:
+-                    return_items = results["events"]
++            return_items = _extract_items_from_results(results, direction)
+ 
+             for item in return_items:
+                 yield item
