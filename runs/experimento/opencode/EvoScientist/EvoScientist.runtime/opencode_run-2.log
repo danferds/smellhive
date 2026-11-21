@@ -1,0 +1,47 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/runtime.py[90m [offset=335, limit=25][0m
+[0m→ [0mRead EvoScientist/runtime.py[90m [limit=15, offset=1][0m
+[0m→ [0mRead EvoScientist/runtime.py[90m [limit=15, offset=310][0m
+[0m✱ [0mGlob "**/setup.py"[90m 0 matches[0m
+[0m✱ [0mGlob "**/pyproject.toml"[90m 1 match[0m
+[0m✱ [0mGlob "**/setup.cfg"[90m 0 matches[0m
+[0m→ [0mRead pyproject.toml
+[0m✱ [0mGrep "_get_running_loop|get_running_loop"[90m in . · 46 matches[0m
+[0m→ [0mRead EvoScientist/runtime.py[90m [limit=20, offset=325][0m
+[0m→ [0mRead EvoScientist/runtime.py[90m [limit=25, offset=15][0m
+[0m
+[0m← [0mEdit EvoScientist/runtime.py
+Index: /tmp/py-smell-e6ob3ata/worktree/EvoScientist/runtime.py
+===================================================================
+--- /tmp/py-smell-e6ob3ata/worktree/EvoScientist/runtime.py
++++ /tmp/py-smell-e6ob3ata/worktree/EvoScientist/runtime.py
+@@ -337,13 +337,9 @@
+ blocking it would freeze that frontend even if it is not the owned loop.
+ ``on_submitted`` may retain the handle for cross-thread cancellation;
+ it runs after submission and before this method starts blocking.
+ """
+-try:
+-    asyncio.get_running_loop()
+-except RuntimeError:
+-    pass
+-else:
++if asyncio.events._get_running_loop() is not None:
+     raise AsyncRuntimeError(
+         "run_sync() cannot block a running event loop; use "
+         "`await runtime.run_async(...)` instead"
+     )
+
+[0m
+[0m→ [0mRead EvoScientist/runtime.py[90m [limit=20, offset=325][0m
+Let me verify the refactoring preserves behavior by running the relevant tests:
+[0m
+[0m$ [0mcd /tmp/py-smell-e6ob3ata/worktree && python -c "import asyncio; print(asyncio.events._get_running_loop())"
+None
+[0m
+[0m$ [0mcd /tmp/py-smell-e6ob3ata/worktree && python -m pytest tests/test_runtime.py -x -q 2>&1 | tail -20
+...............................                                          [100%]
+31 passed in 0.45s
+[0m
+All 31 tests pass. The refactoring replaces the `try/except RuntimeError: pass/else: raise` pattern with `if asyncio.events._get_running_loop() is not None: raise` at `EvoScientist/runtime.py:341`. This is semantically identical: `_get_running_loop()` returns `None` when no loop is running (rather than raising `RuntimeError`), so the `if` condition triggers the same error when a loop IS running.

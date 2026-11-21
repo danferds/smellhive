@@ -1,0 +1,45 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/memory/agents/memory_worker.py
+[0m✱ [0mGrep "class MemorySourceType"[90m in . · 1 match[0m
+[0m→ [0mRead EvoScientist/memory/types.py[90m [offset=25, limit=15][0m
+The `match` statements in `_title` and `_finish_instruction` are technically exhaustive (only 2 enum variants), but DPy wants an explicit default. I'll add `case _: return ""` to both.
+[0m
+[0m← [0mEdit EvoScientist/memory/agents/memory_worker.py
+Index: /tmp/py-smell-f7rs3l1c/worktree/EvoScientist/memory/agents/memory_worker.py
+===================================================================
+--- /tmp/py-smell-f7rs3l1c/worktree/EvoScientist/memory/agents/memory_worker.py
++++ /tmp/py-smell-f7rs3l1c/worktree/EvoScientist/memory/agents/memory_worker.py
+@@ -103,8 +103,10 @@
+         case MemorySourceType.TURN:
+             return "You handle memory after the latest orchestrator turn."
+         case MemorySourceType.SUBAGENT:
+             return "You handle memory after a subagent run."
++        case _:
++            return ""
+ 
+ def _review_scope(self) -> str:
+     match self.source_type:
+         case MemorySourceType.TURN:
+
+[0m
+[0m← [0mEdit EvoScientist/memory/agents/memory_worker.py
+Index: /tmp/py-smell-f7rs3l1c/worktree/EvoScientist/memory/agents/memory_worker.py
+===================================================================
+--- /tmp/py-smell-f7rs3l1c/worktree/EvoScientist/memory/agents/memory_worker.py
++++ /tmp/py-smell-f7rs3l1c/worktree/EvoScientist/memory/agents/memory_worker.py
+@@ -310,8 +310,10 @@
+                     "`/memories/profile/...` file with a small deduplicated "
+                     "bullet under an existing heading. When no durable profile "
+                     "update is warranted, finish without file changes."
+                 )
++            case _:
++                return ""
+ 
+ 
+ def _memory_worker_system_prompt(
+     source_type: MemorySourceType,
+
+[0m
+Both default cases have been added. The `case _: return ""` branches handle any future `MemorySourceType` variants that aren't `TURN` or `SUBAGENT`, and the empty string is naturally filtered out by the `if section` guard in `build()`.

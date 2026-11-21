@@ -1,0 +1,48 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/backends.py[90m [offset=680, limit=30][0m
+[0m→ [0mRead EvoScientist/backends.py[90m [limit=15, offset=670][0m
+I'll extract the complex conditional into a small helper function to simplify the condition in `_split_command_segments`.
+[0m
+[0m← [0mEdit EvoScientist/backends.py
+Index: /tmp/py-smell-ww7umih2/worktree/EvoScientist/backends.py
+===================================================================
+--- /tmp/py-smell-ww7umih2/worktree/EvoScientist/backends.py
++++ /tmp/py-smell-ww7umih2/worktree/EvoScientist/backends.py
+@@ -684,9 +684,9 @@
+ or newline also declines (a safe extra prompt, never a bypass). Quote/escape
+ awareness is intentionally not attempted — that fragility caused the original
+ chaining gap.
+ """
+-if "$(" in command or "`" in command or "\n" in command or "\r" in command:
++if _has_unsafe_token(command):
+     return None
+ boundaries = {"&&", "||", ";", "|", "&", "(", ")"}
+ segments: list[str] = []
+ seg_start = 0
+
+[0m
+Now I'll add the helper function just before `_split_command_segments`:
+[0m← [0mEdit EvoScientist/backends.py
+Index: /tmp/py-smell-ww7umih2/worktree/EvoScientist/backends.py
+===================================================================
+--- /tmp/py-smell-ww7umih2/worktree/EvoScientist/backends.py
++++ /tmp/py-smell-ww7umih2/worktree/EvoScientist/backends.py
+@@ -667,8 +667,12 @@
+     flush_segment()
+     return base_commands
+ 
+ 
++def _has_unsafe_token(command: str) -> bool:
++    return "$(" in command or "`" in command or "\n" in command or "\r" in command
++
++
+ def _split_command_segments(command: str) -> list[str] | None:
+     """Split a compound command into raw segment strings on command boundaries.
+ 
+     Quote-aware (via ``_shell_token_spans``). Boundaries are ``;`` ``&&`` ``||``
+
+[0m
+[0m→ [0mRead EvoScientist/backends.py[90m [limit=40, offset=670][0m
+Done. The complex conditional on line 688 has been refactored by extracting the four conditions into a helper function `_has_unsafe_token`. The `if` in `_split_command_segments` now has a single condition, resolving the code smell.

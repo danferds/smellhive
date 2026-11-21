@@ -1,0 +1,117 @@
+diff --git a/EvoScientist/EvoScientist.py b/EvoScientist/EvoScientist.py
+index 212d4ba..cafb6af 100644
+--- a/EvoScientist/EvoScientist.py
++++ b/EvoScientist/EvoScientist.py
+@@ -441,6 +441,56 @@ def _fold_expert_subagents(subs: list[dict], tool_registry: dict) -> None:
+         subs.append(spec)
+ 
+ 
++def _build_async_agent_specs(
++    subs: list,
++    async_specs: dict[str, str],
++    tool_registry: dict,
++    cfg,
++) -> tuple[list, dict]:
++    """Swap async sub-agents to AsyncSubAgent specs, resolve the rest in-process."""
++    from deepagents import AsyncSubAgent
++
++    from .langgraph_dev.sdk import langgraph_dev_url
++    from .utils import resolve_subagent_tools
++
++    dev_url = langgraph_dev_url(cfg)
++    out = []
++    agent_specs: dict[str, AsyncSubAgent] = {}
++    for s in subs:
++        name = s.get("name")
++        if name in async_specs:
++            spec = AsyncSubAgent(
++                name=name,
++                description=async_specs[name],
++                graph_id=name,
++                url=dev_url,
++            )
++            agent_specs[name] = spec
++            out.append(spec)
++        else:
++            resolve_subagent_tools(s, tool_registry)
++            s.pop("_async", None)
++            out.append(s)
++    return out, agent_specs
++
++
++def _apply_async_watcher_and_patches(
++    agent_specs: dict,
++    middleware: list | None,
++) -> None:
++    """Append AsyncWatcherMiddleware and patch model passthrough when async specs exist."""
++    if agent_specs and middleware is not None:
++        from .cli import async_notifier
++        from .middleware.async_watcher import AsyncWatcherMiddleware
++
++        middleware.append(AsyncWatcherMiddleware(agent_specs, notifier=async_notifier))
++
++    if agent_specs:
++        from .llm.patches import _patch_deepagents_model_passthrough
++
++        _patch_deepagents_model_passthrough()
++
++
+ def _maybe_swap_async_subagents(
+     subs: list,
+     middleware: list | None = None,
+@@ -511,53 +561,9 @@ def _maybe_swap_async_subagents(
+             s.pop("_async", None)
+         return subs
+ 
+-    from deepagents import AsyncSubAgent
++    out, agent_specs = _build_async_agent_specs(subs, async_specs, tool_registry, cfg)
+ 
+-    from .langgraph_dev.sdk import langgraph_dev_url
+-
+-    # Self-dispatch target. Resolved through ``langgraph_dev_url`` so it tracks
+-    # both ``langgraph_dev_port`` and ``langgraph_dev_host`` — a wildcard bind
+-    # maps back to loopback, a pinned interface is honored verbatim.
+-    dev_url = langgraph_dev_url(cfg)
+-    out = []
+-    agent_specs: dict[str, AsyncSubAgent] = {}
+-    # MCP tools routed to async sub-agents (via ``expose_to: <name>`` in
+-    # mcp.yaml) ARE delivered — the deployed factory
+-    # ``subagents/_factory.py:build_async_subagent_graph`` loads its own MCP
+-    # connection per server (cost: one extra MCP server subprocess per
+-    # exposed server, since stdio transports can't share across processes).
+-    for s in subs:
+-        name = s.get("name")
+-        if name in async_specs:
+-            spec = AsyncSubAgent(
+-                name=name,
+-                description=async_specs[name],
+-                graph_id=name,
+-                url=dev_url,
+-            )
+-            agent_specs[name] = spec
+-            out.append(spec)
+-        else:
+-            resolve_subagent_tools(s, tool_registry)
+-            s.pop("_async", None)
+-            out.append(s)
+-
+-    if agent_specs and middleware is not None:
+-        from .cli import async_notifier
+-        from .middleware.async_watcher import AsyncWatcherMiddleware
+-
+-        # Composition root wires the concrete notifier port into the middleware;
+-        # the middleware itself never imports the CLI layer.
+-        middleware.append(AsyncWatcherMiddleware(agent_specs, notifier=async_notifier))
+-
+-    # Forward the CLI's live (model, provider) into deepagents'
+-    # start/update_async_task tool calls so the deployed graph can
+-    # re-resolve its chat model per run via ConfigurableModelMiddleware.
+-    # Idempotent — safe to call on every CLI startup.
+-    if agent_specs:
+-        from .llm.patches import _patch_deepagents_model_passthrough
+-
+-        _patch_deepagents_model_passthrough()
++    _apply_async_watcher_and_patches(agent_specs, middleware)
+ 
+     return out
+ 

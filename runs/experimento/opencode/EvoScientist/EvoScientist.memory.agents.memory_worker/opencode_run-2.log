@@ -1,0 +1,48 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/memory/agents/memory_worker.py[90m [offset=265, limit=40][0m
+[0m→ [0mRead EvoScientist/memory/agents/memory_worker.py[90m [offset=85, limit=40][0m
+[0m→ [0mRead EvoScientist/memory/agents/memory_worker.py[90m [limit=40, offset=101][0m
+[0m→ [0mRead EvoScientist/memory/agents/memory_worker.py[90m [limit=40, offset=304][0m
+[0m✱ [0mGrep "class MemorySourceType"[90m 1 match[0m
+[0m→ [0mRead EvoScientist/memory/types.py[90m [offset=25, limit=10][0m
+Both `match` statements are exhaustive given the current enum (only two members), but DPy flags them for missing a default. I'll add `case _: return ""` to both.
+[0m
+[0m← [0mEdit EvoScientist/memory/agents/memory_worker.py
+Index: /tmp/py-smell-6aez53ta/worktree/EvoScientist/memory/agents/memory_worker.py
+===================================================================
+--- /tmp/py-smell-6aez53ta/worktree/EvoScientist/memory/agents/memory_worker.py
++++ /tmp/py-smell-6aez53ta/worktree/EvoScientist/memory/agents/memory_worker.py
+@@ -103,8 +103,10 @@
+         case MemorySourceType.TURN:
+             return "You handle memory after the latest orchestrator turn."
+         case MemorySourceType.SUBAGENT:
+             return "You handle memory after a subagent run."
++        case _:
++            return ""
+ 
+ def _review_scope(self) -> str:
+     match self.source_type:
+         case MemorySourceType.TURN:
+
+[0m
+[0m← [0mEdit EvoScientist/memory/agents/memory_worker.py
+Index: /tmp/py-smell-6aez53ta/worktree/EvoScientist/memory/agents/memory_worker.py
+===================================================================
+--- /tmp/py-smell-6aez53ta/worktree/EvoScientist/memory/agents/memory_worker.py
++++ /tmp/py-smell-6aez53ta/worktree/EvoScientist/memory/agents/memory_worker.py
+@@ -310,8 +310,10 @@
+                     "`/memories/profile/...` file with a small deduplicated "
+                     "bullet under an existing heading. When no durable profile "
+                     "update is warranted, finish without file changes."
+                 )
++            case _:
++                return ""
+ 
+ 
+ def _memory_worker_system_prompt(
+     source_type: MemorySourceType,
+
+[0m
+Done. Both `_title` (line 101) and `_finish_instruction` (line 281) now have a `case _: return ""` default, eliminating the missing-default code smells.

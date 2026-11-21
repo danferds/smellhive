@@ -1,0 +1,235 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/middleware/context_overflow.py
+[0m✱ [0mGrep "ContextOverflowMapperMiddleware"[90m 20 matches[0m
+The identifier is 33 characters, needs to be ≤ 30. I'll rename to `ContextOverflowMapMiddleware` (exactly 30 chars) across all files.
+[0m
+[0m← [0mEdit EvoScientist/middleware/context_overflow.py
+Index: /tmp/py-smell-__3rstwg/worktree/EvoScientist/middleware/context_overflow.py
+===================================================================
+--- /tmp/py-smell-__3rstwg/worktree/EvoScientist/middleware/context_overflow.py
++++ /tmp/py-smell-__3rstwg/worktree/EvoScientist/middleware/context_overflow.py
+@@ -20,9 +20,9 @@
+ 
+ logger = logging.getLogger(__name__)
+ 
+ 
+-class ContextOverflowMapperMiddleware(AgentMiddleware):
++class ContextOverflowMapMiddleware(AgentMiddleware):
+     """Map provider-specific context limit errors to ContextOverflowError."""
+ 
+     name = "context_overflow_mapper"
+ 
+
+[0m
+[0m← [0mEdit EvoScientist/middleware/__init__.py
+Index: /tmp/py-smell-__3rstwg/worktree/EvoScientist/middleware/__init__.py
+===================================================================
+--- /tmp/py-smell-__3rstwg/worktree/EvoScientist/middleware/__init__.py
++++ /tmp/py-smell-__3rstwg/worktree/EvoScientist/middleware/__init__.py
+@@ -17,9 +17,9 @@
+ from .context_editing import (
+     compute_context_editing_trigger,
+     create_context_editing_middleware,
+ )
+-from .context_overflow import ContextOverflowMapperMiddleware
++from .context_overflow import ContextOverflowMapMiddleware
+ from .error_normalization import ErrorNormalizationMiddleware
+ from .memory import (
+     EvoMemoryMiddleware,
+     create_memory_middleware,
+@@ -46,9 +46,9 @@
+     "AskUserRequest",
+     "AskUserWidgetResult",
+     "Choice",
+     "ConfigurableModelMiddleware",
+-    "ContextOverflowMapperMiddleware",
++    "ContextOverflowMapMiddleware",
+     "ErrorNormalizationMiddleware",
+     "EvoMemoryLifecycleMiddleware",
+     "EvoMemoryMiddleware",
+     "ModelFallbackMiddleware",
+
+[0m
+[0m← [0mEdit tests/test_context_overflow_middleware.py
+Index: /tmp/py-smell-__3rstwg/worktree/tests/test_context_overflow_middleware.py
+===================================================================
+--- /tmp/py-smell-__3rstwg/worktree/tests/test_context_overflow_middleware.py
++++ /tmp/py-smell-__3rstwg/worktree/tests/test_context_overflow_middleware.py
+@@ -1,44 +1,44 @@
+-"""Tests for ContextOverflowMapperMiddleware."""
++"""Tests for ContextOverflowMapMiddleware."""
+ 
+ from unittest.mock import AsyncMock, MagicMock
+ 
+ import pytest
+ from langchain.agents.middleware.types import ModelRequest
+ from langchain_core.exceptions import ContextOverflowError
+ from langchain_core.messages import HumanMessage
+ 
+-from EvoScientist.middleware.context_overflow import ContextOverflowMapperMiddleware
++from EvoScientist.middleware.context_overflow import ContextOverflowMapMiddleware
+ 
+ 
+ def test_is_context_limit_error_openai():
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapMiddleware()
+     exc = Exception(
+         "Error code: 400 - {'error': {'message': 'This model's maximum context length is 8192 tokens. However, your messages resulted in 10000 tokens.', 'type': 'invalid_request_error', 'param': 'messages', 'code': 'context_length_exceeded'}}"
+     )
+     assert mw._is_context_limit_error(exc) is True
+ 
+ 
+ def test_is_context_limit_error_anthropic():
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapMiddleware()
+     exc = Exception("HTTP 400 Bad Request: Output too large")
+     assert mw._is_context_limit_error(exc) is True
+ 
+ 
+ def test_is_not_context_limit_error_without_400():
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapMiddleware()
+     exc = Exception("context_length_exceeded, but no status code")
+     assert mw._is_context_limit_error(exc) is False
+ 
+ 
+ def test_is_not_context_limit_error_with_400_but_no_pattern():
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapMiddleware()
+     exc = Exception("HTTP 400 Bad Request: Some other API error")
+     assert mw._is_context_limit_error(exc) is False
+ 
+ 
+ def test_is_not_context_limit_error_other_status():
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapMiddleware()
+     exc = Exception("HTTP 401 Unauthorized")
+     assert mw._is_context_limit_error(exc) is False
+ 
+ 
+@@ -56,9 +56,9 @@
+     # Mock handler that fails with context error
+     handler = MagicMock()
+     handler.side_effect = Exception("400 Bad Request: context_length_exceeded")
+ 
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapMiddleware()
+ 
+     with pytest.raises(ContextOverflowError) as excinfo:
+         mw.wrap_model_call(request, handler)
+ 
+@@ -80,9 +80,9 @@
+     # Mock handler that fails with context error
+     handler = AsyncMock()
+     handler.side_effect = Exception("400 Bad Request: context_length_exceeded")
+ 
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapMiddleware()
+ 
+     with pytest.raises(ContextOverflowError) as excinfo:
+         await mw.awrap_model_call(request, handler)
+ 
+@@ -100,9 +100,9 @@
+     )
+     handler = AsyncMock()
+     handler.side_effect = RuntimeError("Something else")
+ 
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapMiddleware()
+ 
+     with pytest.raises(RuntimeError) as excinfo:
+         await mw.awrap_model_call(request, handler)
+ 
+
+[0m
+[0m← [0mEdit EvoScientist/EvoScientist.py
+Index: /tmp/py-smell-__3rstwg/worktree/EvoScientist/EvoScientist.py
+===================================================================
+--- /tmp/py-smell-__3rstwg/worktree/EvoScientist/EvoScientist.py
++++ /tmp/py-smell-__3rstwg/worktree/EvoScientist/EvoScientist.py
+@@ -326,9 +326,9 @@
+ ``create_context_editing_middleware`` so the pure ``create_cli_agent``
+ path doesn't fall back to the global-writing ``_ensure_chat_model()``.
+ """
+ from .middleware import (
+-    ContextOverflowMapperMiddleware,
++    ContextOverflowMapMiddleware,
+     ErrorNormalizationMiddleware,
+     ToolErrorHandlerMiddleware,
+     ToolHistoryRepairMiddleware,
+     create_context_editing_middleware,
+@@ -371,9 +371,9 @@
+         create_context_editing_middleware(chat_model),
+         create_runtime_context_middleware(),
+         ToolErrorHandlerMiddleware(),
+         TodoListMiddleware(),
+-        ContextOverflowMapperMiddleware(),
++        ContextOverflowMapMiddleware(),
+     ]
+     if memory_controls.memory_enabled:
+         middleware.append(memory_middleware)
+     if memory_controls.worker_needed(MemoryObservationTarget.SUBAGENT_WORKER):
+@@ -894,9 +894,9 @@
+         drive the main-agent widgets).
+ """
+ from .middleware import (
+     ConfigurableModelMiddleware,
+-    ContextOverflowMapperMiddleware,
++    ContextOverflowMapMiddleware,
+     ErrorNormalizationMiddleware,
+     ModelFallbackMiddleware,
+     ToolErrorHandlerMiddleware,
+     ToolHistoryRepairMiddleware,
+@@ -976,9 +976,9 @@
+     ToolHistoryRepairMiddleware(),
+     ConfigurableModelMiddleware(),
+     create_context_editing_middleware(model),
+     ModelFallbackMiddleware(events=events),
+-    ContextOverflowMapperMiddleware(),
++    ContextOverflowMapMiddleware(),
+     ToolErrorHandlerMiddleware(),
+     # deepagents 0.7.0 dropped TodoListMiddleware from its defaults;
+     # EXPERIMENT_WORKFLOW planning and the todo UI pipeline require it.
+     TodoListMiddleware(),
+
+[0m
+[0m← [0mEdit EvoScientist/middleware/model_fallback.py
+Index: /tmp/py-smell-__3rstwg/worktree/EvoScientist/middleware/model_fallback.py
+===================================================================
+--- /tmp/py-smell-__3rstwg/worktree/EvoScientist/middleware/model_fallback.py
++++ /tmp/py-smell-__3rstwg/worktree/EvoScientist/middleware/model_fallback.py
+@@ -7,9 +7,9 @@
+ frontend sink renders it.
+ 
+ Errors that indicate a client-side bug (malformed request / HTTP 400) or a
+ context-length breach are not eligible for fallback and are re-raised
+-immediately so the correct handler (user or ContextOverflowMapperMiddleware)
++immediately so the correct handler (user or ContextOverflowMapMiddleware)
+ can deal with them.
+ """
+ 
+ from __future__ import annotations
+
+[0m
+[0m← [0mEdit tests/test_context_editing_middleware.py
+Index: /tmp/py-smell-__3rstwg/worktree/tests/test_context_editing_middleware.py
+===================================================================
+--- /tmp/py-smell-__3rstwg/worktree/tests/test_context_editing_middleware.py
++++ /tmp/py-smell-__3rstwg/worktree/tests/test_context_editing_middleware.py
+@@ -159,8 +159,8 @@
+ mw = _get_default_middleware()
+ type_names = [type(m).__name__ for m in mw]
+ 
+ ce_idx = type_names.index("ContextEditingMiddleware")
+-co_idx = type_names.index("ContextOverflowMapperMiddleware")
++co_idx = type_names.index("ContextOverflowMapMiddleware")
+ assert ce_idx < co_idx, (
+-    "ContextEditingMiddleware should come before ContextOverflowMapperMiddleware"
++    "ContextEditingMiddleware should come before ContextOverflowMapMiddleware"
+ )
+
+[0m
+[0m✱ [0mGrep "ContextOverflowMapperMiddleware"[90m 0 matches[0m
+All references to the old 33-character name `ContextOverflowMapperMiddleware` have been replaced with `ContextOverflowMapMiddleware` (30 chars) across all 6 files.

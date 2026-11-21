@@ -1,0 +1,498 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/stream/state.py
+[0m
+[0m← [0mEdit EvoScientist/stream/state.py
+Index: /tmp/py-smell-cjdmh7xe/worktree/EvoScientist/stream/state.py
+===================================================================
+--- /tmp/py-smell-cjdmh7xe/worktree/EvoScientist/stream/state.py
++++ /tmp/py-smell-cjdmh7xe/worktree/EvoScientist/stream/state.py
+@@ -151,164 +151,181 @@
+ 
+ def handle_event(self, event: dict) -> str:
+     """Process a single stream event, update internal state, return event type."""
+     event_type: str = event.get("type", "")
++    handler = {
++        "thinking": self._handle_thinking,
++        "text": self._handle_text,
++        "tool_call": self._handle_tool_call,
++        "tool_result": self._handle_tool_result,
++        "subagent_start": self._handle_subagent_start,
++        "subagent_tool_call": self._handle_subagent_tool_call,
++        "subagent_tool_result": self._handle_subagent_tool_result,
++        "subagent_end": self._handle_subagent_end,
++        "interrupt": self._handle_interrupt,
++        "ask_user": self._handle_ask_user,
++        "tool_selection": self._handle_tool_selection,
++        "summarization_start": self._handle_summarization_start,
++        "summarization": self._handle_summarization,
++        "usage_stats": self._handle_usage_stats,
++        "done": self._handle_done,
++        "error": self._handle_error,
++    }.get(event_type)
++    if handler:
++        handler(event)
++    return event_type
+ 
+-    if event_type == "thinking":
+-        self.is_thinking = True
+-        self.is_responding = False
+-        self.is_processing = False
+-        self.thinking_text += event.get("content", "")
++def _handle_thinking(self, event: dict) -> None:
++    self.is_thinking = True
++    self.is_responding = False
++    self.is_processing = False
++    self.thinking_text += event.get("content", "")
+ 
+-    elif event_type == "text":
+-        self.is_summarizing = False
+-        self.is_thinking = False
+-        self.is_responding = True
+-        self.is_processing = False
+-        text_content = event.get("content", "")
+-        self.response_text += text_content
+-        self.latest_text += text_content
++def _handle_text(self, event: dict) -> None:
++    self.is_summarizing = False
++    self.is_thinking = False
++    self.is_responding = True
++    self.is_processing = False
++    text_content = event.get("content", "")
++    self.response_text += text_content
++    self.latest_text += text_content
+ 
+-    elif event_type == "tool_call":
+-        self.is_thinking = False
+-        self.is_responding = False
+-        self.is_processing = False
++def _handle_tool_call(self, event: dict) -> None:
++    self.is_thinking = False
++    self.is_responding = False
++    self.is_processing = False
+ 
+-        tool_id = event["id"]
+-        tool_name = event.get("name", "unknown")
+-        tool_args = event.get("args", {})
+-        tc_data = {
+-            "id": tool_id,
+-            "name": tool_name,
+-            "args": tool_args,
+-        }
++    tool_id = event["id"]
++    tool_name = event.get("name", "unknown")
++    tool_args = event.get("args", {})
++    tc_data = {
++        "id": tool_id,
++        "name": tool_name,
++        "args": tool_args,
++    }
+ 
+-        updated = False
+-        for i, tc in enumerate(self.tool_calls):
+-            if tc["id"] == tool_id:
+-                self.tool_calls[i] = tc_data
+-                updated = True
+-                break
+-        if not updated:
+-            if self.latest_text.strip():
+-                self.narration_segments.append(
+-                    (len(self.tool_calls), self.latest_text)
+-                )
+-                self.narrated_response_end = len(self.response_text)
+-            self.tool_calls.append(tc_data)
++    updated = False
++    for i, tc in enumerate(self.tool_calls):
++        if tc["id"] == tool_id:
++            self.tool_calls[i] = tc_data
++            updated = True
++            break
++    if not updated:
++        if self.latest_text.strip():
++            self.narration_segments.append(
++                (len(self.tool_calls), self.latest_text)
++            )
++            self.narrated_response_end = len(self.response_text)
++        self.tool_calls.append(tc_data)
+ 
+-        self.latest_text = ""  # Reset -- next text segment is a new message
++    self.latest_text = ""
+ 
+-        # Capture todo items from write_todos args (most reliable source)
+-        if tool_name == "write_todos":
+-            todos = tool_args.get("todos", [])
+-            if isinstance(todos, list) and todos:
+-                self.todo_items = todos
++    if tool_name == "write_todos":
++        todos = tool_args.get("todos", [])
++        if isinstance(todos, list) and todos:
++            self.todo_items = todos
+ 
+-    elif event_type == "tool_result":
+-        result_name = event.get("name", "unknown")
+-        self.is_processing = True
+-        result_content = event.get("content", "")
+-        self.tool_results.append(
+-            {
+-                "name": result_name,
+-                "content": result_content,
+-                "id": event["id"],
+-                "success": event.get("success", True),
+-            }
+-        )
+-        # Update todo list from write_todos / read_todos tool results.
+-        if result_name in ("write_todos", "read_todos"):
+-            parsed = _parse_todo_items(result_content)
+-            if parsed:
+-                self.todo_items = parsed
++def _handle_tool_result(self, event: dict) -> None:
++    result_name = event.get("name", "unknown")
++    self.is_processing = True
++    result_content = event.get("content", "")
++    self.tool_results.append(
++        {
++            "name": result_name,
++            "content": result_content,
++            "id": event["id"],
++            "success": event.get("success", True),
++        }
++    )
++    if result_name in ("write_todos", "read_todos"):
++        parsed = _parse_todo_items(result_content)
++        if parsed:
++            self.todo_items = parsed
+ 
+-    elif event_type == "subagent_start":
+-        name = event["name"]
+-        desc = event.get("description", "")
+-        instance_id = event["instance_id"]
+-        sa = self._get_or_create_subagent(
+-            name, desc, instance_id, event["tool_call_id"]
+-        )
+-        sa.is_active = True
++def _handle_subagent_start(self, event: dict) -> None:
++    name = event["name"]
++    desc = event.get("description", "")
++    instance_id = event["instance_id"]
++    sa = self._get_or_create_subagent(
++        name, desc, instance_id, event["tool_call_id"]
++    )
++    sa.is_active = True
+ 
+-    elif event_type == "subagent_tool_call":
+-        instance_id = event["instance_id"]
+-        sa = self._subagent_map.get(instance_id)
+-        if sa is None:
+-            return event_type
+-        sa.add_tool_call(
+-            event.get("name", "unknown"),
+-            event.get("args", {}),
+-            event["id"],
+-        )
++def _handle_subagent_tool_call(self, event: dict) -> None:
++    instance_id = event["instance_id"]
++    sa = self._subagent_map.get(instance_id)
++    if sa is None:
++        return
++    sa.add_tool_call(
++        event.get("name", "unknown"),
++        event.get("args", {}),
++        event["id"],
++    )
+ 
+-    elif event_type == "subagent_tool_result":
+-        instance_id = event["instance_id"]
+-        sa = self._subagent_map.get(instance_id)
+-        if sa is None:
+-            return event_type
+-        sa.add_tool_result(
+-            event.get("name", "unknown"),
+-            event.get("content", ""),
+-            event.get("success", True),
+-            event["id"],
+-        )
++def _handle_subagent_tool_result(self, event: dict) -> None:
++    instance_id = event["instance_id"]
++    sa = self._subagent_map.get(instance_id)
++    if sa is None:
++        return
++    sa.add_tool_result(
++        event.get("name", "unknown"),
++        event.get("content", ""),
++        event.get("success", True),
++        event["id"],
++    )
+ 
+-    elif event_type == "subagent_end":
+-        instance_id = event["instance_id"]
+-        key = instance_id
+-        if key in self._subagent_map:
+-            self._subagent_map[key].is_active = False
++def _handle_subagent_end(self, event: dict) -> None:
++    instance_id = event["instance_id"]
++    key = instance_id
++    if key in self._subagent_map:
++        self._subagent_map[key].is_active = False
+ 
+-    elif event_type == "interrupt":
+-        self.pending_interrupt = event
++def _handle_interrupt(self, event: dict) -> None:
++    self.pending_interrupt = event
+ 
+-    elif event_type == "ask_user":
+-        self.pending_ask_user = event
++def _handle_ask_user(self, event: dict) -> None:
++    self.pending_ask_user = event
+ 
+-    elif event_type == "tool_selection":
+-        self.selected_tools = event.get("tools", [])
++def _handle_tool_selection(self, event: dict) -> None:
++    self.selected_tools = event.get("tools", [])
+ 
+-    elif event_type == "summarization_start":
+-        self.is_summarizing = True
++def _handle_summarization_start(self, event: dict) -> None:
++    self.is_summarizing = True
+ 
+-    elif event_type == "summarization":
+-        self.is_summarizing = True
+-        self.summarization_text += event.get("content", "")
++def _handle_summarization(self, event: dict) -> None:
++    self.is_summarizing = True
++    self.summarization_text += event.get("content", "")
+ 
+-    elif event_type == "usage_stats":
+-        try:
+-            input_tokens = max(0, int(event.get("input_tokens") or 0))
+-        except (TypeError, ValueError):
+-            input_tokens = 0
+-        try:
+-            output_tokens = max(0, int(event.get("output_tokens") or 0))
+-        except (TypeError, ValueError):
+-            output_tokens = 0
+-        self.total_input_tokens += input_tokens
+-        self.total_output_tokens += output_tokens
+-        if input_tokens > 0:
+-            self.last_input_tokens = input_tokens
+-        if output_tokens > 0:
+-            self.last_output_tokens = output_tokens
++def _handle_usage_stats(self, event: dict) -> None:
++    try:
++        input_tokens = max(0, int(event.get("input_tokens") or 0))
++    except (TypeError, ValueError):
++        input_tokens = 0
++    try:
++        output_tokens = max(0, int(event.get("output_tokens") or 0))
++    except (TypeError, ValueError):
++        output_tokens = 0
++    self.total_input_tokens += input_tokens
++    self.total_output_tokens += output_tokens
++    if input_tokens > 0:
++        self.last_input_tokens = input_tokens
++    if output_tokens > 0:
++        self.last_output_tokens = output_tokens
+ 
+-    elif event_type == "done":
+-        self.is_summarizing = False
+-        self.is_processing = False
+-        if not self.response_text:
+-            self.response_text = event.get("response", "")
++def _handle_done(self, event: dict) -> None:
++    self.is_summarizing = False
++    self.is_processing = False
++    if not self.response_text:
++        self.response_text = event.get("response", "")
+ 
+-    elif event_type == "error":
+-        self.is_summarizing = False
+-        self.is_processing = False
+-        self.is_thinking = False
+-        self.is_responding = False
+-        error_msg = event.get("message", "Unknown error")
+-        self.response_text += f"\n\n[Error] {error_msg}"
++def _handle_error(self, event: dict) -> None:
++    self.is_summarizing = False
++    self.is_processing = False
++    self.is_thinking = False
++    self.is_responding = False
++    error_msg = event.get("message", "Unknown error")
++    self.response_text += f"\n\n[Error] {error_msg}"
+ 
+-    return event_type
+-
+ def visible_tool_counts(self) -> tuple[int, int]:
+     """Return (completed, total) counts for tool calls."""
+     n_total = len(self.tool_calls)
+     return min(len(self.tool_results), n_total), n_total
+
+[0m
+Let me verify the result and run tests:
+[0m→ [0mRead EvoScientist/stream/state.py[90m [offset=152, limit=180][0m
+[0m
+[0m$ [0mcd /tmp/py-smell-cjdmh7xe/worktree && python -c "from EvoScientist.stream.state import StreamState, SubAgentState; print('Import OK')"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/tmp/py-smell-cjdmh7xe/worktree/EvoScientist/stream/__init__.py", line 19, in <module>
+    import lazy_loader as _lazy
+ModuleNotFoundError: No module named 'lazy_loader'
+[0m
+[0m$ [0mcd /tmp/py-smell-cjdmh7xe/worktree && pip install -e . 2>&1 | tail -5
+Successfully installed EvoScientist-0.2.9
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-cjdmh7xe/worktree && python -c "from EvoScientist.stream.state import StreamState, SubAgentState; print('Import OK')"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/tmp/py-smell-cjdmh7xe/worktree/EvoScientist/stream/__init__.py", line 19, in <module>
+    import lazy_loader as _lazy
+ModuleNotFoundError: No module named 'lazy_loader'
+[0m
+[0m✱ [0mGlob "**/test*state*"[90m 1 match[0m
+[0m
+[0m$ [0mcd /tmp/py-smell-cjdmh7xe/worktree && pip install lazy_loader 2>&1 | tail -3
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-cjdmh7xe/worktree && python -c "from EvoScientist.stream.state import StreamState, SubAgentState; print('Import OK')" && python -m pytest tests/test_stream_state.py -v 2>&1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/tmp/py-smell-cjdmh7xe/worktree/EvoScientist/stream/__init__.py", line 19, in <module>
+    import lazy_loader as _lazy
+ModuleNotFoundError: No module named 'lazy_loader'
+[0m
+[0m$ [0mcd /tmp/py-smell-cjdmh7xe/worktree && pip install "lazy_loader>=0.4" 2>&1 | tail -5
+Requirement already satisfied: packaging in /usr/local/lib/python3.12/site-packages (from lazy_loader>=0.4) (26.3)
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-cjdmh7xe/worktree && python -c "import lazy_loader; print(lazy_loader.__version__)"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'lazy_loader'
+[0m
+[0m$ [0mpip show lazy_loader 2>&1 && pip list 2>&1 | grep -i lazy
+Name: lazy-loader
+Version: 0.6
+Summary: Makes it easy to load subpackages and functions on demand.
+Home-page: 
+Author: Scientific Python Developers
+Author-email: 
+License-Expression: BSD-3-Clause
+Location: /usr/local/lib/python3.12/site-packages
+Requires: packaging
+Required-by: EvoScientist
+lazy-loader                              0.6
+[0m
+[0m$ [0mcd /tmp/py-smell-cjdmh7xe/worktree && python -c "import lazy_loader; print('OK')" 2>&1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'lazy_loader'
+[0m
+[0m$ [0mls /usr/local/lib/python3.12/site-packages/ | grep -i lazy
+lazy_loader
+lazy_loader-0.6.dist-info
+[0m
+[0m$ [0mls /usr/local/lib/python3.12/site-packages/lazy_loader/
+__init__.py
+__pycache__
+[0m
+[0m$ [0mpython3 -c "import sys; sys.path.insert(0, '/usr/local/lib/python3.12/site-packages'); import lazy_loader; print('OK')"
+OK
+[0m
+[0m$ [0mPYTHONPATH=/usr/local/lib/python3.12/site-packages:$PYTHONPATH python -c "from EvoScientist.stream.state import StreamState; print('Import OK')"
+Import OK
+[0m
+[0m$ [0mcd /tmp/py-smell-cjdmh7xe/worktree && PYTHONPATH=/usr/local/lib/python3.12/site-packages:$PYTHONPATH python -m pytest tests/test_stream_state.py -v 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-cjdmh7xe/worktree
+configfile: pyproject.toml
+plugins: timeout-2.4.0, langsmith-0.16.0, asyncio-1.5.0, platformdirs-4.14.8, anyio-4.16.0, cov-7.1.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 74 items
+
+tests/test_stream_state.py::TestSubAgentState::test_add_tool_call PASSED [  1%]
+tests/test_stream_state.py::TestSubAgentState::test_add_tool_call_dedup_by_id PASSED [  2%]
+tests/test_stream_state.py::TestSubAgentState::test_add_tool_call_merge_args_by_id PASSED [  4%]
+tests/test_stream_state.py::TestSubAgentState::test_add_tool_result_matched PASSED [  5%]
+tests/test_stream_state.py::TestSubAgentState::test_add_tool_result_matched_by_id PASSED [  6%]
+tests/test_stream_state.py::TestSubAgentState::test_get_result_for_no_match PASSED [  8%]
+tests/test_stream_state.py::TestStreamState::test_handle_thinking PASSED [  9%]
+tests/test_stream_state.py::TestStreamState::test_handle_text PASSED     [ 10%]
+tests/test_stream_state.py::TestStreamState::test_handle_text_accumulates PASSED [ 12%]
+tests/test_stream_state.py::TestStreamState::test_handle_tool_call PASSED [ 13%]
+tests/test_stream_state.py::TestStreamState::test_handle_tool_call_update_existing PASSED [ 14%]
+tests/test_stream_state.py::TestStreamState::test_handle_tool_result PASSED [ 16%]
+tests/test_stream_state.py::TestStreamState::test_handle_subagent_start PASSED [ 17%]
+tests/test_stream_state.py::TestStreamState::test_handle_subagent_tool_call PASSED [ 18%]
+tests/test_stream_state.py::TestStreamState::test_handle_subagent_tool_result PASSED [ 20%]
+tests/test_stream_state.py::TestStreamState::test_handle_subagent_end PASSED [ 21%]
+tests/test_stream_state.py::TestStreamState::test_same_name_subagents_are_separated_by_instance_id PASSED [ 22%]
+tests/test_stream_state.py::TestStreamState::test_handle_done PASSED     [ 24%]
+tests/test_stream_state.py::TestStreamState::test_handle_done_does_not_overwrite_existing_response PASSED [ 25%]
+tests/test_stream_state.py::TestStreamState::test_handle_error PASSED    [ 27%]
+tests/test_stream_state.py::TestStreamState::test_full_event_sequence PASSED [ 28%]
+tests/test_stream_state.py::TestParseTodoItems::test_json_input PASSED   [ 29%]
+tests/test_stream_state.py::TestParseTodoItems::test_python_literal PASSED [ 31%]
+tests/test_stream_state.py::TestParseTodoItems::test_embedded_list PASSED [ 32%]
+tests/test_stream_state.py::TestParseTodoItems::test_invalid_input PASSED [ 33%]
+tests/test_stream_state.py::TestParseTodoItems::test_empty_string PASSED [ 35%]
+tests/test_stream_state.py::TestBuildTodoStats::test_mixed_statuses PASSED [ 36%]
+tests/test_stream_state.py::TestBuildTodoStats::test_all_done PASSED     [ 37%]
+tests/test_stream_state.py::TestBuildTodoStats::test_unknown_status_becomes_pending PASSED [ 39%]
+tests/test_stream_state.py::TestBuildTodoStats::test_empty_items PASSED  [ 40%]
+tests/test_stream_state.py::TestTodoCaptureFromArgs::test_capture_from_tool_call_args PASSED [ 41%]
+tests/test_stream_state.py::TestTodoCaptureFromArgs::test_capture_from_tool_result_fallback PASSED [ 43%]
+tests/test_stream_state.py::TestTodoCaptureFromArgs::test_args_capture_takes_priority PASSED [ 44%]
+tests/test_stream_state.py::TestTodoCaptureFromArgs::test_read_todos_result_updates PASSED [ 45%]
+tests/test_stream_state.py::TestTodoCaptureFromArgs::test_non_todo_tool_does_not_capture PASSED [ 47%]
+tests/test_stream_state.py::TestLatestTextReset::test_latest_text_accumulates PASSED [ 48%]
+tests/test_stream_state.py::TestLatestTextReset::test_latest_text_resets_on_tool_call PASSED [ 50%]
+tests/test_stream_state.py::TestLatestTextReset::test_tool_call_marks_existing_text_as_narration PASSED [ 51%]
+tests/test_stream_state.py::TestLatestTextReset::test_later_tool_call_extends_narrated_boundary PASSED [ 52%]
+tests/test_stream_state.py::TestSubagentInstanceIds::test_multiple_subagents_no_cross_merge PASSED [ 54%]
+tests/test_stream_state.py::TestParseTodoItemsAdvanced::test_prefixed_with_update_message PASSED [ 55%]
+tests/test_stream_state.py::TestParseTodoItemsAdvanced::test_non_list_json PASSED [ 56%]
+tests/test_stream_state.py::TestParseTodoItemsAdvanced::test_list_of_non_dicts PASSED [ 58%]
+tests/test_stream_state.py::TestUsageStatsAccumulated::test_single_usage_event PASSED [ 59%]
+tests/test_stream_state.py::TestUsageStatsAccumulated::test_multiple_usage_events_accumulate PASSED [ 60%]
+tests/test_stream_state.py::TestUsageStatsAccumulated::test_zero_usage_event_does_not_clear_last_seen_values PASSED [ 62%]
+tests/test_stream_state.py::TestUsageStatsAccumulated::test_usage_stats_in_display_args PASSED [ 63%]
+tests/test_stream_state.py::TestUsageStatsAccumulated::test_default_zero_tokens PASSED [ 64%]
+tests/test_stream_state.py::TestUsageStatsAccumulated::test_usage_stats_returns_event_type PASSED [ 66%]
+tests/test_stream_state.py::TestComputePhase::test_idle_by_default PASSED [ 67%]
+tests/test_stream_state.py::TestComputePhase::test_thinking_phase PASSED [ 68%]
+tests/test_stream_state.py::TestComputePhase::test_researching_while_tool_pending PASSED [ 70%]
+tests/test_stream_state.py::TestComputePhase::test_researching_after_tool_result PASSED [ 71%]
+tests/test_stream_state.py::TestComputePhase::test_writing_after_tools_done_and_text_starts PASSED [ 72%]
+tests/test_stream_state.py::TestComputePhase::test_writing_for_pure_text_response PASSED [ 74%]
+tests/test_stream_state.py::TestComputePhase::test_researching_with_active_subagent PASSED [ 75%]
+tests/test_stream_state.py::TestComputePhase::test_writing_after_subagent_ends PASSED [ 77%]
+tests/test_stream_state.py::TestComputePhase::test_researching_before_text_when_tools_finished PASSED [ 78%]
+tests/test_stream_state.py::TestComputePhase::test_thinking_takes_priority_over_pending_tools PASSED [ 79%]
+tests/test_stream_state.py::TestComputePhase::test_researching_with_task_only_orchestrator PASSED [ 81%]
+tests/test_stream_state.py::TestHasPendingWork::test_no_work PASSED      [ 82%]
+tests/test_stream_state.py::TestHasPendingWork::test_pending_tool PASSED [ 83%]
+tests/test_stream_state.py::TestHasPendingWork::test_active_subagent PASSED [ 85%]
+tests/test_stream_state.py::TestHasPendingWork::test_is_processing PASSED [ 86%]
+tests/test_stream_state.py::TestHasPendingWork::test_all_done PASSED     [ 87%]
+tests/test_stream_state.py::TestVisibleToolCounts::test_empty PASSED     [ 89%]
+tests/test_stream_state.py::TestVisibleToolCounts::test_one_pending PASSED [ 90%]
+tests/test_stream_state.py::TestVisibleToolCounts::test_one_completed PASSED [ 91%]
+tests/test_stream_state.py::TestVisibleToolCounts::test_mixed PASSED     [ 93%]
+tests/test_stream_state.py::TestUsageWidgetElapsed::test_without_elapsed PASSED [ 94%]
+tests/test_stream_state.py::TestUsageWidgetElapsed::test_with_elapsed PASSED [ 95%]
+tests/test_stream_state.py::TestIsFinalResponseDelegation::test_final_when_no_work PASSED [ 97%]
+tests/test_stream_state.py::TestIsFinalResponseDelegation::test_not_final_during_tool PASSED [ 98%]
+tests/test_stream_state.py::TestIsFinalResponseDelegation::test_consistent_with_has_pending_work PASSED [100%]
+
+============================== 74 passed in 0.76s ==============================
+[0m
+All 74 tests pass. The refactoring is complete — `handle_event` is now a 24-line dispatch method that delegates to 16 focused private `_handle_*` methods, eliminating the 157-line method.

@@ -1,0 +1,533 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [offset=444, limit=120][0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [limit=50, offset=420][0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [limit=50, offset=1][0m
+[0m
+[0m# [0mTodos
+[•] Refactor _maybe_swap_async_subagents by extracting helper methods
+[ ] Verify the refactored code works correctly
+[0m
+[0m← [0mEdit EvoScientist/EvoScientist.py
+Index: /tmp/py-smell-zu9vxq81/worktree/EvoScientist/EvoScientist.py
+===================================================================
+--- /tmp/py-smell-zu9vxq81/worktree/EvoScientist/EvoScientist.py
++++ /tmp/py-smell-zu9vxq81/worktree/EvoScientist/EvoScientist.py
+@@ -440,8 +440,74 @@
+         taken.add(name)
+         subs.append(spec)
+ 
+ 
++def _process_subagents_in_process(
++    subs: list,
++    tool_registry: dict,
++) -> list:
++    """Resolve tools and strip internal fields for in-process execution."""
++    from .utils import resolve_subagent_tools
++
++    for s in subs:
++        resolve_subagent_tools(s, tool_registry)
++        s.pop("_async", None)
++    return subs
++
++
++def _build_async_specs_map(subs: list) -> dict[str, str]:
++    """Build a mapping of async sub-agent names to descriptions."""
++    return {
++        s["name"]: s.get("description", "") for s in subs if s.get("_async")
++    }
++
++
++def _apply_async_swaps(
++    subs: list,
++    async_specs: dict[str, str],
++    dev_url: str,
++    tool_registry: dict,
++) -> tuple[list, dict]:
++    """Swap async-flagged sub-agents with ``AsyncSubAgent`` specs.
++
++    Returns ``(out, agent_specs)`` where ``agent_specs`` is a name-to-spec
++    mapping of the specs that were actually swapped.
++    """
++    from deepagents import AsyncSubAgent
++
++    from .utils import resolve_subagent_tools
++
++    out = []
++    agent_specs: dict[str, AsyncSubAgent] = {}
++    for s in subs:
++        name = s.get("name")
++        if name in async_specs:
++            spec = AsyncSubAgent(
++                name=name,
++                description=async_specs[name],
++                graph_id=name,
++                url=dev_url,
++            )
++            agent_specs[name] = spec
++            out.append(spec)
++        else:
++            resolve_subagent_tools(s, tool_registry)
++            s.pop("_async", None)
++            out.append(s)
++    return out, agent_specs
++
++
++def _setup_async_watcher_middleware(
++    agent_specs: dict,
++    middleware: list,
++) -> None:
++    """Append ``AsyncWatcherMiddleware`` when async sub-agents are present."""
++    from .cli import async_notifier
++    from .middleware.async_watcher import AsyncWatcherMiddleware
++
++    middleware.append(AsyncWatcherMiddleware(agent_specs, notifier=async_notifier))
++
++
+ def _maybe_swap_async_subagents(
+     subs: list,
+     middleware: list | None = None,
+     *,
+@@ -471,90 +537,35 @@
+     When async subagents are actually swapped in and ``middleware`` is provided,
+     appends ``AsyncWatcherMiddleware`` so launches spawn an
+     ``async_notifier`` watcher.
+     """
+-    from .utils import resolve_subagent_tools
+-
+     cfg = cfg if cfg is not None else _ensure_config()
+     tool_registry = tool_registry or {}
+     if not getattr(cfg, "enable_async_subagents", False):
+-        # Async fully disabled: every spec will run in-process.
+-        for s in subs:
+-            resolve_subagent_tools(s, tool_registry)
+-            s.pop("_async", None)
+-        return subs
++        return _process_subagents_in_process(subs, tool_registry)
+ 
+-    # Guard: if the langgraph dev subprocess never came up (port conflict,
+-    # binary missing, etc.), routing sub-agents to a dead URL produces hangs
+-    # and confusing tool errors. Fall back to in-process sync delegation.
+     from .langgraph_dev.manager import is_async_subagents_available
+ 
+     if not is_async_subagents_available():
+         logging.getLogger(__name__).warning(
+             "enable_async_subagents=true but langgraph dev is not reachable; "
+             "falling back to in-process sync delegation for all sub-agents."
+         )
+-        # Every spec falls back to in-process execution.
+-        for s in subs:
+-            resolve_subagent_tools(s, tool_registry)
+-            s.pop("_async", None)
+-        return subs
++        return _process_subagents_in_process(subs, tool_registry)
+ 
+-    # The ``_async`` flag was set by ``utils.load_subagents._build_one`` from
+-    # each yaml's ``async:`` field. No need to re-parse the yaml files here.
+-    async_specs: dict[str, str] = {
+-        s["name"]: s.get("description", "") for s in subs if s.get("_async")
+-    }
++    async_specs = _build_async_specs_map(subs)
+ 
+     if not async_specs:
+-        for s in subs:
+-            resolve_subagent_tools(s, tool_registry)
+-            s.pop("_async", None)
+-        return subs
++        return _process_subagents_in_process(subs, tool_registry)
+ 
+-    from deepagents import AsyncSubAgent
+-
+     from .langgraph_dev.sdk import langgraph_dev_url
+ 
+-    # Self-dispatch target. Resolved through ``langgraph_dev_url`` so it tracks
+-    # both ``langgraph_dev_port`` and ``langgraph_dev_host`` — a wildcard bind
+-    # maps back to loopback, a pinned interface is honored verbatim.
+     dev_url = langgraph_dev_url(cfg)
+-    out = []
+-    agent_specs: dict[str, AsyncSubAgent] = {}
+-    # MCP tools routed to async sub-agents (via ``expose_to: <name>`` in
+-    # mcp.yaml) ARE delivered — the deployed factory
+-    # ``subagents/_factory.py:build_async_subagent_graph`` loads its own MCP
+-    # connection per server (cost: one extra MCP server subprocess per
+-    # exposed server, since stdio transports can't share across processes).
+-    for s in subs:
+-        name = s.get("name")
+-        if name in async_specs:
+-            spec = AsyncSubAgent(
+-                name=name,
+-                description=async_specs[name],
+-                graph_id=name,
+-                url=dev_url,
+-            )
+-            agent_specs[name] = spec
+-            out.append(spec)
+-        else:
+-            resolve_subagent_tools(s, tool_registry)
+-            s.pop("_async", None)
+-            out.append(s)
++    out, agent_specs = _apply_async_swaps(subs, async_specs, dev_url, tool_registry)
+ 
+     if agent_specs and middleware is not None:
+-        from .cli import async_notifier
+-        from .middleware.async_watcher import AsyncWatcherMiddleware
++        _setup_async_watcher_middleware(agent_specs, middleware)
+ 
+-        # Composition root wires the concrete notifier port into the middleware;
+-        # the middleware itself never imports the CLI layer.
+-        middleware.append(AsyncWatcherMiddleware(agent_specs, notifier=async_notifier))
+-
+-    # Forward the CLI's live (model, provider) into deepagents'
+-    # start/update_async_task tool calls so the deployed graph can
+-    # re-resolve its chat model per run via ConfigurableModelMiddleware.
+-    # Idempotent — safe to call on every CLI startup.
+     if agent_specs:
+         from .llm.patches import _patch_deepagents_model_passthrough
+ 
+         _patch_deepagents_model_passthrough()
+
+[0m
+I'll extract several helper methods from the long method. Let me first replace the original method, then add the helpers before it.
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [limit=160, offset=444][0m
+[0m
+[0m# [0mTodos
+[✓] Refactor _maybe_swap_async_subagents by extracting helper methods
+[•] Verify the refactored code works correctly
+[0m
+[0m✱ [0mGrep "_maybe_swap_async_subagents"[90m in . · 29 matches[0m
+[0m
+[0m$ [0mcd /tmp/py-smell-zu9vxq81/worktree && python -m pytest tests/test_async_subagent_swap.py -x -v 2>&1 | head -80
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-zu9vxq81/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 13 items
+
+tests/test_async_subagent_swap.py::test_returns_unchanged_when_async_disabled_and_strips_flag FAILED [  7%]
+
+=================================== FAILURES ===================================
+__________ test_returns_unchanged_when_async_disabled_and_strips_flag __________
+
+    def test_returns_unchanged_when_async_disabled_and_strips_flag():
+        """No swap when config.enable_async_subagents is False (the default).
+    
+        Even in this disabled-path, the internal ``_async`` flag must be stripped
+        before sub-agents reach deepagents (which may schema-validate the dicts).
+        """
+        cfg = SimpleNamespace(enable_async_subagents=False)
+        subs = [
+            _sub("planner-agent", async_flag=False),
+            _sub("writing-agent", async_flag=True),
+        ]
+        with patch("EvoScientist.EvoScientist._ensure_config", return_value=cfg):
+>           out = _maybe_swap_async_subagents(subs)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_async_subagent_swap.py:51: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+EvoScientist/EvoScientist.py:544: in _maybe_swap_async_subagents
+    return _process_subagents_in_process(subs, tool_registry)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+EvoScientist/EvoScientist.py:449: in _process_subagents_in_process
+    from .utils import resolve_subagent_tools
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    """Utility functions for EvoScientist.
+    
+    This module primarily contains helpers for displaying messages and prompts in
+    notebooks, and lightweight configuration loaders used by the agent runtime.
+    """
+    
+    import json
+    import logging
+    from pathlib import Path
+    from typing import Any
+    
+    import yaml
+>   from rich.console import Console
+E   ModuleNotFoundError: No module named 'rich'
+
+EvoScientist/utils.py:13: ModuleNotFoundError
+=========================== short test summary info ============================
+FAILED tests/test_async_subagent_swap.py::test_returns_unchanged_when_async_disabled_and_strips_flag
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+============================== 1 failed in 0.70s ===============================
+[0m
+[0m$ [0mcd /tmp/py-smell-zu9vxq81/worktree && pip install -e ".[dev,test]" 2>&1 | tail -20
+Downloading python_dateutil-4.0.0-py3-none-any.whl (92 kB)
+Downloading pyasn1-0.6.5-py3-none-any.whl (84 kB)
+Downloading pycparser-3.12-py3-none-any.whl (62 kB)
+Downloading tzdata-2026.6-py2.py3-none-any.whl (348 kB)
+Building wheels for collected packages: EvoScientist, forbiddenfruit
+  Building editable for EvoScientist (pyproject.toml): started
+  Building editable for EvoScientist (pyproject.toml): finished with status 'done'
+  Created wheel for EvoScientist: filename=evoscientist-0.2.9-0.editable-py3-none-any.whl size=22454 sha256=25eb4b13a73fed547634f01ae007dee0ef8feb12161a203a2283bcd2f38d33cc
+  Stored in directory: /tmp/pip-ephem-wheel-cache-8pror_h7/wheels/80/91/ea/0079daf013143b3486a7a3cd5d1e244e86bf87d2bf48e3a9e5
+  Building wheel for forbiddenfruit (pyproject.toml): started
+  Building wheel for forbiddenfruit (pyproject.toml): finished with status 'done'
+  Created wheel for forbiddenfruit: filename=forbiddenfruit-0.1.4-py3-none-any.whl size=21877 sha256=f4be1fb21b9b4b0fe9f51893d7bc7762076ad7d85efed7245dd625793090f3ba
+  Stored in directory: /root/.cache/pip/wheels/eb/1b/4e/1720775f695118457d0692cea72b8be2b8af2a7bae46611e93
+Successfully built EvoScientist forbiddenfruit
+Installing collected packages: sqlite-vec, forbiddenfruit, filetype, distlib, zstandard, xxhash, websockets, wcwidth, wasmtime, uvloop, uuid-utils, urllib3, tzlocal, tzdata, typing-inspection, truststore, tenacity, structlog, soupsieve, sniffio, shellingham, setuptools, ruff, rpds-py, regex, pyyaml, python-multipart, python-dotenv, pyproject_hooks, pyjwt, pydantic-core, pycparser, pyasn1, psutil, protobuf, propcache, prometheus-client, platformdirs, pathspec, ormsgpack, orjson, opentelemetry-api, nodeenv, multidict, mdurl, linkify-it-py, lazy-loader, langchain-protocol, jsonschema-rs, jsonpointer, jsonpath-python, jiter, idna, identify, httpx-sse, httptools, h11, grpcio, frozenlist, filelock, docstring-parser, distro, coverage, cloudpickle, click, charset_normalizer, cfgv, certifi, bsdiff4, bracex, blockbuster, attrs, annotated-types, annotated-doc, aiosqlite, aiohappyeyeballs, yarl, wcmatch, uvicorn, requests, referencing, quickjs-rs, python-discovery, python-dateutil, pytest-timeout, pydantic, pyasn1-modules, prompt-toolkit, opentelemetry-semantic-conventions, opentelemetry-proto, opentelemetry-exporter-http-transport, markdown-it-py, jsonpatch, httpcore2, httpcore, grpcio-tools, grpcio-health-checking, googleapis-common-protos, cffi, build, beautifulsoup4, anyio, aiosignal, watchfiles, virtualenv, tiktoken, starlette, rich, requests-toolbelt, questionary, pytest-cov, pydantic-settings, opentelemetry-sdk, opentelemetry-exporter-otlp-proto-common, mdit-py-plugins, markdownify, jsonschema-specifications, httpx2, httpx, cryptography, croniter, aiohttp, typer, textual, tavily-python, sse-starlette, pre-commit, opentelemetry-exporter-prometheus, opentelemetry-exporter-otlp-common, openrouter, openai, ollama, langsmith, jsonschema, google-auth, anthropic, opentelemetry-exporter-otlp-proto-http, mcp, langchain-core, langgraph-sdk, langgraph-checkpoint, langchain-openrouter, langchain-openai, langchain-ollama, langchain-nvidia-ai-endpoints, langchain-mcp-adapters, langchain-anthropic, google-genai, langgraph-prebuilt, langgraph-cli, langgraph-checkpoint-sqlite, langchain-google-genai, langchain-deepseek, langgraph, langgraph-runtime-inmem, langchain, langgraph-api, deepagents, langchain-quickjs, EvoScientist
+Successfully installed EvoScientist-0.2.9 aiohappyeyeballs-2.7.1 aiohttp-3.14.5 aiosignal-1.4.0 aiosqlite-0.22.1 annotated-doc-0.0.7 annotated-types-0.8.0 anthropic-2.12.0 anyio-4.16.0 attrs-26.1.0 beautifulsoup4-4.15.0 blockbuster-1.5.29 bracex-3.2.4 bsdiff4-1.4.4 build-1.6.1 certifi-2026.11.20 cffi-2.1.1 cfgv-3.5.0 charset_normalizer-3.5.2 click-8.5.1 cloudpickle-3.1.3 coverage-7.17.4 croniter-7.0.0 cryptography-50.0.2 deepagents-0.7.41 distlib-0.4.4 distro-1.9.0 docstring-parser-0.18.0 filelock-4.2.12 filetype-1.2.0 forbiddenfruit-0.1.4 frozenlist-1.8.0 google-auth-2.63.0 google-genai-3.6.1 googleapis-common-protos-1.76.0 grpcio-1.85.3 grpcio-health-checking-1.81.2 grpcio-tools-1.81.1 h11-0.16.0 httpcore-1.0.9 httpcore2-2.16.2 httptools-0.9.0 httpx-0.28.1 httpx-sse-0.4.3 httpx2-2.16.2 identify-2.6.20 idna-3.20 jiter-0.19.0 jsonpatch-1.48 jsonpath-python-1.1.6 jsonpointer-3.12 jsonschema-4.26.0 jsonschema-rs-0.44.1 jsonschema-specifications-2025.9.1 langchain-1.5.2 langchain-anthropic-1.7.12 langchain-core-1.8.4 langchain-deepseek-1.2.1 langchain-google-genai-4.5.2 langchain-mcp-adapters-0.3.2 langchain-nvidia-ai-endpoints-1.5.0 langchain-ollama-1.1.0 langchain-openai-1.8.5 langchain-openrouter-0.3.0 langchain-protocol-0.0.22 langchain-quickjs-0.4.0 langgraph-1.2.24 langgraph-api-0.17.6 langgraph-checkpoint-4.3.2 langgraph-checkpoint-sqlite-3.1.3 langgraph-cli-0.4.43 langgraph-prebuilt-1.1.3 langgraph-runtime-inmem-0.37.6 langgraph-sdk-0.4.14 langsmith-0.16.0 lazy-loader-0.6 linkify-it-py-2.2.0 markdown-it-py-4.3.0 markdownify-1.2.4 mcp-1.30.0 mdit-py-plugins-0.7.0 mdurl-0.1.2 multidict-7.2.1 nodeenv-1.12.0 ollama-0.6.3 openai-3.57.0 openrouter-0.10.8 opentelemetry-api-1.45.2 opentelemetry-exporter-http-transport-0.66b2 opentelemetry-exporter-otlp-common-0.66b2 opentelemetry-exporter-otlp-proto-common-1.45.2 opentelemetry-exporter-otlp-proto-http-1.45.2 opentelemetry-exporter-prometheus-0.66b2 opentelemetry-proto-1.45.2 opentelemetry-sdk-1.45.2 opentelemetry-semantic-conventions-0.66b2 orjson-3.13.0 ormsgpack-1.13.1 pathspec-1.1.1 platformdirs-4.14.8 pre-commit-4.7.0 prometheus-client-0.26.0 prompt-toolkit-3.0.53 propcache-0.5.4 protobuf-6.33.6 psutil-7.2.2 pyasn1-0.6.5 pyasn1-modules-0.4.2 pycparser-3.12 pydantic-2.14.4 pydantic-core-2.50.5 pydantic-settings-2.16.3 pyjwt-2.15.1 pyproject_hooks-1.3.3 pytest-cov-7.1.0 pytest-timeout-2.4.0 python-dateutil-4.0.0 python-discovery-1.9.6 python-dotenv-1.2.4 python-multipart-0.0.34 pyyaml-6.0.4 questionary-2.1.1 quickjs-rs-0.3.0 referencing-0.37.0 regex-2026.11.19 requests-2.34.2 requests-toolbelt-1.0.0 rich-15.0.0 rpds-py-2026.9.1 ruff-0.17.6 setuptools-84.2.1 shellingham-1.5.4 sniffio-1.3.1 soupsieve-4.1.3 sqlite-vec-0.1.9 sse-starlette-3.7.0 starlette-1.10.0 structlog-25.5.0 tavily-python-0.8.5 tenacity-9.1.4 textual-8.2.6 tiktoken-0.14.0 truststore-0.10.5 typer-0.29.2 typing-inspection-0.4.5 tzdata-2026.6 tzlocal-5.4.5 urllib3-2.8.0 uuid-utils-0.19.0 uvicorn-0.54.0 uvloop-0.23.0 virtualenv-21.15.11 wasmtime-51.0.0 watchfiles-1.3.0 wcmatch-12.0.4 wcwidth-0.9.4 websockets-17.4 xxhash-4.1.0 yarl-1.25.1 zstandard-0.25.0
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-zu9vxq81/worktree && python -m pytest tests/test_async_subagent_swap.py -x -v 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-zu9vxq81/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 13 items
+
+tests/test_async_subagent_swap.py::test_returns_unchanged_when_async_disabled_and_strips_flag FAILED [  7%]
+
+=================================== FAILURES ===================================
+__________ test_returns_unchanged_when_async_disabled_and_strips_flag __________
+
+    def test_returns_unchanged_when_async_disabled_and_strips_flag():
+        """No swap when config.enable_async_subagents is False (the default).
+    
+        Even in this disabled-path, the internal ``_async`` flag must be stripped
+        before sub-agents reach deepagents (which may schema-validate the dicts).
+        """
+        cfg = SimpleNamespace(enable_async_subagents=False)
+        subs = [
+            _sub("planner-agent", async_flag=False),
+            _sub("writing-agent", async_flag=True),
+        ]
+        with patch("EvoScientist.EvoScientist._ensure_config", return_value=cfg):
+>           out = _maybe_swap_async_subagents(subs)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_async_subagent_swap.py:51: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+EvoScientist/EvoScientist.py:544: in _maybe_swap_async_subagents
+    return _process_subagents_in_process(subs, tool_registry)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+EvoScientist/EvoScientist.py:449: in _process_subagents_in_process
+    from .utils import resolve_subagent_tools
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    """Utility functions for EvoScientist.
+    
+    This module primarily contains helpers for displaying messages and prompts in
+    notebooks, and lightweight configuration loaders used by the agent runtime.
+    """
+    
+    import json
+    import logging
+    from pathlib import Path
+    from typing import Any
+    
+    import yaml
+>   from rich.console import Console
+E   ModuleNotFoundError: No module named 'rich'
+
+EvoScientist/utils.py:13: ModuleNotFoundError
+=========================== short test summary info ============================
+FAILED tests/test_async_subagent_swap.py::test_returns_unchanged_when_async_disabled_and_strips_flag
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+============================== 1 failed in 0.47s ===============================
+[0m
+[0m$ [0mpip install rich 2>&1 | tail -5
+Requirement already satisfied: mdurl~=0.1 in /usr/local/lib/python3.12/site-packages (from markdown-it-py>=2.2.0->rich) (0.1.2)
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-zu9vxq81/worktree && python -c "from rich.console import Console; print('ok')" 2>&1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'rich'
+[0m
+[0m$ [0mwhich python && python --version && pip list 2>/dev/null | grep -i rich
+/app/.venv/bin/python
+Python 3.12.16
+rich                                     15.0.0
+[0m
+[0m$ [0mcd /tmp/py-smell-zu9vxq81/worktree && python -c "import sys; print('\n'.join(sys.path))" 2>&1
+/usr/local/lib/python312.zip
+/usr/local/lib/python3.12
+/usr/local/lib/python3.12/lib-dynload
+/app/.venv/lib/python3.12/site-packages
+/app/src
+[0m
+[0m$ [0mcd /tmp/py-smell-zu9vxq81/worktree && pip install -e . 2>&1 | tail -5
+Successfully installed EvoScientist-0.2.9
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-zu9vxq81/worktree && python -m pytest tests/test_async_subagent_swap.py -x -v 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-zu9vxq81/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 13 items
+
+tests/test_async_subagent_swap.py::test_returns_unchanged_when_async_disabled_and_strips_flag FAILED [  7%]
+
+=================================== FAILURES ===================================
+__________ test_returns_unchanged_when_async_disabled_and_strips_flag __________
+
+    def test_returns_unchanged_when_async_disabled_and_strips_flag():
+        """No swap when config.enable_async_subagents is False (the default).
+    
+        Even in this disabled-path, the internal ``_async`` flag must be stripped
+        before sub-agents reach deepagents (which may schema-validate the dicts).
+        """
+        cfg = SimpleNamespace(enable_async_subagents=False)
+        subs = [
+            _sub("planner-agent", async_flag=False),
+            _sub("writing-agent", async_flag=True),
+        ]
+        with patch("EvoScientist.EvoScientist._ensure_config", return_value=cfg):
+>           out = _maybe_swap_async_subagents(subs)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_async_subagent_swap.py:51: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+EvoScientist/EvoScientist.py:544: in _maybe_swap_async_subagents
+    return _process_subagents_in_process(subs, tool_registry)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+EvoScientist/EvoScientist.py:449: in _process_subagents_in_process
+    from .utils import resolve_subagent_tools
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    """Utility functions for EvoScientist.
+    
+    This module primarily contains helpers for displaying messages and prompts in
+    notebooks, and lightweight configuration loaders used by the agent runtime.
+    """
+    
+    import json
+    import logging
+    from pathlib import Path
+    from typing import Any
+    
+    import yaml
+>   from rich.console import Console
+E   ModuleNotFoundError: No module named 'rich'
+
+EvoScientist/utils.py:13: ModuleNotFoundError
+=========================== short test summary info ============================
+FAILED tests/test_async_subagent_swap.py::test_returns_unchanged_when_async_disabled_and_strips_flag
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+============================== 1 failed in 0.55s ===============================
+[0m
+[0m$ [0mcd /tmp/py-smell-zu9vxq81/worktree && python -c "
+import sys
+sys.path.insert(0, '/tmp/py-smell-zu9vxq81/worktree')
+from rich.console import Console
+print('rich ok')
+" 2>&1
+Traceback (most recent call last):
+  File "<string>", line 4, in <module>
+ModuleNotFoundError: No module named 'rich'
+[0m
+[0m$ [0m/app/.venv/bin/python -c "from rich.console import Console; print('ok')" 2>&1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'rich'
+[0m
+[0m$ [0m/app/.venv/bin/pip list 2>/dev/null | grep rich
+(no output)
+[0m
+[0m$ [0m/app/.venv/bin/pip install rich 2>&1 | tail -3
+/usr/bin/bash: line 1: /app/.venv/bin/pip: No such file or directory
+[0m
+[0m$ [0mls /app/.venv/bin/ 2>&1 | head -20
+activate
+activate.bat
+activate.csh
+activate.fish
+activate.nu
+activate.ps1
+activate_this.py
+cffi-gen-src
+coverage
+coverage-3.12
+coverage3
+deactivate.bat
+distro
+dotenv
+f2py
+fastapi
+httpx
+httpx2
+idna
+jsondiff
+[0m
+[0m$ [0mls /app/.venv/bin/ | grep -E 'python|pip' 2>&1
+python
+python-grpc-tools-protoc
+python3
+python3.12
+[0m
+[0m$ [0m/app/.venv/bin/python -m pip install rich 2>&1 | tail -5
+/app/.venv/bin/python: No module named pip
+[0m
+[0m$ [0mpython3 -m pip install rich 2>&1 | tail -3
+/app/.venv/bin/python3: No module named pip
+[0m
+[0m$ [0mwhich pip && pip --version
+/usr/local/bin/pip
+pip 25.0.1 from /usr/local/lib/python3.12/site-packages/pip (python 3.12)
+[0m
+[0m$ [0m/usr/local/bin/python3 -c "from rich.console import Console; print('ok')" 2>&1
+ok
+[0m
+[0m$ [0mcd /tmp/py-smell-zu9vxq81/worktree && /usr/local/bin/python3 -m pytest tests/test_async_subagent_swap.py -x -v 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python3
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-zu9vxq81/worktree
+configfile: pyproject.toml
+plugins: timeout-2.4.0, langsmith-0.16.0, asyncio-1.5.0, platformdirs-4.14.8, anyio-4.16.0, cov-7.1.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 13 items
+
+tests/test_async_subagent_swap.py::test_returns_unchanged_when_async_disabled_and_strips_flag PASSED [  7%]
+tests/test_async_subagent_swap.py::TestFallbackPath::test_returns_subs_unchanged PASSED [ 15%]
+tests/test_async_subagent_swap.py::TestFallbackPath::test_strips_async_flag_from_all_subs PASSED [ 23%]
+tests/test_async_subagent_swap.py::test_no_async_flagged_subs_strips_and_returns PASSED [ 30%]
+tests/test_async_subagent_swap.py::test_swaps_async_flagged_subs PASSED  [ 38%]
+tests/test_async_subagent_swap.py::test_only_in_process_specs_resolve_against_the_caller_registry PASSED [ 46%]
+tests/test_async_subagent_swap.py::test_swap_uses_configured_port PASSED [ 53%]
+tests/test_async_subagent_swap.py::test_swap_uses_configured_host PASSED [ 61%]
+tests/test_async_subagent_swap.py::test_swap_maps_wildcard_host_to_loopback PASSED [ 69%]
+tests/test_async_subagent_swap.py::test_maybe_swap_appends_watcher_middleware_when_enabled PASSED [ 76%]
+tests/test_async_subagent_swap.py::test_maybe_swap_skips_middleware_when_no_async_flagged PASSED [ 84%]
+tests/test_async_subagent_swap.py::test_maybe_swap_skips_middleware_when_langgraph_unreachable PASSED [ 92%]
+tests/test_async_subagent_swap.py::test_maybe_swap_no_middleware_arg_does_not_crash PASSED [100%]
+
+============================== 13 passed in 2.96s ==============================
+[0m
+[0m# [0mTodos
+[✓] Refactor _maybe_swap_async_subagents by extracting helper methods
+[✓] Verify the refactored code works correctly
+[0m
+All 13 tests pass. The refactoring is complete.
+The62-line `_maybe_swap_async_subagents` method was refactored by extracting 4 helper methods:
+
+- **`_process_subagents_in_process`** — resolves tools and strips `_async` for in-process execution (replaces 3 identical blocks)
+- **`_build_async_specs_map`** — builds the name-to-description dict of async-flagged sub-agents
+- **`_apply_async_swaps`** — performs the actual swap loop, returning `(out, agent_specs)`
+- **`_setup_async_watcher_middleware`** — appends the watcher middleware when async sub-agents are present
+
+The main method is now ~27 lines of actual logic (excluding docstring), with the rest distributed across focused helpers. All 13 existing tests pass.

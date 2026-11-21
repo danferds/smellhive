@@ -1,0 +1,981 @@
+{
+  "info": {
+    "id": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+    "slug": "calm-squid",
+    "projectID": "204ccd799efab2a6ce41904fc46f87e335d9b4b1",
+    "directory": "/tmp/py-smell-c05oext9/worktree",
+    "path": "",
+    "title": "Refactor WeChat channel _validate_config complexity",
+    "agent": "build",
+    "model": {
+      "id": "deepseek/deepseek-v4-flash",
+      "providerID": "openrouter",
+      "variant": "default"
+    },
+    "version": "1.19.5",
+    "summary": {
+      "additions": 0,
+      "deletions": 0,
+      "files": 0
+    },
+    "cost": 0.002130516,
+    "tokens": {
+      "input": 10936,
+      "output": 1158,
+      "reasoning": 679,
+      "cache": {
+        "read": 45312,
+        "write": 0
+      }
+    },
+    "permission": [
+      {
+        "permission": "question",
+        "pattern": "*",
+        "action": "deny"
+      },
+      {
+        "permission": "plan_enter",
+        "pattern": "*",
+        "action": "deny"
+      },
+      {
+        "permission": "plan_exit",
+        "pattern": "*",
+        "action": "deny"
+      }
+    ],
+    "time": {
+      "created": 1795270045326,
+      "updated": 1795270067919
+    }
+  },
+  "messages": [
+    {
+      "info": {
+        "role": "user",
+        "time": {
+          "created": 1795270045392
+        },
+        "agent": "build",
+        "model": {
+          "providerID": "openrouter",
+          "modelID": "deepseek/deepseek-v4-flash"
+        },
+        "id": "msg_1fe6eeed0001u1c3Cw0Fn85ujo",
+        "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz"
+      },
+      "parts": [
+        {
+          "type": "text",
+          "text": "\"Refactor the file EvoScientist/channels/wechat/channel.py to remove the code smells listed below.\nThey were reported by DPy, a static analysis tool for Python. The refactoring\nmust preserve the behavior of the program.\n\n## Code smells\n\n1. Complex method\n   - DPy: Method '_validate_config' has a cyclomatic complexity of 8, exceeding the max of 6.\n   - scope: WeChatChannel._validate_config\n   - lines: 206-221\n\nOnly these occurrences are in scope. Edit the files in this repository directly.\n\"",
+          "id": "prt_1fe6eeed8001EbXtE60zK2Zl9G",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6eeed0001u1c3Cw0Fn85ujo"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fe6eeed0001u1c3Cw0Fn85ujo",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-c05oext9/worktree",
+          "root": "/tmp/py-smell-c05oext9/worktree"
+        },
+        "cost": 0.00058554,
+        "tokens": {
+          "total": 6390,
+          "input": 6274,
+          "output": 102,
+          "reasoning": 14,
+          "cache": {
+            "write": 0,
+            "read": 0
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795270046348,
+          "completed": 1795270050531
+        },
+        "finish": "tool-calls",
+        "id": "msg_1fe6ef28b001AMUVEEftIZM3bI",
+        "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_1fe6f0003001uo5S3oGQKn3KAp",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6ef28b001AMUVEEftIZM3bI"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me start by reading the file to understand the current code structure.",
+          "time": {
+            "start": 1795270049800,
+            "end": 1795270050358
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me start by reading the file to understand the current code structure.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1fe6f0008001Q6jy20M761cVkt",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6ef28b001AMUVEEftIZM3bI"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_48efdc133eaf41b59efd2cec",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py",
+              "offset": 196,
+              "limit": 40
+            },
+            "output": "<path>/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py</path>\n<type>file</type>\n<content>\n196:         if self._site:\n197:             await self._site.stop()\n198:         if self._runner:\n199:             await self._runner.cleanup()\n200:         if self._http_client:\n201:             await self._http_client.aclose()\n202:             self._http_client = None\n203:         self._access_token = None\n204:         logger.info(\"WeChat channel stopped\")\n205: \n206:     def _validate_config(self) -> None:\n207:         \"\"\"Validate required config fields based on backend.\"\"\"\n208:         if self._backend == \"wecom\":\n209:             cfg = self.config\n210:             if not cfg.corp_id:\n211:                 raise ChannelError(\"WeCom corp_id is required\")\n212:             if not cfg.secret:\n213:                 raise ChannelError(\"WeCom secret is required\")\n214:             if not cfg.agent_id:\n215:                 raise ChannelError(\"WeCom agent_id is required\")\n216:         elif self._backend == \"wechatmp\":\n217:             cfg = self.config\n218:             if not cfg.app_id:\n219:                 raise ChannelError(\"WeChat MP app_id is required\")\n220:             if not cfg.app_secret:\n221:                 raise ChannelError(\"WeChat MP app_secret is required\")\n222: \n223:     def _get_app_id(self) -> str:\n224:         \"\"\"Return the app identifier for crypto operations.\"\"\"\n225:         if self._backend == \"wecom\":\n226:             return self.config.corp_id\n227:         return self.config.app_id\n228: \n229:     # ── Token management ──────────────────────────────────────────\n230: \n231:     async def _refresh_token(self) -> None:\n232:         \"\"\"Fetch or refresh the access_token.\"\"\"\n233:         if self._backend == \"wecom\":\n234:             url = (\n235:                 f\"https://qyapi.weixin.qq.com/cgi-bin/gettoken\"\n\n(Showing lines 196-235 of 918. Use offset=236 to continue.)\n</content>",
+            "metadata": {
+              "preview": "        if self._site:\n            await self._site.stop()\n        if self._runner:\n            await self._runner.cleanup()\n        if self._http_client:\n            await self._http_client.aclose()\n            self._http_client = None\n        self._access_token = None\n        logger.info(\"WeChat channel stopped\")\n\n    def _validate_config(self) -> None:\n        \"\"\"Validate required config fields based on backend.\"\"\"\n        if self._backend == \"wecom\":\n            cfg = self.config\n            if not cfg.corp_id:\n                raise ChannelError(\"WeCom corp_id is required\")\n            if not cfg.secret:\n                raise ChannelError(\"WeCom secret is required\")\n            if not cfg.agent_id:\n                raise ChannelError(\"WeCom agent_id is required\")",
+              "truncated": true,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py",
+                "text": "        if self._site:\n            await self._site.stop()\n        if self._runner:\n            await self._runner.cleanup()\n        if self._http_client:\n            await self._http_client.aclose()\n            self._http_client = None\n        self._access_token = None\n        logger.info(\"WeChat channel stopped\")\n\n    def _validate_config(self) -> None:\n        \"\"\"Validate required config fields based on backend.\"\"\"\n        if self._backend == \"wecom\":\n            cfg = self.config\n            if not cfg.corp_id:\n                raise ChannelError(\"WeCom corp_id is required\")\n            if not cfg.secret:\n                raise ChannelError(\"WeCom secret is required\")\n            if not cfg.agent_id:\n                raise ChannelError(\"WeCom agent_id is required\")\n        elif self._backend == \"wechatmp\":\n            cfg = self.config\n            if not cfg.app_id:\n                raise ChannelError(\"WeChat MP app_id is required\")\n            if not cfg.app_secret:\n                raise ChannelError(\"WeChat MP app_secret is required\")\n\n    def _get_app_id(self) -> str:\n        \"\"\"Return the app identifier for crypto operations.\"\"\"\n        if self._backend == \"wecom\":\n            return self.config.corp_id\n        return self.config.app_id\n\n    # ── Token management ──────────────────────────────────────────\n\n    async def _refresh_token(self) -> None:\n        \"\"\"Fetch or refresh the access_token.\"\"\"\n        if self._backend == \"wecom\":\n            url = (\n                f\"https://qyapi.weixin.qq.com/cgi-bin/gettoken\"",
+                "lineStart": 196,
+                "lineEnd": 235,
+                "totalLines": 918,
+                "truncated": true
+              }
+            },
+            "title": "EvoScientist/channels/wechat/channel.py",
+            "time": {
+              "start": 1795270050353,
+              "end": 1795270050501
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me start by reading the file to understand the current code structure.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1fe6f0225001f4ZEvr1upZAFgD",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6ef28b001AMUVEEftIZM3bI"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 6390,
+            "input": 6274,
+            "output": 102,
+            "reasoning": 14,
+            "cache": {
+              "write": 0,
+              "read": 0
+            }
+          },
+          "cost": 0.00058554,
+          "id": "prt_1fe6f02d4001p3L66HSIkOaxeN",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6ef28b001AMUVEEftIZM3bI"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fe6eeed0001u1c3Cw0Fn85ujo",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-c05oext9/worktree",
+          "root": "/tmp/py-smell-c05oext9/worktree"
+        },
+        "cost": 0.000244692,
+        "tokens": {
+          "total": 7258,
+          "input": 738,
+          "output": 163,
+          "reasoning": 213,
+          "cache": {
+            "write": 0,
+            "read": 6144
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795270050544,
+          "completed": 1795270054087
+        },
+        "finish": "tool-calls",
+        "id": "msg_1fe6f02f0001BtGm011E38RK5r",
+        "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_1fe6f093a001sm65vnCiCT1AB0",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f02f0001BtGm011E38RK5r"
+        },
+        {
+          "type": "reasoning",
+          "text": "The method `_validate_config` has a cyclomatic complexity of 8. Let me analyze the structure:\n\n1. `if self._backend == \"wecom\":` - 1 branch\n2. `if not cfg.corp_id:` - 1 branch\n3. `if not cfg.secret:` - 1 branch\n4. `if not cfg.agent_id:` - 1 branch\n5. `elif self._backend == \"wechatmp\":` - 1 branch (implicit else is another path)\n6. `if not cfg.app_id:` - 1 branch\n7. `if not cfg.app_secret:` - 1 branch\n\nThat's 7 decision points + 1 for the method entry = cyclomatic complexity of 8.\n\nTo reduce it below 6 (max allowed is 6), I need to extract some of the validation logic. The cleanest approach would be to extract each backend's validation into its own method. Let me also check the config class to understand the fields better.",
+          "time": {
+            "start": 1795270052157,
+            "end": 1795270053959
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The method `_validate_config` has a cyclomatic complexity of 8. Let me analyze the structure:\n\n1. `if self._backend == \"wecom\":` - 1 branch\n2. `if not cfg.corp_id:` - 1 branch\n3. `if not cfg.secret:` - 1 branch\n4. `if not cfg.agent_id:` - 1 branch\n5. `elif self._backend == \"wechatmp\":` - 1 branch (implicit else is another path)\n6. `if not cfg.app_id:` - 1 branch\n7. `if not cfg.app_secret:` - 1 branch\n\nThat's 7 decision points + 1 for the method entry = cyclomatic complexity of 8.\n\nTo reduce it below 6 (max allowed is 6), I need to extract some of the validation logic. The cleanest approach would be to extract each backend's validation into its own method. Let me also check the config class to understand the fields better.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1fe6f093d001cL2nu6zV5QnsEs",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f02f0001BtGm011E38RK5r"
+        },
+        {
+          "type": "tool",
+          "tool": "grep",
+          "callID": "call_999c07b472d74e0ab843d3db",
+          "state": {
+            "status": "completed",
+            "input": {
+              "pattern": "class WeChatChannel",
+              "path": "/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py"
+            },
+            "output": "Found 1 matches\n/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py:\n  Line 96: class WeChatChannel(Channel, WebhookMixin, TokenMixin):\n",
+            "metadata": {
+              "matches": 1,
+              "truncated": false
+            },
+            "title": "class WeChatChannel",
+            "time": {
+              "start": 1795270053932,
+              "end": 1795270054073
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The method `_validate_config` has a cyclomatic complexity of 8. Let me analyze the structure:\n\n1. `if self._backend == \"wecom\":` - 1 branch\n2. `if not cfg.corp_id:` - 1 branch\n3. `if not cfg.secret:` - 1 branch\n4. `if not cfg.agent_id:` - 1 branch\n5. `elif self._backend == \"wechatmp\":` - 1 branch (implicit else is another path)\n6. `if not cfg.app_id:` - 1 branch\n7. `if not cfg.app_secret:` - 1 branch\n\nThat's 7 decision points + 1 for the method entry = cyclomatic complexity of 8.\n\nTo reduce it below 6 (max allowed is 6), I need to extract some of the validation logic. The cleanest approach would be to extract each backend's validation into its own method. Let me also check the config class to understand the fields better.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1fe6f100b0011DwMlxgyZs2Ryq",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f02f0001BtGm011E38RK5r"
+        },
+        {
+          "type": "tool",
+          "tool": "grep",
+          "callID": "call_e6178bc10f8041fe8eee67a8",
+          "state": {
+            "status": "completed",
+            "input": {
+              "pattern": "class WeChatConfig",
+              "path": "/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py"
+            },
+            "output": "No files found",
+            "metadata": {
+              "matches": 0,
+              "truncated": false
+            },
+            "title": "class WeChatConfig",
+            "time": {
+              "start": 1795270053953,
+              "end": 1795270054067
+            }
+          },
+          "id": "prt_1fe6f10370019PNOC3qGYRyHPA",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f02f0001BtGm011E38RK5r"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 7258,
+            "input": 738,
+            "output": 163,
+            "reasoning": 213,
+            "cache": {
+              "write": 0,
+              "read": 6144
+            }
+          },
+          "cost": 0.000244692,
+          "id": "prt_1fe6f10bf001SX5wrBGxeGG8pz",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f02f0001BtGm011E38RK5r"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fe6eeed0001u1c3Cw0Fn85ujo",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-c05oext9/worktree",
+          "root": "/tmp/py-smell-c05oext9/worktree"
+        },
+        "cost": 0.000213138,
+        "tokens": {
+          "total": 7513,
+          "input": 677,
+          "output": 172,
+          "reasoning": 8,
+          "cache": {
+            "write": 0,
+            "read": 6656
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795270054095,
+          "completed": 1795270056124
+        },
+        "finish": "tool-calls",
+        "id": "msg_1fe6f10cf001fDDXXI8nHdgFte",
+        "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_1fe6f15e70015WXH720avLd0lA",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f10cf001fDDXXI8nHdgFte"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me look for the config class.",
+          "time": {
+            "start": 1795270055404,
+            "end": 1795270056088
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me look for the config class.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1fe6f15ec001lsY26PCJVZWYU2",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f10cf001fDDXXI8nHdgFte"
+        },
+        {
+          "type": "tool",
+          "tool": "grep",
+          "callID": "call_e10e890227404e8d81652ec3",
+          "state": {
+            "status": "completed",
+            "input": {
+              "pattern": "class.*Config",
+              "path": "/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat"
+            },
+            "output": "Found 3 matches\n/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py:\n  Line 71: class WeComConfig(BaseChannelConfig):\n\n  Line 83: class WeChatMPConfig(BaseChannelConfig):\n\n\n/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/personal.py:\n  Line 711: class WeixinPersonalConfig(BaseChannelConfig):\n",
+            "metadata": {
+              "matches": 3,
+              "truncated": false
+            },
+            "title": "class.*Config",
+            "time": {
+              "start": 1795270056075,
+              "end": 1795270056107
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me look for the config class.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1fe6f1883001w4N2rVc0T5aUBH",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f10cf001fDDXXI8nHdgFte"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_f52b98523d474e9f933bbe52",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py",
+              "limit": 30,
+              "offset": 1
+            },
+            "output": "<path>/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py</path>\n<type>file</type>\n<content>\n1: \"\"\"WeChat channel implementation.\n2: \n3: Supports two backends via a unified Channel interface:\n4: \n5: 1. **wecom** (企业微信应用): Corporate WeChat official API\n6:    - Receives messages via HTTP callback (XML + optional AES encryption)\n7:    - Sends replies via REST API (POST /cgi-bin/message/send)\n8:    - Supports text, image, file, markdown messages\n9:    - Token auto-refresh with 2-hour TTL\n10: \n11: 2. **wechatmp** (微信公众号): WeChat Official Account API\n12:    - Receives messages via HTTP callback (XML + optional AES encryption)\n13:    - Sends replies via REST API (POST /cgi-bin/message/custom/send)\n14:    - Supports text, image, news messages\n15: \n16: Both backends use httpx (already a core dependency) and aiohttp for\n17: webhook server — matching the Feishu channel pattern.\n18: \"\"\"\n19: \n20: from __future__ import annotations\n21: \n22: import asyncio\n23: import hashlib\n24: import logging\n25: import re\n26: import time\n27: from dataclasses import dataclass\n28: from datetime import datetime\n29: from pathlib import Path\n30: from typing import TYPE_CHECKING, Any\n\n(Showing lines 1-30 of 918. Use offset=31 to continue.)\n</content>",
+            "metadata": {
+              "preview": "\"\"\"WeChat channel implementation.\n\nSupports two backends via a unified Channel interface:\n\n1. **wecom** (企业微信应用): Corporate WeChat official API\n   - Receives messages via HTTP callback (XML + optional AES encryption)\n   - Sends replies via REST API (POST /cgi-bin/message/send)\n   - Supports text, image, file, markdown messages\n   - Token auto-refresh with 2-hour TTL\n\n2. **wechatmp** (微信公众号): WeChat Official Account API\n   - Receives messages via HTTP callback (XML + optional AES encryption)\n   - Sends replies via REST API (POST /cgi-bin/message/custom/send)\n   - Supports text, image, news messages\n\nBoth backends use httpx (already a core dependency) and aiohttp for\nwebhook server — matching the Feishu channel pattern.\n\"\"\"\n\nfrom __future__ import annotations",
+              "truncated": true,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py",
+                "text": "\"\"\"WeChat channel implementation.\n\nSupports two backends via a unified Channel interface:\n\n1. **wecom** (企业微信应用): Corporate WeChat official API\n   - Receives messages via HTTP callback (XML + optional AES encryption)\n   - Sends replies via REST API (POST /cgi-bin/message/send)\n   - Supports text, image, file, markdown messages\n   - Token auto-refresh with 2-hour TTL\n\n2. **wechatmp** (微信公众号): WeChat Official Account API\n   - Receives messages via HTTP callback (XML + optional AES encryption)\n   - Sends replies via REST API (POST /cgi-bin/message/custom/send)\n   - Supports text, image, news messages\n\nBoth backends use httpx (already a core dependency) and aiohttp for\nwebhook server — matching the Feishu channel pattern.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport asyncio\nimport hashlib\nimport logging\nimport re\nimport time\nfrom dataclasses import dataclass\nfrom datetime import datetime\nfrom pathlib import Path\nfrom typing import TYPE_CHECKING, Any",
+                "lineStart": 1,
+                "lineEnd": 30,
+                "totalLines": 918,
+                "truncated": true
+              }
+            },
+            "title": "EvoScientist/channels/wechat/channel.py",
+            "time": {
+              "start": 1795270056085,
+              "end": 1795270056115
+            }
+          },
+          "id": "prt_1fe6f188e001ZwyuHZbZtEruu2",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f10cf001fDDXXI8nHdgFte"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 7513,
+            "input": 677,
+            "output": 172,
+            "reasoning": 8,
+            "cache": {
+              "write": 0,
+              "read": 6656
+            }
+          },
+          "cost": 0.000213138,
+          "id": "prt_1fe6f18b7001a8L0GIT236TqL3",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f10cf001fDDXXI8nHdgFte"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fe6eeed0001u1c3Cw0Fn85ujo",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-c05oext9/worktree",
+          "root": "/tmp/py-smell-c05oext9/worktree"
+        },
+        "cost": 0.000224604,
+        "tokens": {
+          "total": 8116,
+          "input": 834,
+          "output": 102,
+          "reasoning": 12,
+          "cache": {
+            "write": 0,
+            "read": 7168
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795270056130,
+          "completed": 1795270058755
+        },
+        "finish": "tool-calls",
+        "id": "msg_1fe6f18c1001z1m7VR8Z01pSZm",
+        "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_1fe6f1d20001lIONs5NZWW1qB2",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f18c1001z1m7VR8Z01pSZm"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me see the config classes to understand the structure better.",
+          "time": {
+            "start": 1795270057251,
+            "end": 1795270058700
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me see the config classes to understand the structure better.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1fe6f1d23001WDnxA8Wrq8Ebuz",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f18c1001z1m7VR8Z01pSZm"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_ac811db5a6af441f81a2a334",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py",
+              "offset": 61,
+              "limit": 40
+            },
+            "output": "<path>/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py</path>\n<type>file</type>\n<content>\n61:     text = re.sub(r\"^#{1,6}\\s+\", \"\", text, flags=re.MULTILINE)\n62:     # Convert list items\n63:     text = re.sub(r\"^[\\-\\*]\\s+\", \"• \", text, flags=re.MULTILINE)\n64:     return text\n65: \n66: \n67: # ── Config dataclasses ───────────────────────────────────────────\n68: \n69: \n70: @dataclass\n71: class WeComConfig(BaseChannelConfig):\n72:     \"\"\"Configuration for WeCom (企业微信) backend.\"\"\"\n73: \n74:     corp_id: str = \"\"\n75:     agent_id: str = \"\"\n76:     secret: str = \"\"\n77:     token: str = \"\"\n78:     encoding_aes_key: str = \"\"\n79:     webhook_port: int = 9001\n80: \n81: \n82: @dataclass\n83: class WeChatMPConfig(BaseChannelConfig):\n84:     \"\"\"Configuration for WeChat Official Account (公众号) backend.\"\"\"\n85: \n86:     app_id: str = \"\"\n87:     app_secret: str = \"\"\n88:     token: str = \"\"\n89:     encoding_aes_key: str = \"\"\n90:     webhook_port: int = 9001\n91: \n92: \n93: # ── Unified WeChat Channel ───────────────────────────────────────\n94: \n95: \n96: class WeChatChannel(Channel, WebhookMixin, TokenMixin):\n97:     capabilities = WECHAT_CAPS\n98:     \"\"\"Unified WeChat channel supporting WeCom and Official Account backends.\n99: \n100:     Architecture follows the same pattern as FeishuChannel:\n\n(Showing lines 61-100 of 918. Use offset=101 to continue.)\n</content>",
+            "metadata": {
+              "preview": "    text = re.sub(r\"^#{1,6}\\s+\", \"\", text, flags=re.MULTILINE)\n    # Convert list items\n    text = re.sub(r\"^[\\-\\*]\\s+\", \"• \", text, flags=re.MULTILINE)\n    return text\n\n\n# ── Config dataclasses ───────────────────────────────────────────\n\n\n@dataclass\nclass WeComConfig(BaseChannelConfig):\n    \"\"\"Configuration for WeCom (企业微信) backend.\"\"\"\n\n    corp_id: str = \"\"\n    agent_id: str = \"\"\n    secret: str = \"\"\n    token: str = \"\"\n    encoding_aes_key: str = \"\"\n    webhook_port: int = 9001\n",
+              "truncated": true,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py",
+                "text": "    text = re.sub(r\"^#{1,6}\\s+\", \"\", text, flags=re.MULTILINE)\n    # Convert list items\n    text = re.sub(r\"^[\\-\\*]\\s+\", \"• \", text, flags=re.MULTILINE)\n    return text\n\n\n# ── Config dataclasses ───────────────────────────────────────────\n\n\n@dataclass\nclass WeComConfig(BaseChannelConfig):\n    \"\"\"Configuration for WeCom (企业微信) backend.\"\"\"\n\n    corp_id: str = \"\"\n    agent_id: str = \"\"\n    secret: str = \"\"\n    token: str = \"\"\n    encoding_aes_key: str = \"\"\n    webhook_port: int = 9001\n\n\n@dataclass\nclass WeChatMPConfig(BaseChannelConfig):\n    \"\"\"Configuration for WeChat Official Account (公众号) backend.\"\"\"\n\n    app_id: str = \"\"\n    app_secret: str = \"\"\n    token: str = \"\"\n    encoding_aes_key: str = \"\"\n    webhook_port: int = 9001\n\n\n# ── Unified WeChat Channel ───────────────────────────────────────\n\n\nclass WeChatChannel(Channel, WebhookMixin, TokenMixin):\n    capabilities = WECHAT_CAPS\n    \"\"\"Unified WeChat channel supporting WeCom and Official Account backends.\n\n    Architecture follows the same pattern as FeishuChannel:",
+                "lineStart": 61,
+                "lineEnd": 100,
+                "totalLines": 918,
+                "truncated": true
+              }
+            },
+            "title": "EvoScientist/channels/wechat/channel.py",
+            "time": {
+              "start": 1795270058691,
+              "end": 1795270058734
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me see the config classes to understand the structure better.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1fe6f22ae001BDvzJ4TdowJR21",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f18c1001z1m7VR8Z01pSZm"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 8116,
+            "input": 834,
+            "output": 102,
+            "reasoning": 12,
+            "cache": {
+              "write": 0,
+              "read": 7168
+            }
+          },
+          "cost": 0.000224604,
+          "id": "prt_1fe6f22f5001PCU9lUhAJHZIvt",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f18c1001z1m7VR8Z01pSZm"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fe6eeed0001u1c3Cw0Fn85ujo",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-c05oext9/worktree",
+          "root": "/tmp/py-smell-c05oext9/worktree"
+        },
+        "cost": 0.000314298,
+        "tokens": {
+          "total": 9204,
+          "input": 631,
+          "output": 454,
+          "reasoning": 183,
+          "cache": {
+            "write": 0,
+            "read": 7936
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795270058769,
+          "completed": 1795270062934
+        },
+        "finish": "tool-calls",
+        "id": "msg_1fe6f2311001d3LIbMtgPK8ast",
+        "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_1fe6f2765001e0oB6ATN3j5mnD",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f2311001d3LIbMtgPK8ast"
+        },
+        {
+          "type": "reasoning",
+          "text": "Now I understand the structure. The `_validate_config` method has a cyclomatic complexity of 8 because it has:\n- 1 for the method\n- 1 for `if self._backend == \"wecom\"`\n- 1 for `if not cfg.corp_id`\n- 1 for `if not cfg.secret`\n- 1 for `if not cfg.agent_id`\n- 1 for `elif self._backend == \"wechatmp\"`\n- 1 for `if not cfg.app_id`\n- 1 for `if not cfg.app_secret`\n\nTotal: 8\n\nTo reduce this to <= 6, I can extract the validation for each backend into separate private methods. That way each method will have a lower complexity.\n\nLet me refactor by extracting two helper methods: `_validate_wecom_config` and `_validate_wechatmp_config`.",
+          "time": {
+            "start": 1795270059879,
+            "end": 1795270062833
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Now I understand the structure. The `_validate_config` method has a cyclomatic complexity of 8 because it has:\n- 1 for the method\n- 1 for `if self._backend == \"wecom\"`\n- 1 for `if not cfg.corp_id`\n- 1 for `if not cfg.secret`\n- 1 for `if not cfg.agent_id`\n- 1 for `elif self._backend == \"wechatmp\"`\n- 1 for `if not cfg.app_id`\n- 1 for `if not cfg.app_secret`\n\nTotal: 8\n\nTo reduce this to <= 6, I can extract the validation for each backend into separate private methods. That way each method will have a lower complexity.\n\nLet me refactor by extracting two helper methods: `_validate_wecom_config` and `_validate_wechatmp_config`.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1fe6f2767001IX31V1yU4elYcw",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f2311001d3LIbMtgPK8ast"
+        },
+        {
+          "type": "tool",
+          "tool": "edit",
+          "callID": "call_092f650d4f3f420ea67efbc3",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py",
+              "oldString": "def _validate_config(self) -> None:\n        \"\"\"Validate required config fields based on backend.\"\"\"\n        if self._backend == \"wecom\":\n            cfg = self.config\n            if not cfg.corp_id:\n                raise ChannelError(\"WeCom corp_id is required\")\n            if not cfg.secret:\n                raise ChannelError(\"WeCom secret is required\")\n            if not cfg.agent_id:\n                raise ChannelError(\"WeCom agent_id is required\")\n        elif self._backend == \"wechatmp\":\n            cfg = self.config\n            if not cfg.app_id:\n                raise ChannelError(\"WeChat MP app_id is required\")\n            if not cfg.app_secret:\n                raise ChannelError(\"WeChat MP app_secret is required\")",
+              "newString": "def _validate_config(self) -> None:\n        \"\"\"Validate required config fields based on backend.\"\"\"\n        if self._backend == \"wecom\":\n            self._validate_wecom_config()\n        elif self._backend == \"wechatmp\":\n            self._validate_wechatmp_config()\n\n    def _validate_wecom_config(self) -> None:\n        cfg = self.config\n        if not cfg.corp_id:\n            raise ChannelError(\"WeCom corp_id is required\")\n        if not cfg.secret:\n            raise ChannelError(\"WeCom secret is required\")\n        if not cfg.agent_id:\n            raise ChannelError(\"WeCom agent_id is required\")\n\n    def _validate_wechatmp_config(self) -> None:\n        cfg = self.config\n        if not cfg.app_id:\n            raise ChannelError(\"WeChat MP app_id is required\")\n        if not cfg.app_secret:\n            raise ChannelError(\"WeChat MP app_secret is required\")"
+            },
+            "output": "Edit applied successfully.",
+            "metadata": {
+              "diagnostics": {},
+              "diff": "Index: /tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py\n===================================================================\n--- /tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py\n+++ /tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py\n@@ -205,22 +205,28 @@\n \n def _validate_config(self) -> None:\n     \"\"\"Validate required config fields based on backend.\"\"\"\n     if self._backend == \"wecom\":\n-        cfg = self.config\n-        if not cfg.corp_id:\n-            raise ChannelError(\"WeCom corp_id is required\")\n-        if not cfg.secret:\n-            raise ChannelError(\"WeCom secret is required\")\n-        if not cfg.agent_id:\n-            raise ChannelError(\"WeCom agent_id is required\")\n+        self._validate_wecom_config()\n     elif self._backend == \"wechatmp\":\n-        cfg = self.config\n-        if not cfg.app_id:\n-            raise ChannelError(\"WeChat MP app_id is required\")\n-        if not cfg.app_secret:\n-            raise ChannelError(\"WeChat MP app_secret is required\")\n+        self._validate_wechatmp_config()\n \n+def _validate_wecom_config(self) -> None:\n+    cfg = self.config\n+    if not cfg.corp_id:\n+        raise ChannelError(\"WeCom corp_id is required\")\n+    if not cfg.secret:\n+        raise ChannelError(\"WeCom secret is required\")\n+    if not cfg.agent_id:\n+        raise ChannelError(\"WeCom agent_id is required\")\n+\n+def _validate_wechatmp_config(self) -> None:\n+    cfg = self.config\n+    if not cfg.app_id:\n+        raise ChannelError(\"WeChat MP app_id is required\")\n+    if not cfg.app_secret:\n+        raise ChannelError(\"WeChat MP app_secret is required\")\n+\n def _get_app_id(self) -> str:\n     \"\"\"Return the app identifier for crypto operations.\"\"\"\n     if self._backend == \"wecom\":\n         return self.config.corp_id\n",
+              "filediff": {
+                "file": "/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py",
+                "patch": "Index: /tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py\n===================================================================\n--- /tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py\n+++ /tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py\n@@ -205,22 +205,28 @@\n \n def _validate_config(self) -> None:\n     \"\"\"Validate required config fields based on backend.\"\"\"\n     if self._backend == \"wecom\":\n-        cfg = self.config\n-        if not cfg.corp_id:\n-            raise ChannelError(\"WeCom corp_id is required\")\n-        if not cfg.secret:\n-            raise ChannelError(\"WeCom secret is required\")\n-        if not cfg.agent_id:\n-            raise ChannelError(\"WeCom agent_id is required\")\n+        self._validate_wecom_config()\n     elif self._backend == \"wechatmp\":\n-        cfg = self.config\n-        if not cfg.app_id:\n-            raise ChannelError(\"WeChat MP app_id is required\")\n-        if not cfg.app_secret:\n-            raise ChannelError(\"WeChat MP app_secret is required\")\n+        self._validate_wechatmp_config()\n \n+def _validate_wecom_config(self) -> None:\n+    cfg = self.config\n+    if not cfg.corp_id:\n+        raise ChannelError(\"WeCom corp_id is required\")\n+    if not cfg.secret:\n+        raise ChannelError(\"WeCom secret is required\")\n+    if not cfg.agent_id:\n+        raise ChannelError(\"WeCom agent_id is required\")\n+\n+def _validate_wechatmp_config(self) -> None:\n+    cfg = self.config\n+    if not cfg.app_id:\n+        raise ChannelError(\"WeChat MP app_id is required\")\n+    if not cfg.app_secret:\n+        raise ChannelError(\"WeChat MP app_secret is required\")\n+\n def _get_app_id(self) -> str:\n     \"\"\"Return the app identifier for crypto operations.\"\"\"\n     if self._backend == \"wecom\":\n         return self.config.corp_id\n",
+                "additions": 18,
+                "deletions": 12
+              },
+              "truncated": false
+            },
+            "title": "EvoScientist/channels/wechat/channel.py",
+            "time": {
+              "start": 1795270062828,
+              "end": 1795270062928
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Now I understand the structure. The `_validate_config` method has a cyclomatic complexity of 8 because it has:\n- 1 for the method\n- 1 for `if self._backend == \"wecom\"`\n- 1 for `if not cfg.corp_id`\n- 1 for `if not cfg.secret`\n- 1 for `if not cfg.agent_id`\n- 1 for `elif self._backend == \"wechatmp\"`\n- 1 for `if not cfg.app_id`\n- 1 for `if not cfg.app_secret`\n\nTotal: 8\n\nTo reduce this to <= 6, I can extract the validation for each backend into separate private methods. That way each method will have a lower complexity.\n\nLet me refactor by extracting two helper methods: `_validate_wecom_config` and `_validate_wechatmp_config`.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1fe6f32d50018exQIQR6oUufJv",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f2311001d3LIbMtgPK8ast"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 9204,
+            "input": 631,
+            "output": 454,
+            "reasoning": 183,
+            "cache": {
+              "write": 0,
+              "read": 7936
+            }
+          },
+          "cost": 0.000314298,
+          "id": "prt_1fe6f3353001hVXgtDEraJMMOv",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f2311001d3LIbMtgPK8ast"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fe6eeed0001u1c3Cw0Fn85ujo",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-c05oext9/worktree",
+          "root": "/tmp/py-smell-c05oext9/worktree"
+        },
+        "cost": 0.000267804,
+        "tokens": {
+          "total": 9475,
+          "input": 768,
+          "output": 102,
+          "reasoning": 157,
+          "cache": {
+            "write": 0,
+            "read": 8448
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795270062938,
+          "completed": 1795270065062
+        },
+        "finish": "tool-calls",
+        "id": "msg_1fe6f335a001ugVd7eWcc0vZwS",
+        "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_1fe6f3909001jX4SRYdSZApJkm",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f335a001ugVd7eWcc0vZwS"
+        },
+        {
+          "type": "reasoning",
+          "text": "The refactoring is done. Let me verify the result:\n\n- `_validate_config` now has complexity: 1 (method) + 1 (if) + 1 (elif) = 3, well under 6.\n- `_validate_wecom_config` has complexity: 1 (method) + 1 (if) + 1 (if) + 1 (if) = 4, under 6.\n- `_validate_wechatmp_config` has complexity: 1 (method) + 1 (if) + 1 (if) = 3, under 6.\n\nAll methods are now within the cyclomatic complexity limit of 6. The behavior is preserved.\n\nLet me verify the file looks correct.",
+          "time": {
+            "start": 1795270064398,
+            "end": 1795270065037
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The refactoring is done. Let me verify the result:\n\n- `_validate_config` now has complexity: 1 (method) + 1 (if) + 1 (elif) = 3, well under 6.\n- `_validate_wecom_config` has complexity: 1 (method) + 1 (if) + 1 (if) + 1 (if) = 4, under 6.\n- `_validate_wechatmp_config` has complexity: 1 (method) + 1 (if) + 1 (if) = 3, under 6.\n\nAll methods are now within the cyclomatic complexity limit of 6. The behavior is preserved.\n\nLet me verify the file looks correct.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1fe6f390e0017bwp8mp9Pjt6oD",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f335a001ugVd7eWcc0vZwS"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_7612706d1516433796d4717b",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py",
+              "limit": 40,
+              "offset": 206
+            },
+            "output": "<path>/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py</path>\n<type>file</type>\n<content>\n206:     def _validate_config(self) -> None:\n207:         \"\"\"Validate required config fields based on backend.\"\"\"\n208:         if self._backend == \"wecom\":\n209:             self._validate_wecom_config()\n210:         elif self._backend == \"wechatmp\":\n211:             self._validate_wechatmp_config()\n212: \n213:     def _validate_wecom_config(self) -> None:\n214:         cfg = self.config\n215:         if not cfg.corp_id:\n216:             raise ChannelError(\"WeCom corp_id is required\")\n217:         if not cfg.secret:\n218:             raise ChannelError(\"WeCom secret is required\")\n219:         if not cfg.agent_id:\n220:             raise ChannelError(\"WeCom agent_id is required\")\n221: \n222:     def _validate_wechatmp_config(self) -> None:\n223:         cfg = self.config\n224:         if not cfg.app_id:\n225:             raise ChannelError(\"WeChat MP app_id is required\")\n226:         if not cfg.app_secret:\n227:             raise ChannelError(\"WeChat MP app_secret is required\")\n228: \n229:     def _get_app_id(self) -> str:\n230:         \"\"\"Return the app identifier for crypto operations.\"\"\"\n231:         if self._backend == \"wecom\":\n232:             return self.config.corp_id\n233:         return self.config.app_id\n234: \n235:     # ── Token management ──────────────────────────────────────────\n236: \n237:     async def _refresh_token(self) -> None:\n238:         \"\"\"Fetch or refresh the access_token.\"\"\"\n239:         if self._backend == \"wecom\":\n240:             url = (\n241:                 f\"https://qyapi.weixin.qq.com/cgi-bin/gettoken\"\n242:                 f\"?corpid={self.config.corp_id}\"\n243:                 f\"&corpsecret={self.config.secret}\"\n244:             )\n245:         else:\n\n(Showing lines 206-245 of 924. Use offset=246 to continue.)\n</content>",
+            "metadata": {
+              "preview": "    def _validate_config(self) -> None:\n        \"\"\"Validate required config fields based on backend.\"\"\"\n        if self._backend == \"wecom\":\n            self._validate_wecom_config()\n        elif self._backend == \"wechatmp\":\n            self._validate_wechatmp_config()\n\n    def _validate_wecom_config(self) -> None:\n        cfg = self.config\n        if not cfg.corp_id:\n            raise ChannelError(\"WeCom corp_id is required\")\n        if not cfg.secret:\n            raise ChannelError(\"WeCom secret is required\")\n        if not cfg.agent_id:\n            raise ChannelError(\"WeCom agent_id is required\")\n\n    def _validate_wechatmp_config(self) -> None:\n        cfg = self.config\n        if not cfg.app_id:\n            raise ChannelError(\"WeChat MP app_id is required\")",
+              "truncated": true,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-c05oext9/worktree/EvoScientist/channels/wechat/channel.py",
+                "text": "    def _validate_config(self) -> None:\n        \"\"\"Validate required config fields based on backend.\"\"\"\n        if self._backend == \"wecom\":\n            self._validate_wecom_config()\n        elif self._backend == \"wechatmp\":\n            self._validate_wechatmp_config()\n\n    def _validate_wecom_config(self) -> None:\n        cfg = self.config\n        if not cfg.corp_id:\n            raise ChannelError(\"WeCom corp_id is required\")\n        if not cfg.secret:\n            raise ChannelError(\"WeCom secret is required\")\n        if not cfg.agent_id:\n            raise ChannelError(\"WeCom agent_id is required\")\n\n    def _validate_wechatmp_config(self) -> None:\n        cfg = self.config\n        if not cfg.app_id:\n            raise ChannelError(\"WeChat MP app_id is required\")\n        if not cfg.app_secret:\n            raise ChannelError(\"WeChat MP app_secret is required\")\n\n    def _get_app_id(self) -> str:\n        \"\"\"Return the app identifier for crypto operations.\"\"\"\n        if self._backend == \"wecom\":\n            return self.config.corp_id\n        return self.config.app_id\n\n    # ── Token management ──────────────────────────────────────────\n\n    async def _refresh_token(self) -> None:\n        \"\"\"Fetch or refresh the access_token.\"\"\"\n        if self._backend == \"wecom\":\n            url = (\n                f\"https://qyapi.weixin.qq.com/cgi-bin/gettoken\"\n                f\"?corpid={self.config.corp_id}\"\n                f\"&corpsecret={self.config.secret}\"\n            )\n        else:",
+                "lineStart": 206,
+                "lineEnd": 245,
+                "totalLines": 924,
+                "truncated": true
+              }
+            },
+            "title": "EvoScientist/channels/wechat/channel.py",
+            "time": {
+              "start": 1795270065027,
+              "end": 1795270065052
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The refactoring is done. Let me verify the result:\n\n- `_validate_config` now has complexity: 1 (method) + 1 (if) + 1 (elif) = 3, well under 6.\n- `_validate_wecom_config` has complexity: 1 (method) + 1 (if) + 1 (if) + 1 (if) = 4, under 6.\n- `_validate_wechatmp_config` has complexity: 1 (method) + 1 (if) + 1 (if) = 3, under 6.\n\nAll methods are now within the cyclomatic complexity limit of 6. The behavior is preserved.\n\nLet me verify the file looks correct.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1fe6f3b77001nhSxIiCWsblUNn",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f335a001ugVd7eWcc0vZwS"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 9475,
+            "input": 768,
+            "output": 102,
+            "reasoning": 157,
+            "cache": {
+              "write": 0,
+              "read": 8448
+            }
+          },
+          "cost": 0.000267804,
+          "id": "prt_1fe6f3ba0001Hs5KhLfaurRWck",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f335a001ugVd7eWcc0vZwS"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fe6eeed0001u1c3Cw0Fn85ujo",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-c05oext9/worktree",
+          "root": "/tmp/py-smell-c05oext9/worktree"
+        },
+        "cost": 0.00028044,
+        "tokens": {
+          "total": 10129,
+          "input": 1014,
+          "output": 63,
+          "reasoning": 92,
+          "cache": {
+            "write": 0,
+            "read": 8960
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795270065068,
+          "completed": 1795270067872
+        },
+        "finish": "stop",
+        "id": "msg_1fe6f3bac001n14hKxHPd87Uw0",
+        "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_1fe6f41f8001DYja1ge8VUDVZ2",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f3bac001n14hKxHPd87Uw0"
+        },
+        {
+          "type": "reasoning",
+          "text": "Done. The refactoring is clean and correct. Let me summarize:\n\n- `_validate_config`: complexity dropped from 8 to 3 (one `if`, one `elif`)\n- `_validate_wecom_config`: complexity 4 (three `if` checks)\n- `_validate_wechatmp_config`: complexity 3 (two `if` checks)\n\nAll within the limit of 6. Behavior is preserved exactly.",
+          "time": {
+            "start": 1795270066684,
+            "end": 1795270067511
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Done. The refactoring is clean and correct. Let me summarize:\n\n- `_validate_config`: complexity dropped from 8 to 3 (one `if`, one `elif`)\n- `_validate_wecom_config`: complexity 4 (three `if` checks)\n- `_validate_wechatmp_config`: complexity 3 (two `if` checks)\n\nAll within the limit of 6. Behavior is preserved exactly.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_1fe6f41fc001tJ9BzeYYXHrM6F",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f3bac001n14hKxHPd87Uw0"
+        },
+        {
+          "type": "text",
+          "text": "Done. Refactored `_validate_config` (complexity 8 → 3) by extracting backend-specific validation into `_validate_wecom_config` (complexity 4) and `_validate_wechatmp_config` (complexity 3), all within the limit of 6.",
+          "time": {
+            "start": 1795270067517,
+            "end": 1795270067855
+          },
+          "id": "prt_1fe6f453c001bKWClnTOkW1adh",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f3bac001n14hKxHPd87Uw0"
+        },
+        {
+          "reason": "stop",
+          "type": "step-finish",
+          "tokens": {
+            "total": 10129,
+            "input": 1014,
+            "output": 63,
+            "reasoning": 92,
+            "cache": {
+              "write": 0,
+              "read": 8960
+            }
+          },
+          "cost": 0.00028044,
+          "id": "prt_1fe6f4699001SelGHpfA9o7ZRB",
+          "sessionID": "ses_e01911171ffeeeoFNOQ0xRd5Tz",
+          "messageID": "msg_1fe6f3bac001n14hKxHPd87Uw0"
+        }
+      ]
+    }
+  ]
+}

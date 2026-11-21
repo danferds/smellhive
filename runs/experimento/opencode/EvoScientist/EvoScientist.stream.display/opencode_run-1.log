@@ -1,0 +1,101 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [offset=680, limit=30][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [offset=810, limit=30][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [offset=840, limit=80][0m
+[0m✱ [0mGrep "MAX_VISIBLE_TOOLS"[90m in EvoScientist/stream/display.py · 2 matches[0m
+[0m✱ [0mGrep "MAX_VISIBLE_RUNNING"[90m in EvoScientist/stream/display.py · 4 matches[0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=30][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [offset=30, limit=30][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=40, offset=640][0m
+Now I'll apply both fixes:
+[0m
+[0m← [0mEdit EvoScientist/stream/display.py
+Index: /tmp/py-smell-d16yi_1w/worktree/EvoScientist/stream/display.py
+===================================================================
+--- /tmp/py-smell-d16yi_1w/worktree/EvoScientist/stream/display.py
++++ /tmp/py-smell-d16yi_1w/worktree/EvoScientist/stream/display.py
+@@ -684,9 +684,10 @@
+ tool_results = tool_results or []
+ subagents = subagents or []
+ 
+ # Initial waiting state
+-if is_waiting and not thinking_text and not response_text and not tool_calls:
++is_initial_waiting = is_waiting and not thinking_text and not response_text and not tool_calls
++if is_initial_waiting:
+     elements.append(Spinner("dots", text=" Thinking...", style="cyan"))
+     if status_footer is not None:
+         elements.append(status_footer)
+     return Group(*elements)
+
+[0m
+[0m← [0mEdit EvoScientist/stream/display.py
+Index: /tmp/py-smell-d16yi_1w/worktree/EvoScientist/stream/display.py
+===================================================================
+--- /tmp/py-smell-d16yi_1w/worktree/EvoScientist/stream/display.py
++++ /tmp/py-smell-d16yi_1w/worktree/EvoScientist/stream/display.py
+@@ -52,8 +52,9 @@
+ # ---------------------------------------------------------------------------
+ 
+ # Media file extensions that should trigger on_file_write callback
+ _MEDIA_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".pdf"}
++_MAX_VISIBLE_RUNNING = 3
+ _T = TypeVar("_T")
+ _QuestionRunner = Callable[[Any], Any]
+ 
+ 
+
+[0m
+[0m← [0mEdit EvoScientist/stream/display.py
+Index: /tmp/py-smell-d16yi_1w/worktree/EvoScientist/stream/display.py
+===================================================================
+--- /tmp/py-smell-d16yi_1w/worktree/EvoScientist/stream/display.py
++++ /tmp/py-smell-d16yi_1w/worktree/EvoScientist/stream/display.py
+@@ -819,9 +819,9 @@
+     # Tool calls and results paired display
+     # Collapse older completed tools to prevent overflow in Live mode
+     # Task tool calls are ALWAYS visible (they represent sub-agent delegations)
+     MAX_VISIBLE_TOOLS = 4
+-    MAX_VISIBLE_RUNNING = 3
++MAX_VISIBLE_RUNNING = _MAX_VISIBLE_RUNNING
+     shown_sa_ids: set[str] = set()
+ 
+     if tool_calls:
+         # Split into categories
+
+[0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=10, offset=54][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=5, offset=820][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=10, offset=686][0m
+[0m✗ [0mEdit EvoScientist/stream/display.py failed
+[91m[1mError: [0mNo changes to apply: oldString and newString are identical.
+The indentation on the last edit is wrong. Let me fix it:
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=10, offset=818][0m
+[0m
+[0m← [0mEdit EvoScientist/stream/display.py
+Index: /tmp/py-smell-d16yi_1w/worktree/EvoScientist/stream/display.py
+===================================================================
+--- /tmp/py-smell-d16yi_1w/worktree/EvoScientist/stream/display.py
++++ /tmp/py-smell-d16yi_1w/worktree/EvoScientist/stream/display.py
+@@ -819,9 +819,9 @@
+     # Tool calls and results paired display
+     # Collapse older completed tools to prevent overflow in Live mode
+     # Task tool calls are ALWAYS visible (they represent sub-agent delegations)
+     MAX_VISIBLE_TOOLS = 4
+-MAX_VISIBLE_RUNNING = _MAX_VISIBLE_RUNNING
++    MAX_VISIBLE_RUNNING = _MAX_VISIBLE_RUNNING
+     shown_sa_ids: set[str] = set()
+ 
+     if tool_calls:
+         # Split into categories
+
+[0m
+[0m$ [0mpython3 -c "import py_compile; py_compile.compile('/tmp/py-smell-d16yi_1w/worktree/EvoScientist/stream/display.py', doraise=True)"
+(no output)
+[0m
+Both fixes are in place:
+
+1. **Complex conditional** (line 689-690): Extracted `is_waiting and not thinking_text and not response_text and not tool_calls` into the helper variable `is_initial_waiting`, reducing the `if` to a single condition.
+
+2. **Magic number** (line 56, 823): Moved `MAX_VISIBLE_RUNNING = 3` to a module-level constant `_MAX_VISIBLE_RUNNING` (line 56) and referenced it inside the function (line 823).

@@ -1,0 +1,50 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/config/onboard/wizard.py
+The `render_progress` method has two separate `if/elif/else` chains (icon+label style and connector style) that both check the same conditions. Merging them into one chain eliminates 2 decision points.
+[0m
+[0m← [0mEdit EvoScientist/config/onboard/wizard.py
+Index: /tmp/py-smell-ch20xxhs/worktree/EvoScientist/config/onboard/wizard.py
+===================================================================
+--- /tmp/py-smell-ch20xxhs/worktree/EvoScientist/config/onboard/wizard.py
++++ /tmp/py-smell-ch20xxhs/worktree/EvoScientist/config/onboard/wizard.py
+@@ -78,31 +78,26 @@
+ for i, step_name in enumerate(STEPS):
+     if i in completed:
+         icon = Text("●", style="green bold")
+         label = Text(f" {step_name}", style="green")
++        connector_style = "green"
+     elif i == current_step:
+         icon = Text("◉", style="cyan bold")
+         label = Text(f" {step_name}", style="cyan bold")
++        connector_style = "cyan"
+     else:
+         icon = Text("○", style="dim")
+         label = Text(f" {step_name}", style="dim")
++        connector_style = "dim"
+ 
+     line = Text()
+     line.append_text(icon)
+     line.append_text(label)
+     lines.append(line)
+ 
+-    # Add connector line between steps
+     if i < len(STEPS) - 1:
+-        if i in completed:
+-            connector_style = "green"
+-        elif i == current_step:
+-            connector_style = "cyan"
+-        else:
+-            connector_style = "dim"
+         lines.append(Text("│", style=connector_style))
+ 
+-# Join all lines with newlines
+ content = Text("\n").join(lines)
+ return Panel(content, title="[bold]EvoScientist Setup[/bold]", border_style="blue")
+ 
+ 
+
+[0m
+[0m→ [0mRead EvoScientist/config/onboard/wizard.py[90m [offset=67, limit=35][0m
+Done. The `render_progress` method's cyclomatic complexity has been reduced from 7 to 5 by merging the two separate `if/elif/else` chains (icon+label style and connector style) into a single chain, since both checked the exact same conditions (`i in completed` / `i == current_step`). Behavior is preserved.

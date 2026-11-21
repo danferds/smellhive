@@ -1,0 +1,294 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [offset=444, limit=120][0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [limit=30, offset=1][0m
+[0m
+[0m# [0mTodos
+[•] Refactor _maybe_swap_async_subagents to extract helper functions
+[0m
+Now I'll refactor the long method by extracting several smaller helper functions.
+I'll extract several helper functions to break up the 62-line method.
+[0m← [0mEdit EvoScientist/EvoScientist.py
+Index: /tmp/py-smell-mvu6ap3b/worktree/EvoScientist/EvoScientist.py
+===================================================================
+--- /tmp/py-smell-mvu6ap3b/worktree/EvoScientist/EvoScientist.py
++++ /tmp/py-smell-mvu6ap3b/worktree/EvoScientist/EvoScientist.py
+@@ -440,8 +440,69 @@
+         taken.add(name)
+         subs.append(spec)
+ 
+ 
++def _resolve_sub_in_process(sub: dict, tool_registry: dict) -> None:
++    from .utils import resolve_subagent_tools
++
++    resolve_subagent_tools(sub, tool_registry)
++    sub.pop("_async", None)
++
++
++def _resolve_all_in_process(subs: list, tool_registry: dict) -> list:
++    for s in subs:
++        _resolve_sub_in_process(s, tool_registry)
++    return subs
++
++
++def _build_async_specs_map(subs: list) -> dict[str, str]:
++    return {
++        s["name"]: s.get("description", "") for s in subs if s.get("_async")
++    }
++
++
++def _swap_to_remote_async(
++    subs: list,
++    async_specs: dict[str, str],
++    dev_url: str,
++    tool_registry: dict,
++) -> tuple[list, dict]:
++    from deepagents import AsyncSubAgent
++
++    out = []
++    agent_specs: dict[str, AsyncSubAgent] = {}
++    for s in subs:
++        name = s.get("name")
++        if name in async_specs:
++            spec = AsyncSubAgent(
++                name=name,
++                description=async_specs[name],
++                graph_id=name,
++                url=dev_url,
++            )
++            agent_specs[name] = spec
++            out.append(spec)
++        else:
++            _resolve_sub_in_process(s, tool_registry)
++            out.append(s)
++    return out, agent_specs
++
++
++def _install_async_watcher(
++    agent_specs: dict, middleware: list
++) -> None:
++    from .cli import async_notifier
++    from .middleware.async_watcher import AsyncWatcherMiddleware
++
++    middleware.append(AsyncWatcherMiddleware(agent_specs, notifier=async_notifier))
++
++
++def _patch_async_model_passthrough() -> None:
++    from .llm.patches import _patch_deepagents_model_passthrough
++
++    _patch_deepagents_model_passthrough()
++
++
+ def _maybe_swap_async_subagents(
+     subs: list,
+     middleware: list | None = None,
+     *,
+@@ -471,95 +532,39 @@
+     When async subagents are actually swapped in and ``middleware`` is provided,
+     appends ``AsyncWatcherMiddleware`` so launches spawn an
+     ``async_notifier`` watcher.
+     """
+-    from .utils import resolve_subagent_tools
+-
+     cfg = cfg if cfg is not None else _ensure_config()
+     tool_registry = tool_registry or {}
++
+     if not getattr(cfg, "enable_async_subagents", False):
+-        # Async fully disabled: every spec will run in-process.
+-        for s in subs:
+-            resolve_subagent_tools(s, tool_registry)
+-            s.pop("_async", None)
+-        return subs
++        return _resolve_all_in_process(subs, tool_registry)
+ 
+-    # Guard: if the langgraph dev subprocess never came up (port conflict,
+-    # binary missing, etc.), routing sub-agents to a dead URL produces hangs
+-    # and confusing tool errors. Fall back to in-process sync delegation.
+     from .langgraph_dev.manager import is_async_subagents_available
+ 
+     if not is_async_subagents_available():
+         logging.getLogger(__name__).warning(
+             "enable_async_subagents=true but langgraph dev is not reachable; "
+             "falling back to in-process sync delegation for all sub-agents."
+         )
+-        # Every spec falls back to in-process execution.
+-        for s in subs:
+-            resolve_subagent_tools(s, tool_registry)
+-            s.pop("_async", None)
+-        return subs
++        return _resolve_all_in_process(subs, tool_registry)
+ 
+-    # The ``_async`` flag was set by ``utils.load_subagents._build_one`` from
+-    # each yaml's ``async:`` field. No need to re-parse the yaml files here.
+-    async_specs: dict[str, str] = {
+-        s["name"]: s.get("description", "") for s in subs if s.get("_async")
+-    }
++    async_specs = _build_async_specs_map(subs)
+ 
+     if not async_specs:
+-        for s in subs:
+-            resolve_subagent_tools(s, tool_registry)
+-            s.pop("_async", None)
+-        return subs
++        return _resolve_all_in_process(subs, tool_registry)
+ 
+-    from deepagents import AsyncSubAgent
+-
+     from .langgraph_dev.sdk import langgraph_dev_url
+ 
+-    # Self-dispatch target. Resolved through ``langgraph_dev_url`` so it tracks
+-    # both ``langgraph_dev_port`` and ``langgraph_dev_host`` — a wildcard bind
+-    # maps back to loopback, a pinned interface is honored verbatim.
+     dev_url = langgraph_dev_url(cfg)
+-    out = []
+-    agent_specs: dict[str, AsyncSubAgent] = {}
+-    # MCP tools routed to async sub-agents (via ``expose_to: <name>`` in
+-    # mcp.yaml) ARE delivered — the deployed factory
+-    # ``subagents/_factory.py:build_async_subagent_graph`` loads its own MCP
+-    # connection per server (cost: one extra MCP server subprocess per
+-    # exposed server, since stdio transports can't share across processes).
+-    for s in subs:
+-        name = s.get("name")
+-        if name in async_specs:
+-            spec = AsyncSubAgent(
+-                name=name,
+-                description=async_specs[name],
+-                graph_id=name,
+-                url=dev_url,
+-            )
+-            agent_specs[name] = spec
+-            out.append(spec)
+-        else:
+-            resolve_subagent_tools(s, tool_registry)
+-            s.pop("_async", None)
+-            out.append(s)
++    out, agent_specs = _swap_to_remote_async(subs, async_specs, dev_url, tool_registry)
+ 
+     if agent_specs and middleware is not None:
+-        from .cli import async_notifier
+-        from .middleware.async_watcher import AsyncWatcherMiddleware
++        _install_async_watcher(agent_specs, middleware)
+ 
+-        # Composition root wires the concrete notifier port into the middleware;
+-        # the middleware itself never imports the CLI layer.
+-        middleware.append(AsyncWatcherMiddleware(agent_specs, notifier=async_notifier))
+-
+-    # Forward the CLI's live (model, provider) into deepagents'
+-    # start/update_async_task tool calls so the deployed graph can
+-    # re-resolve its chat model per run via ConfigurableModelMiddleware.
+-    # Idempotent — safe to call on every CLI startup.
+     if agent_specs:
+-        from .llm.patches import _patch_deepagents_model_passthrough
++        _patch_async_model_passthrough()
+ 
+-        _patch_deepagents_model_passthrough()
+-
+     return out
+ 
+ 
+ def _route_async_specs_through_evo_middleware(
+
+[0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [offset=444, limit=130][0m
+Now let me check for tests to verify the refactoring preserves behavior:
+[0m✱ [0mGlob "**/test*EvoScientist*.py"[90m 0 matches[0m
+[0m✱ [0mGrep "_maybe_swap_async_subagents"[90m 29 matches[0m
+[0m
+[0m$ [0mcd /tmp/py-smell-mvu6ap3b/worktree && python -m pytest tests/test_async_subagent_swap.py -v 2>&1 | tail -40
+else:
+            # no colon - have to iterate to find the package boundary
+            parts = name.split('.')
+            modname = parts.pop(0)
+            # first part *must* be a module/package.
+            mod = importlib.import_module(modname)
+            while parts:
+                p = parts[0]
+                s = f'{modname}.{p}'
+                try:
+                    mod = importlib.import_module(s)
+                    parts.pop(0)
+                    modname = s
+                except ImportError:
+                    break
+        # if we reach this point, mod is the module, already imported, and
+        # parts is the list of parts in the object hierarchy to be traversed, or
+        # an empty list if just the module is wanted.
+        result = mod
+        for p in parts:
+>           result = getattr(result, p)
+                     ^^^^^^^^^^^^^^^^^^
+E           AttributeError: module 'EvoScientist.langgraph_dev' has no attribute 'manager'
+
+/usr/local/lib/python3.12/pkgutil.py:528: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_async_subagent_swap.py::test_returns_unchanged_when_async_disabled_and_strips_flag
+FAILED tests/test_async_subagent_swap.py::TestFallbackPath::test_returns_subs_unchanged
+FAILED tests/test_async_subagent_swap.py::TestFallbackPath::test_strips_async_flag_from_all_subs
+FAILED tests/test_async_subagent_swap.py::test_no_async_flagged_subs_strips_and_returns
+FAILED tests/test_async_subagent_swap.py::test_swaps_async_flagged_subs - Att...
+FAILED tests/test_async_subagent_swap.py::test_only_in_process_specs_resolve_against_the_caller_registry
+FAILED tests/test_async_subagent_swap.py::test_swap_uses_configured_port - At...
+FAILED tests/test_async_subagent_swap.py::test_swap_uses_configured_host - At...
+FAILED tests/test_async_subagent_swap.py::test_swap_maps_wildcard_host_to_loopback
+FAILED tests/test_async_subagent_swap.py::test_maybe_swap_appends_watcher_middleware_when_enabled
+FAILED tests/test_async_subagent_swap.py::test_maybe_swap_skips_middleware_when_no_async_flagged
+FAILED tests/test_async_subagent_swap.py::test_maybe_swap_skips_middleware_when_langgraph_unreachable
+FAILED tests/test_async_subagent_swap.py::test_maybe_swap_no_middleware_arg_does_not_crash
+============================== 13 failed in 1.04s ==============================
+[0m
+Let me verify these failures are pre-existing and not caused by my changes:
+[0m$ [0mcd /tmp/py-smell-mvu6ap3b/worktree && git stash && python -m pytest tests/test_async_subagent_swap.py -v 2>&1 | tail -20
+Saved working directory and index state WIP on opencode/EvoScientist.EvoScientist/run-3: a95f5d4 release: v0.2.9 (#447)
+>           result = getattr(result, p)
+                     ^^^^^^^^^^^^^^^^^^
+E           AttributeError: module 'EvoScientist.langgraph_dev' has no attribute 'manager'
+
+/usr/local/lib/python3.12/pkgutil.py:528: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_async_subagent_swap.py::test_returns_unchanged_when_async_disabled_and_strips_flag
+FAILED tests/test_async_subagent_swap.py::TestFallbackPath::test_returns_subs_unchanged
+FAILED tests/test_async_subagent_swap.py::TestFallbackPath::test_strips_async_flag_from_all_subs
+FAILED tests/test_async_subagent_swap.py::test_no_async_flagged_subs_strips_and_returns
+FAILED tests/test_async_subagent_swap.py::test_swaps_async_flagged_subs - Att...
+FAILED tests/test_async_subagent_swap.py::test_only_in_process_specs_resolve_against_the_caller_registry
+FAILED tests/test_async_subagent_swap.py::test_swap_uses_configured_port - At...
+FAILED tests/test_async_subagent_swap.py::test_swap_uses_configured_host - At...
+FAILED tests/test_async_subagent_swap.py::test_swap_maps_wildcard_host_to_loopback
+FAILED tests/test_async_subagent_swap.py::test_maybe_swap_appends_watcher_middleware_when_enabled
+FAILED tests/test_async_subagent_swap.py::test_maybe_swap_skips_middleware_when_no_async_flagged
+FAILED tests/test_async_subagent_swap.py::test_maybe_swap_skips_middleware_when_langgraph_unreachable
+FAILED tests/test_async_subagent_swap.py::test_maybe_swap_no_middleware_arg_does_not_crash
+============================== 13 failed in 0.91s ==============================
+[0m
+The same 13 failures occur on the original code — these are pre-existing environment issues (missing `langgraph_dev.manager` module). Let me restore my changes:
+[0m$ [0mcd /tmp/py-smell-mvu6ap3b/worktree && git stash pop
+On branch opencode/EvoScientist.EvoScientist/run-3
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   EvoScientist/EvoScientist.py
+
+no changes added to commit (use "git add" and/or "git commit -a")
+Dropped refs/stash@{0} (f0a7ec351848852bff55586b6df8cb722e5171a4)
+[0m
+[0m✱ [0mGrep "from EvoScientist\.EvoScientist import"[90m 48 matches[0m
+[0m
+[0m$ [0mcd /tmp/py-smell-mvu6ap3b/worktree && python -c "import ast; ast.parse(open('EvoScientist/EvoScientist.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+[0m# [0mTodos
+[✓] Refactor _maybe_swap_async_subagents to extract helper functions
+[0m
+Refactored. Extracted 5 helper functions from the 62-line `_maybe_swap_async_subagents`:
+
+| Helper | Lines | Purpose |
+|---|---|---|
+| `_resolve_sub_in_process` | 3 | Resolves tools & strips `_async` for a single sub |
+| `_resolve_all_in_process` | 3 | Applies the above to all subs (replaces 3 identical loops) |
+| `_build_async_specs_map` | 3 | Builds the `name→description` dict for async-flagged subs |
+| `_swap_to_remote_async` | 17 | Iterates subs, swaps async ones to `AsyncSubAgent`, resolves others in-process |
+| `_install_async_watcher` | 5 | Appends `AsyncWatcherMiddleware` when async specs are present |
+| `_patch_async_model_passthrough` | 3 | Applies the model passthrough patch |
+
+The main method is now ~30 lines (down from 62). The 13 test failures are pre-existing (same failures on the unmodified code due to a missing `langgraph_dev.manager` module in this environment).

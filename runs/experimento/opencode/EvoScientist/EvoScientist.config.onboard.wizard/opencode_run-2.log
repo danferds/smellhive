@@ -1,0 +1,118 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/config/onboard/wizard.py
+I need to reduce the cyclomatic complexity of `render_progress` from 7 to ≤6. I'll extract the per-step rendering logic into a helper function.
+[0m
+[0m← [0mEdit EvoScientist/config/onboard/wizard.py
+Index: /tmp/py-smell-ozgnix81/worktree/EvoScientist/config/onboard/wizard.py
+===================================================================
+--- /tmp/py-smell-ozgnix81/worktree/EvoScientist/config/onboard/wizard.py
++++ /tmp/py-smell-ozgnix81/worktree/EvoScientist/config/onboard/wizard.py
+@@ -63,8 +63,34 @@
+     "Channels",
+ ]
+ 
+ 
++def _step_progress_line(
++    step_name: str,
++    i: int,
++    current_step: int,
++    completed: set[int],
++) -> tuple[Text, str]:
++    """Build the text line and connector style for a single progress step."""
++    if i in completed:
++        icon = Text("●", style="green bold")
++        label = Text(f" {step_name}", style="green")
++        connector_style = "green"
++    elif i == current_step:
++        icon = Text("◉", style="cyan bold")
++        label = Text(f" {step_name}", style="cyan bold")
++        connector_style = "cyan"
++    else:
++        icon = Text("○", style="dim")
++        label = Text(f" {step_name}", style="dim")
++        connector_style = "dim"
++
++    line = Text()
++    line.append_text(icon)
++    line.append_text(label)
++    return line, connector_style
++
++
+ def render_progress(current_step: int, completed: set[int]) -> Panel:
+     """Render the progress indicator panel.
+ 
+     Args:
+@@ -75,34 +101,16 @@
+         A Rich Panel displaying the progress.
+     """
+     lines = []
+     for i, step_name in enumerate(STEPS):
+-        if i in completed:
+-            icon = Text("●", style="green bold")
+-            label = Text(f" {step_name}", style="green")
+-        elif i == current_step:
+-            icon = Text("◉", style="cyan bold")
+-            label = Text(f" {step_name}", style="cyan bold")
+-        else:
+-            icon = Text("○", style="dim")
+-            label = Text(f" {step_name}", style="dim")
+-
+-        line = Text()
+-        line.append_text(icon)
+-        line.append_text(label)
++        line, connector_style = _step_progress_line(
++            step_name, i, current_step, completed
++        )
+         lines.append(line)
+ 
+-        # Add connector line between steps
+         if i < len(STEPS) - 1:
+-            if i in completed:
+-                connector_style = "green"
+-            elif i == current_step:
+-                connector_style = "cyan"
+-            else:
+-                connector_style = "dim"
+             lines.append(Text("│", style=connector_style))
+ 
+-    # Join all lines with newlines
+     content = Text("\n").join(lines)
+     return Panel(content, title="[bold]EvoScientist Setup[/bold]", border_style="blue")
+ 
+ 
+
+[0m
+Let me verify the result and check for any issues:
+[0m→ [0mRead EvoScientist/config/onboard/wizard.py[90m [offset=67, limit=45][0m
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('EvoScientist/config/onboard/wizard.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+[0m$ [0mpython -c "
+import ast, sys
+from collections import Counter
+
+code = open('EvoScientist/config/onboard/wizard.py').read()
+tree = ast.parse(code)
+
+def count_decision_points(func_node):
+    count = 0
+    for node in ast.walk(func_node):
+        if isinstance(node, (ast.If, ast.For, ast.While, ast.And, ast.Or)):
+            count += 1
+    return count + 1  # +1 for the base path
+
+for node in ast.walk(tree):
+    if isinstance(node, ast.FunctionDef) and node.name == 'render_progress':
+        cc = count_decision_points(node)
+        print(f'render_progress cyclomatic complexity: {cc}')
+    if isinstance(node, ast.FunctionDef) and node.name == '_step_progress_line':
+        cc = count_decision_points(node)
+        print(f'_step_progress_line cyclomatic complexity: {cc}')
+"
+_step_progress_line cyclomatic complexity: 3
+render_progress cyclomatic complexity: 3
+[0m
+Both functions are at complexity 3, well under the limit of 6. The refactoring preserves behavior — `_step_progress_line` returns both the step text line and the connector style, and `render_progress` uses them identically to before.

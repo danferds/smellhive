@@ -1,0 +1,92 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/config/onboard/wizard.py
+[0m→ [0mRead EvoScientist/config/onboard/wizard.py[90m [offset=67, limit=40][0m
+I'll extract two helpers — one for the step icon/label and one for the connector style — to move decision points out of `render_progress`.
+[0m
+[0m← [0mEdit EvoScientist/config/onboard/wizard.py
+Index: /tmp/py-smell-u1dnx2b3/worktree/EvoScientist/config/onboard/wizard.py
+===================================================================
+--- /tmp/py-smell-u1dnx2b3/worktree/EvoScientist/config/onboard/wizard.py
++++ /tmp/py-smell-u1dnx2b3/worktree/EvoScientist/config/onboard/wizard.py
+@@ -63,8 +63,33 @@
+     "Channels",
+ ]
+ 
+ 
++def _step_line(step_index: int, current_step: int, completed: set[int], step_name: str) -> Text:
++    if step_index in completed:
++        icon = Text("●", style="green bold")
++        label = Text(f" {step_name}", style="green")
++    elif step_index == current_step:
++        icon = Text("◉", style="cyan bold")
++        label = Text(f" {step_name}", style="cyan bold")
++    else:
++        icon = Text("○", style="dim")
++        label = Text(f" {step_name}", style="dim")
++
++    line = Text()
++    line.append_text(icon)
++    line.append_text(label)
++    return line
++
++
++def _connector_style(step_index: int, current_step: int, completed: set[int]) -> str:
++    if step_index in completed:
++        return "green"
++    if step_index == current_step:
++        return "cyan"
++    return "dim"
++
++
+ def render_progress(current_step: int, completed: set[int]) -> Panel:
+     """Render the progress indicator panel.
+ 
+     Args:
+@@ -75,34 +100,12 @@
+         A Rich Panel displaying the progress.
+     """
+     lines = []
+     for i, step_name in enumerate(STEPS):
+-        if i in completed:
+-            icon = Text("●", style="green bold")
+-            label = Text(f" {step_name}", style="green")
+-        elif i == current_step:
+-            icon = Text("◉", style="cyan bold")
+-            label = Text(f" {step_name}", style="cyan bold")
+-        else:
+-            icon = Text("○", style="dim")
+-            label = Text(f" {step_name}", style="dim")
+-
+-        line = Text()
+-        line.append_text(icon)
+-        line.append_text(label)
+-        lines.append(line)
+-
+-        # Add connector line between steps
++        lines.append(_step_line(i, current_step, completed, step_name))
+         if i < len(STEPS) - 1:
+-            if i in completed:
+-                connector_style = "green"
+-            elif i == current_step:
+-                connector_style = "cyan"
+-            else:
+-                connector_style = "dim"
+-            lines.append(Text("│", style=connector_style))
++            lines.append(Text("│", style=_connector_style(i, current_step, completed)))
+ 
+-    # Join all lines with newlines
+     content = Text("\n").join(lines)
+     return Panel(content, title="[bold]EvoScientist Setup[/bold]", border_style="blue")
+ 
+ 
+
+[0m
+Let me verify the result:
+[0m→ [0mRead EvoScientist/config/onboard/wizard.py[90m [offset=67, limit=55][0m
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('EvoScientist/config/onboard/wizard.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Done. I extracted two helpers — `_step_line` (icon+label) and `_connector_style` (connector color) — removing the nested if/elif/else blocks from `render_progress`. Its cyclomatic complexity dropped from 7 (for loop + 2 sets of if/elif/else) to 3 (for loop + single if).

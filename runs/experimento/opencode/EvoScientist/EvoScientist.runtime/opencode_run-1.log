@@ -1,0 +1,74 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/runtime.py[90m [offset=330, limit=30][0m
+[0m→ [0mRead EvoScientist/runtime.py[90m [limit=30][0m
+[0m
+[0m← [0mEdit EvoScientist/runtime.py
+Index: /tmp/py-smell-mi6hxkui/worktree/EvoScientist/runtime.py
+===================================================================
+--- /tmp/py-smell-mi6hxkui/worktree/EvoScientist/runtime.py
++++ /tmp/py-smell-mi6hxkui/worktree/EvoScientist/runtime.py
+@@ -27,8 +27,16 @@
+ 
+ logger = logging.getLogger(__name__)
+ 
+ T = TypeVar("T")
++
++
++def _has_running_loop() -> bool:
++    try:
++        asyncio.get_running_loop()
++        return True
++    except RuntimeError:
++        return False
+ AsyncFactory = Callable[[], Awaitable[T]]
+ 
+ 
+ class AsyncRuntimeError(RuntimeError):
+
+[0m
+[0m← [0mEdit EvoScientist/runtime.py
+Index: /tmp/py-smell-mi6hxkui/worktree/EvoScientist/runtime.py
+===================================================================
+--- /tmp/py-smell-mi6hxkui/worktree/EvoScientist/runtime.py
++++ /tmp/py-smell-mi6hxkui/worktree/EvoScientist/runtime.py
+@@ -345,13 +345,9 @@
+ blocking it would freeze that frontend even if it is not the owned loop.
+ ``on_submitted`` may retain the handle for cross-thread cancellation;
+ it runs after submission and before this method starts blocking.
+ """
+-try:
+-    asyncio.get_running_loop()
+-except RuntimeError:
+-    pass
+-else:
++if _has_running_loop():
+     raise AsyncRuntimeError(
+         "run_sync() cannot block a running event loop; use "
+         "`await runtime.run_async(...)` instead"
+     )
+
+[0m
+[0m→ [0mRead EvoScientist/runtime.py[90m [offset=345, limit=20][0m
+[0m→ [0mRead EvoScientist/runtime.py[90m [offset=28, limit=15][0m
+[0m
+[0m← [0mEdit EvoScientist/runtime.py
+Index: /tmp/py-smell-mi6hxkui/worktree/EvoScientist/runtime.py
+===================================================================
+--- /tmp/py-smell-mi6hxkui/worktree/EvoScientist/runtime.py
++++ /tmp/py-smell-mi6hxkui/worktree/EvoScientist/runtime.py
+@@ -35,8 +35,10 @@
+         asyncio.get_running_loop()
+         return True
+     except RuntimeError:
+         return False
++
++
+ AsyncFactory = Callable[[], Awaitable[T]]
+ 
+ 
+ class AsyncRuntimeError(RuntimeError):
+
+[0m
+Done. The empty `except RuntimeError: pass` block at line 343 has been refactored by extracting the running-loop check into a private `_has_running_loop()` helper function (lines 33-38), which eliminates the empty catch block while preserving the exact same behavior.

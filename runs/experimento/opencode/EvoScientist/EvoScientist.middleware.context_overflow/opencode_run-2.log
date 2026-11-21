@@ -1,0 +1,283 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/middleware/context_overflow.py
+[0m✱ [0mGrep "ContextOverflowMapperMiddleware"[90m 20 matches[0m
+I need to rename `ContextOverflowMapperMiddleware` (31 chars) to something ≤ 30 chars. `ContextOverflowMapper` (23 chars) is a good fit. Let me read the files that reference it.
+[0m→ [0mRead tests/test_context_overflow_middleware.py
+[0m→ [0mRead tests/test_context_editing_middleware.py[90m [offset=155, limit=20][0m
+[0m→ [0mRead EvoScientist/middleware/__init__.py
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [offset=325, limit=60][0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [offset=970, limit=20][0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [offset=890, limit=30][0m
+Now I'll rename `ContextOverflowMapperMiddleware` → `ContextOverflowMapper` (23 chars) across all files.
+[0m
+[0m← [0mEdit EvoScientist/middleware/__init__.py
+Index: /tmp/py-smell-5ofxf3pg/worktree/EvoScientist/middleware/__init__.py
+===================================================================
+--- /tmp/py-smell-5ofxf3pg/worktree/EvoScientist/middleware/__init__.py
++++ /tmp/py-smell-5ofxf3pg/worktree/EvoScientist/middleware/__init__.py
+@@ -17,9 +17,9 @@
+ from .context_editing import (
+     compute_context_editing_trigger,
+     create_context_editing_middleware,
+ )
+-from .context_overflow import ContextOverflowMapperMiddleware
++from .context_overflow import ContextOverflowMapper
+ from .error_normalization import ErrorNormalizationMiddleware
+ from .memory import (
+     EvoMemoryMiddleware,
+     create_memory_middleware,
+
+[0m
+[0m← [0mEdit tests/test_context_editing_middleware.py
+Index: /tmp/py-smell-5ofxf3pg/worktree/tests/test_context_editing_middleware.py
+===================================================================
+--- /tmp/py-smell-5ofxf3pg/worktree/tests/test_context_editing_middleware.py
++++ /tmp/py-smell-5ofxf3pg/worktree/tests/test_context_editing_middleware.py
+@@ -159,8 +159,8 @@
+ mw = _get_default_middleware()
+ type_names = [type(m).__name__ for m in mw]
+ 
+ ce_idx = type_names.index("ContextEditingMiddleware")
+-co_idx = type_names.index("ContextOverflowMapperMiddleware")
++co_idx = type_names.index("ContextOverflowMapper")
+ assert ce_idx < co_idx, (
+-    "ContextEditingMiddleware should come before ContextOverflowMapperMiddleware"
++    "ContextEditingMiddleware should come before ContextOverflowMapper"
+ )
+
+[0m
+[0m← [0mEdit EvoScientist/middleware/context_overflow.py
+Index: /tmp/py-smell-5ofxf3pg/worktree/EvoScientist/middleware/context_overflow.py
+===================================================================
+--- /tmp/py-smell-5ofxf3pg/worktree/EvoScientist/middleware/context_overflow.py
++++ /tmp/py-smell-5ofxf3pg/worktree/EvoScientist/middleware/context_overflow.py
+@@ -20,9 +20,9 @@
+ 
+ logger = logging.getLogger(__name__)
+ 
+ 
+-class ContextOverflowMapperMiddleware(AgentMiddleware):
++class ContextOverflowMapper(AgentMiddleware):
+     """Map provider-specific context limit errors to ContextOverflowError."""
+ 
+     name = "context_overflow_mapper"
+ 
+
+[0m
+[0m← [0mEdit tests/test_context_overflow_middleware.py
+Index: /tmp/py-smell-5ofxf3pg/worktree/tests/test_context_overflow_middleware.py
+===================================================================
+--- /tmp/py-smell-5ofxf3pg/worktree/tests/test_context_overflow_middleware.py
++++ /tmp/py-smell-5ofxf3pg/worktree/tests/test_context_overflow_middleware.py
+@@ -1,44 +1,44 @@
+-"""Tests for ContextOverflowMapperMiddleware."""
++"""Tests for ContextOverflowMapper."""
+ 
+ from unittest.mock import AsyncMock, MagicMock
+ 
+ import pytest
+ from langchain.agents.middleware.types import ModelRequest
+ from langchain_core.exceptions import ContextOverflowError
+ from langchain_core.messages import HumanMessage
+ 
+-from EvoScientist.middleware.context_overflow import ContextOverflowMapperMiddleware
++from EvoScientist.middleware.context_overflow import ContextOverflowMapper
+ 
+ 
+ def test_is_context_limit_error_openai():
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapper()
+     exc = Exception(
+         "Error code: 400 - {'error': {'message': 'This model's maximum context length is 8192 tokens. However, your messages resulted in 10000 tokens.', 'type': 'invalid_request_error', 'param': 'messages', 'code': 'context_length_exceeded'}}"
+     )
+     assert mw._is_context_limit_error(exc) is True
+ 
+ 
+ def test_is_context_limit_error_anthropic():
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapper()
+     exc = Exception("HTTP 400 Bad Request: Output too large")
+     assert mw._is_context_limit_error(exc) is True
+ 
+ 
+ def test_is_not_context_limit_error_without_400():
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapper()
+     exc = Exception("context_length_exceeded, but no status code")
+     assert mw._is_context_limit_error(exc) is False
+ 
+ 
+ def test_is_not_context_limit_error_with_400_but_no_pattern():
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapper()
+     exc = Exception("HTTP 400 Bad Request: Some other API error")
+     assert mw._is_context_limit_error(exc) is False
+ 
+ 
+ def test_is_not_context_limit_error_other_status():
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapper()
+     exc = Exception("HTTP 401 Unauthorized")
+     assert mw._is_context_limit_error(exc) is False
+ 
+ 
+@@ -56,9 +56,9 @@
+     # Mock handler that fails with context error
+     handler = MagicMock()
+     handler.side_effect = Exception("400 Bad Request: context_length_exceeded")
+ 
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapper()
+ 
+     with pytest.raises(ContextOverflowError) as excinfo:
+         mw.wrap_model_call(request, handler)
+ 
+@@ -80,9 +80,9 @@
+     # Mock handler that fails with context error
+     handler = AsyncMock()
+     handler.side_effect = Exception("400 Bad Request: context_length_exceeded")
+ 
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapper()
+ 
+     with pytest.raises(ContextOverflowError) as excinfo:
+         await mw.awrap_model_call(request, handler)
+ 
+@@ -100,9 +100,9 @@
+     )
+     handler = AsyncMock()
+     handler.side_effect = RuntimeError("Something else")
+ 
+-    mw = ContextOverflowMapperMiddleware()
++    mw = ContextOverflowMapper()
+ 
+     with pytest.raises(RuntimeError) as excinfo:
+         await mw.awrap_model_call(request, handler)
+ 
+
+[0m
+[0m← [0mEdit EvoScientist/EvoScientist.py
+Index: /tmp/py-smell-5ofxf3pg/worktree/EvoScientist/EvoScientist.py
+===================================================================
+--- /tmp/py-smell-5ofxf3pg/worktree/EvoScientist/EvoScientist.py
++++ /tmp/py-smell-5ofxf3pg/worktree/EvoScientist/EvoScientist.py
+@@ -326,9 +326,9 @@
+ ``create_context_editing_middleware`` so the pure ``create_cli_agent``
+ path doesn't fall back to the global-writing ``_ensure_chat_model()``.
+ """
+ from .middleware import (
+-    ContextOverflowMapperMiddleware,
++    ContextOverflowMapper,
+     ErrorNormalizationMiddleware,
+     ToolErrorHandlerMiddleware,
+     ToolHistoryRepairMiddleware,
+     create_context_editing_middleware,
+@@ -371,9 +371,9 @@
+         create_context_editing_middleware(chat_model),
+         create_runtime_context_middleware(),
+         ToolErrorHandlerMiddleware(),
+         TodoListMiddleware(),
+-        ContextOverflowMapperMiddleware(),
++        ContextOverflowMapper(),
+     ]
+     if memory_controls.memory_enabled:
+         middleware.append(memory_middleware)
+     if memory_controls.worker_needed(MemoryObservationTarget.SUBAGENT_WORKER):
+@@ -894,9 +894,9 @@
+         drive the main-agent widgets).
+ """
+ from .middleware import (
+     ConfigurableModelMiddleware,
+-    ContextOverflowMapperMiddleware,
++    ContextOverflowMapper,
+     ErrorNormalizationMiddleware,
+     ModelFallbackMiddleware,
+     ToolErrorHandlerMiddleware,
+     ToolHistoryRepairMiddleware,
+@@ -976,9 +976,9 @@
+     ToolHistoryRepairMiddleware(),
+     ConfigurableModelMiddleware(),
+     create_context_editing_middleware(model),
+     ModelFallbackMiddleware(events=events),
+-    ContextOverflowMapperMiddleware(),
++    ContextOverflowMapper(),
+     ToolErrorHandlerMiddleware(),
+     # deepagents 0.7.0 dropped TodoListMiddleware from its defaults;
+     # EXPERIMENT_WORKFLOW planning and the todo UI pipeline require it.
+     TodoListMiddleware(),
+
+[0m
+[0m← [0mEdit EvoScientist/middleware/__init__.py
+Index: /tmp/py-smell-5ofxf3pg/worktree/EvoScientist/middleware/__init__.py
+===================================================================
+--- /tmp/py-smell-5ofxf3pg/worktree/EvoScientist/middleware/__init__.py
++++ /tmp/py-smell-5ofxf3pg/worktree/EvoScientist/middleware/__init__.py
+@@ -46,9 +46,9 @@
+ "AskUserRequest",
+ "AskUserWidgetResult",
+ "Choice",
+ "ConfigurableModelMiddleware",
+-"ContextOverflowMapperMiddleware",
++"ContextOverflowMapper",
+ "ErrorNormalizationMiddleware",
+ "EvoMemoryLifecycleMiddleware",
+ "EvoMemoryMiddleware",
+ "ModelFallbackMiddleware",
+
+[0m
+[0m✱ [0mGrep "ContextOverflowMapperMiddleware"[90m 1 match[0m
+[0m
+[0m$ [0mpython -c "from EvoScientist.middleware.context_overflow import ContextOverflowMapper; print('OK')"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/tmp/py-smell-5ofxf3pg/worktree/EvoScientist/middleware/__init__.py", line 15, in <module>
+    from .code_interpreter import create_code_interpreter_middleware
+  File "/tmp/py-smell-5ofxf3pg/worktree/EvoScientist/middleware/code_interpreter.py", line 38, in <module>
+    from langchain_quickjs import CodeInterpreterMiddleware
+ModuleNotFoundError: No module named 'langchain_quickjs'
+[0m
+The one remaining hit is just a comment in `model_fallback.py` — not code, no change needed. Let me run the tests for this middleware specifically:
+[0m$ [0mpython -m pytest tests/test_context_overflow_middleware.py -v 2>&1 | tail -30
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-5ofxf3pg/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+__________ ERROR collecting tests/test_context_overflow_middleware.py __________
+ImportError while importing test module '/tmp/py-smell-5ofxf3pg/worktree/tests/test_context_overflow_middleware.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_context_overflow_middleware.py:10: in <module>
+    from EvoScientist.middleware.context_overflow import ContextOverflowMapper
+EvoScientist/middleware/__init__.py:15: in <module>
+    from .code_interpreter import create_code_interpreter_middleware
+EvoScientist/middleware/code_interpreter.py:38: in <module>
+    from langchain_quickjs import CodeInterpreterMiddleware
+E   ModuleNotFoundError: No module named 'langchain_quickjs'
+=========================== short test summary info ============================
+ERROR tests/test_context_overflow_middleware.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.54s ===============================
+[0m
+The test collection error is a pre-existing environment issue (missing `langchain_quickjs` module), unrelated to the rename. Let me verify the module loads correctly in isolation:
+[0m$ [0mpython -c "import importlib.util; spec = importlib.util.spec_from_file_location('context_overflow', 'EvoScientist/middleware/context_overflow.py'); mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); print('Class name:', mod.ContextOverflowMapper.__name__); print('Length:', len(mod.ContextOverflowMapper.__name__))"
+Class name: ContextOverflowMapper
+Length: 21
+[0m
+All done. Renamed `ContextOverflowMapperMiddleware` (31 chars) → `ContextOverflowMapper` (21 chars) across 5 files:
+
+- `EvoScientist/middleware/context_overflow.py:24` — class definition
+- `EvoScientist/middleware/__init__.py` — import + `__all__`
+- `EvoScientist/EvoScientist.py` — 4 import/usage sites
+- `tests/test_context_overflow_middleware.py` — 9 usage sites
+- `tests/test_context_editing_middleware.py` — 2 usage sites

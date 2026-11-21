@@ -1,0 +1,22 @@
+diff --git a/EvoScientist/channels/base.py b/EvoScientist/channels/base.py
+index 1b9502c..ef1e260 100644
+--- a/EvoScientist/channels/base.py
++++ b/EvoScientist/channels/base.py
+@@ -539,12 +539,12 @@ class Channel(TraceMixin, ChannelPlugin, ABC):
+                     self._prepare_chunks(message.content, limit)
+                 ):
+                     reply_to = self._resolve_reply_to(message.reply_to, i)
++
++                    def _make_chunk_call(_cid=chat_id, _fmt=formatted, _raw=raw, _reply=reply_to, _meta=message.metadata):
++                        return self._send_chunk(_cid, _fmt, _raw, _reply, _meta)
++
+                     try:
+-                        await self._send_with_retry(
+-                            lambda _cid=chat_id, _fmt=formatted, _raw=raw, _reply=reply_to, _meta=message.metadata: (
+-                                self._send_chunk(_cid, _fmt, _raw, _reply, _meta)
+-                            )
+-                        )
++                        await self._send_with_retry(_make_chunk_call)
+                     except Exception as chunk_err:
+                         self._trace_event(
+                             "outbound_send_chunk_error",

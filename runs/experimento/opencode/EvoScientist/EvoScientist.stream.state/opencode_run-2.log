@@ -1,0 +1,636 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/stream/state.py
+I'll refactor the long `handle_event` method by extracting each event-type handler into its own private method, making `handle_event` a clean dispatch.
+[0m
+[0m← [0mEdit EvoScientist/stream/state.py
+Index: /tmp/py-smell-v587wet_/worktree/EvoScientist/stream/state.py
+===================================================================
+--- /tmp/py-smell-v587wet_/worktree/EvoScientist/stream/state.py
++++ /tmp/py-smell-v587wet_/worktree/EvoScientist/stream/state.py
+@@ -148,164 +148,203 @@
+         if parent_tool_call_id and not existing.parent_tool_call_id:
+             existing.parent_tool_call_id = parent_tool_call_id
+     return self._subagent_map[key]
+ 
+-def handle_event(self, event: dict) -> str:
+-    """Process a single stream event, update internal state, return event type."""
+-    event_type: str = event.get("type", "")
++# ------------------------------------------------------------------
++# Per-event-type handlers (extracted to keep handle_event short)
++# ------------------------------------------------------------------
+ 
+-    if event_type == "thinking":
+-        self.is_thinking = True
+-        self.is_responding = False
+-        self.is_processing = False
+-        self.thinking_text += event.get("content", "")
++def _handle_thinking(self, event: dict) -> None:
++    self.is_thinking = True
++    self.is_responding = False
++    self.is_processing = False
++    self.thinking_text += event.get("content", "")
+ 
+-    elif event_type == "text":
+-        self.is_summarizing = False
+-        self.is_thinking = False
+-        self.is_responding = True
+-        self.is_processing = False
+-        text_content = event.get("content", "")
+-        self.response_text += text_content
+-        self.latest_text += text_content
++def _handle_text(self, event: dict) -> None:
++    self.is_summarizing = False
++    self.is_thinking = False
++    self.is_responding = True
++    self.is_processing = False
++    text_content = event.get("content", "")
++    self.response_text += text_content
++    self.latest_text += text_content
+ 
+-    elif event_type == "tool_call":
+-        self.is_thinking = False
+-        self.is_responding = False
+-        self.is_processing = False
++def _handle_tool_call(self, event: dict) -> None:
++    self.is_thinking = False
++    self.is_responding = False
++    self.is_processing = False
+ 
+-        tool_id = event["id"]
+-        tool_name = event.get("name", "unknown")
+-        tool_args = event.get("args", {})
+-        tc_data = {
+-            "id": tool_id,
+-            "name": tool_name,
+-            "args": tool_args,
++    tool_id = event["id"]
++    tool_name = event.get("name", "unknown")
++    tool_args = event.get("args", {})
++    tc_data = {
++        "id": tool_id,
++        "name": tool_name,
++        "args": tool_args,
++    }
++
++    updated = False
++    for i, tc in enumerate(self.tool_calls):
++        if tc["id"] == tool_id:
++            self.tool_calls[i] = tc_data
++            updated = True
++            break
++    if not updated:
++        if self.latest_text.strip():
++            self.narration_segments.append(
++                (len(self.tool_calls), self.latest_text)
++            )
++            self.narrated_response_end = len(self.response_text)
++        self.tool_calls.append(tc_data)
++
++    self.latest_text = ""
++
++    if tool_name == "write_todos":
++        todos = tool_args.get("todos", [])
++        if isinstance(todos, list) and todos:
++            self.todo_items = todos
++
++def _handle_tool_result(self, event: dict) -> None:
++    result_name = event.get("name", "unknown")
++    self.is_processing = True
++    result_content = event.get("content", "")
++    self.tool_results.append(
++        {
++            "name": result_name,
++            "content": result_content,
++            "id": event["id"],
++            "success": event.get("success", True),
+         }
++    )
++    if result_name in ("write_todos", "read_todos"):
++        parsed = _parse_todo_items(result_content)
++        if parsed:
++            self.todo_items = parsed
+ 
+-        updated = False
+-        for i, tc in enumerate(self.tool_calls):
+-            if tc["id"] == tool_id:
+-                self.tool_calls[i] = tc_data
+-                updated = True
+-                break
+-        if not updated:
+-            if self.latest_text.strip():
+-                self.narration_segments.append(
+-                    (len(self.tool_calls), self.latest_text)
+-                )
+-                self.narrated_response_end = len(self.response_text)
+-            self.tool_calls.append(tc_data)
++def _handle_subagent_start(self, event: dict) -> None:
++    name = event["name"]
++    desc = event.get("description", "")
++    instance_id = event["instance_id"]
++    sa = self._get_or_create_subagent(
++        name, desc, instance_id, event["tool_call_id"]
++    )
++    sa.is_active = True
+ 
+-        self.latest_text = ""  # Reset -- next text segment is a new message
++def _handle_subagent_tool_call(self, event: dict) -> str | None:
++    instance_id = event["instance_id"]
++    sa = self._subagent_map.get(instance_id)
++    if sa is None:
++        return event["type"]
++    sa.add_tool_call(
++        event.get("name", "unknown"),
++        event.get("args", {}),
++        event["id"],
++    )
++    return None
+ 
+-        # Capture todo items from write_todos args (most reliable source)
+-        if tool_name == "write_todos":
+-            todos = tool_args.get("todos", [])
+-            if isinstance(todos, list) and todos:
+-                self.todo_items = todos
++def _handle_subagent_tool_result(self, event: dict) -> str | None:
++    instance_id = event["instance_id"]
++    sa = self._subagent_map.get(instance_id)
++    if sa is None:
++        return event["type"]
++    sa.add_tool_result(
++        event.get("name", "unknown"),
++        event.get("content", ""),
++        event.get("success", True),
++        event["id"],
++    )
++    return None
+ 
+-    elif event_type == "tool_result":
+-        result_name = event.get("name", "unknown")
+-        self.is_processing = True
+-        result_content = event.get("content", "")
+-        self.tool_results.append(
+-            {
+-                "name": result_name,
+-                "content": result_content,
+-                "id": event["id"],
+-                "success": event.get("success", True),
+-            }
+-        )
+-        # Update todo list from write_todos / read_todos tool results.
+-        if result_name in ("write_todos", "read_todos"):
+-            parsed = _parse_todo_items(result_content)
+-            if parsed:
+-                self.todo_items = parsed
++def _handle_subagent_end(self, event: dict) -> None:
++    instance_id = event["instance_id"]
++    if instance_id in self._subagent_map:
++        self._subagent_map[instance_id].is_active = False
+ 
+-    elif event_type == "subagent_start":
+-        name = event["name"]
+-        desc = event.get("description", "")
+-        instance_id = event["instance_id"]
+-        sa = self._get_or_create_subagent(
+-            name, desc, instance_id, event["tool_call_id"]
+-        )
+-        sa.is_active = True
++def _handle_interrupt(self, event: dict) -> None:
++    self.pending_interrupt = event
+ 
+-    elif event_type == "subagent_tool_call":
+-        instance_id = event["instance_id"]
+-        sa = self._subagent_map.get(instance_id)
+-        if sa is None:
+-            return event_type
+-        sa.add_tool_call(
+-            event.get("name", "unknown"),
+-            event.get("args", {}),
+-            event["id"],
+-        )
++def _handle_ask_user(self, event: dict) -> None:
++    self.pending_ask_user = event
+ 
+-    elif event_type == "subagent_tool_result":
+-        instance_id = event["instance_id"]
+-        sa = self._subagent_map.get(instance_id)
+-        if sa is None:
+-            return event_type
+-        sa.add_tool_result(
+-            event.get("name", "unknown"),
+-            event.get("content", ""),
+-            event.get("success", True),
+-            event["id"],
+-        )
++def _handle_tool_selection(self, event: dict) -> None:
++    self.selected_tools = event.get("tools", [])
+ 
+-    elif event_type == "subagent_end":
+-        instance_id = event["instance_id"]
+-        key = instance_id
+-        if key in self._subagent_map:
+-            self._subagent_map[key].is_active = False
++def _handle_summarization_start(self, event: dict) -> None:
++    self.is_summarizing = True
+ 
+-    elif event_type == "interrupt":
+-        self.pending_interrupt = event
++def _handle_summarization(self, event: dict) -> None:
++    self.is_summarizing = True
++    self.summarization_text += event.get("content", "")
+ 
+-    elif event_type == "ask_user":
+-        self.pending_ask_user = event
++def _handle_usage_stats(self, event: dict) -> None:
++    try:
++        input_tokens = max(0, int(event.get("input_tokens") or 0))
++    except (TypeError, ValueError):
++        input_tokens = 0
++    try:
++        output_tokens = max(0, int(event.get("output_tokens") or 0))
++    except (TypeError, ValueError):
++        output_tokens = 0
++    self.total_input_tokens += input_tokens
++    self.total_output_tokens += output_tokens
++    if input_tokens > 0:
++        self.last_input_tokens = input_tokens
++    if output_tokens > 0:
++        self.last_output_tokens = output_tokens
+ 
+-    elif event_type == "tool_selection":
+-        self.selected_tools = event.get("tools", [])
++def _handle_done(self, event: dict) -> None:
++    self.is_summarizing = False
++    self.is_processing = False
++    if not self.response_text:
++        self.response_text = event.get("response", "")
+ 
+-    elif event_type == "summarization_start":
+-        self.is_summarizing = True
++def _handle_error(self, event: dict) -> None:
++    self.is_summarizing = False
++    self.is_processing = False
++    self.is_thinking = False
++    self.is_responding = False
++    error_msg = event.get("message", "Unknown error")
++    self.response_text += f"\n\n[Error] {error_msg}"
+ 
+-    elif event_type == "summarization":
+-        self.is_summarizing = True
+-        self.summarization_text += event.get("content", "")
++def handle_event(self, event: dict) -> str:
++    event_type: str = event.get("type", "")
+ 
++    if event_type == "thinking":
++        self._handle_thinking(event)
++    elif event_type == "text":
++        self._handle_text(event)
++    elif event_type == "tool_call":
++        self._handle_tool_call(event)
++    elif event_type == "tool_result":
++        self._handle_tool_result(event)
++    elif event_type == "subagent_start":
++        self._handle_subagent_start(event)
++    elif event_type == "subagent_tool_call":
++        early = self._handle_subagent_tool_call(event)
++        if early is not None:
++            return early
++    elif event_type == "subagent_tool_result":
++        early = self._handle_subagent_tool_result(event)
++        if early is not None:
++            return early
++    elif event_type == "subagent_end":
++        self._handle_subagent_end(event)
++    elif event_type == "interrupt":
++        self._handle_interrupt(event)
++    elif event_type == "ask_user":
++        self._handle_ask_user(event)
++    elif event_type == "tool_selection":
++        self._handle_tool_selection(event)
++    elif event_type == "summarization_start":
++        self._handle_summarization_start(event)
++    elif event_type == "summarization":
++        self._handle_summarization(event)
+     elif event_type == "usage_stats":
+-        try:
+-            input_tokens = max(0, int(event.get("input_tokens") or 0))
+-        except (TypeError, ValueError):
+-            input_tokens = 0
+-        try:
+-            output_tokens = max(0, int(event.get("output_tokens") or 0))
+-        except (TypeError, ValueError):
+-            output_tokens = 0
+-        self.total_input_tokens += input_tokens
+-        self.total_output_tokens += output_tokens
+-        if input_tokens > 0:
+-            self.last_input_tokens = input_tokens
+-        if output_tokens > 0:
+-            self.last_output_tokens = output_tokens
+-
++        self._handle_usage_stats(event)
+     elif event_type == "done":
+-        self.is_summarizing = False
+-        self.is_processing = False
+-        if not self.response_text:
+-            self.response_text = event.get("response", "")
+-
++        self._handle_done(event)
+     elif event_type == "error":
+-        self.is_summarizing = False
+-        self.is_processing = False
+-        self.is_thinking = False
+-        self.is_responding = False
+-        error_msg = event.get("message", "Unknown error")
+-        self.response_text += f"\n\n[Error] {error_msg}"
++        self._handle_error(event)
+ 
+     return event_type
+ 
+ def visible_tool_counts(self) -> tuple[int, int]:
+
+[0m
+Let me verify the file is correct and run existing tests:
+[0m→ [0mRead EvoScientist/stream/state.py[90m [offset=110, limit=20][0m
+[0m✱ [0mGlob "**/test*state*"[90m in . · 1 match[0m
+[0m
+[0m$ [0mpython -m pytest tests/test_stream_state.py -v 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-v587wet_/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+_________________ ERROR collecting tests/test_stream_state.py __________________
+ImportError while importing test module '/tmp/py-smell-v587wet_/worktree/tests/test_stream_state.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_stream_state.py:3: in <module>
+    from EvoScientist.cli import (
+EvoScientist/cli/__init__.py:11: in <module>
+    from .. import deploy as _deploy_pkg  # noqa: F401 — registers `deploy` @app.command
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+EvoScientist/deploy/__init__.py:20: in <module>
+    from . import server
+EvoScientist/deploy/server.py:29: in <module>
+    import typer  # type: ignore[import-untyped]
+    ^^^^^^^^^^^^
+E   ModuleNotFoundError: No module named 'typer'
+=========================== short test summary info ============================
+ERROR tests/test_stream_state.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.23s ===============================
+[0m
+[0m$ [0mpip install typer 2>&1 | tail -5
+Requirement already satisfied: mdurl~=0.1 in /usr/local/lib/python3.12/site-packages (from markdown-it-py>=2.2.0->rich>=13.8.0->typer) (0.1.2)
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mpython -m pytest tests/test_stream_state.py -v 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-v587wet_/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+_________________ ERROR collecting tests/test_stream_state.py __________________
+ImportError while importing test module '/tmp/py-smell-v587wet_/worktree/tests/test_stream_state.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_stream_state.py:3: in <module>
+    from EvoScientist.cli import (
+EvoScientist/cli/__init__.py:11: in <module>
+    from .. import deploy as _deploy_pkg  # noqa: F401 — registers `deploy` @app.command
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+EvoScientist/deploy/__init__.py:20: in <module>
+    from . import server
+EvoScientist/deploy/server.py:29: in <module>
+    import typer  # type: ignore[import-untyped]
+    ^^^^^^^^^^^^
+E   ModuleNotFoundError: No module named 'typer'
+=========================== short test summary info ============================
+ERROR tests/test_stream_state.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.16s ===============================
+[0m
+[0m$ [0mpip install -e ".[dev]" 2>&1 | tail -10
+Installing collected packages: EvoScientist
+  Attempting uninstall: EvoScientist
+    Found existing installation: EvoScientist 0.2.9
+    Uninstalling EvoScientist-0.2.9:
+      Successfully uninstalled EvoScientist-0.2.9
+Successfully installed EvoScientist-0.2.9
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mpython -m pytest tests/test_stream_state.py -v 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-v587wet_/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+_________________ ERROR collecting tests/test_stream_state.py __________________
+ImportError while importing test module '/tmp/py-smell-v587wet_/worktree/tests/test_stream_state.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_stream_state.py:3: in <module>
+    from EvoScientist.cli import (
+EvoScientist/cli/__init__.py:11: in <module>
+    from .. import deploy as _deploy_pkg  # noqa: F401 — registers `deploy` @app.command
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+EvoScientist/deploy/__init__.py:20: in <module>
+    from . import server
+EvoScientist/deploy/server.py:29: in <module>
+    import typer  # type: ignore[import-untyped]
+    ^^^^^^^^^^^^
+E   ModuleNotFoundError: No module named 'typer'
+=========================== short test summary info ============================
+ERROR tests/test_stream_state.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.12s ===============================
+[0m
+[0m$ [0mpip list 2>&1 | grep -i typer
+typer                                    0.29.2
+[0m
+[0m$ [0mpython -c "import typer; print(typer.__file__)" 2>&1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'typer'
+[0m
+[0m$ [0mwhich python && which pip && python --version
+/app/.venv/bin/python
+/usr/local/bin/pip
+Python 3.12.16
+[0m
+[0m$ [0m/app/.venv/bin/pip install typer 2>&1 | tail -3
+/usr/bin/bash: line 1: /app/.venv/bin/pip: No such file or directory
+[0m
+[0m$ [0mls /app/.venv/bin/ 2>&1 | head -20
+activate
+activate.bat
+activate.csh
+activate.fish
+activate.nu
+activate.ps1
+activate_this.py
+cffi-gen-src
+coverage
+coverage-3.12
+coverage3
+deactivate.bat
+distro
+dotenv
+f2py
+fastapi
+httpx
+httpx2
+idna
+jsondiff
+[0m
+[0m$ [0m/app/.venv/bin/python -m pip install typer 2>&1 | tail -5
+/app/.venv/bin/python: No module named pip
+[0m
+[0m$ [0mpython -c "import sys; print('\n'.join(sys.path))" 2>&1 && pip install typer 2>&1 | tail -3 && python -c "import typer; print(typer.__file__)" 2>&1
+/usr/local/lib/python312.zip
+/usr/local/lib/python3.12
+/usr/local/lib/python3.12/lib-dynload
+/app/.venv/lib/python3.12/site-packages
+/app/src
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'typer'
+[0m
+[0m$ [0mpip show typer 2>&1 && find /usr/local/lib/python3.12/site-packages -name "typer" -type d 2>&1
+Name: typer
+Version: 0.29.2
+Summary: Typer, build great CLIs. Easy to code. Based on Python type hints.
+Home-page: https://github.com/fastapi/typer
+Author: 
+Author-email: Sebastián Ramírez <tiangolo@gmail.com>
+License-Expression: MIT
+Location: /usr/local/lib/python3.12/site-packages
+Requires: annotated-doc, pydantic, rich, shellingham
+Required-by: EvoScientist
+/usr/local/lib/python3.12/site-packages/typer
+/usr/local/lib/python3.12/site-packages/typer/.agents/skills/typer
+[0m
+[0m$ [0mPYTHONPATH=/usr/local/lib/python3.12/site-packages python -m pytest tests/test_stream_state.py -v 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-v587wet_/worktree
+configfile: pyproject.toml
+plugins: timeout-2.4.0, langsmith-0.16.0, asyncio-1.5.0, platformdirs-4.14.8, anyio-4.16.0, cov-7.1.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 74 items
+
+tests/test_stream_state.py::TestSubAgentState::test_add_tool_call PASSED [  1%]
+tests/test_stream_state.py::TestSubAgentState::test_add_tool_call_dedup_by_id PASSED [  2%]
+tests/test_stream_state.py::TestSubAgentState::test_add_tool_call_merge_args_by_id PASSED [  4%]
+tests/test_stream_state.py::TestSubAgentState::test_add_tool_result_matched PASSED [  5%]
+tests/test_stream_state.py::TestSubAgentState::test_add_tool_result_matched_by_id PASSED [  6%]
+tests/test_stream_state.py::TestSubAgentState::test_get_result_for_no_match PASSED [  8%]
+tests/test_stream_state.py::TestStreamState::test_handle_thinking PASSED [  9%]
+tests/test_stream_state.py::TestStreamState::test_handle_text PASSED     [ 10%]
+tests/test_stream_state.py::TestStreamState::test_handle_text_accumulates PASSED [ 12%]
+tests/test_stream_state.py::TestStreamState::test_handle_tool_call PASSED [ 13%]
+tests/test_stream_state.py::TestStreamState::test_handle_tool_call_update_existing PASSED [ 14%]
+tests/test_stream_state.py::TestStreamState::test_handle_tool_result PASSED [ 16%]
+tests/test_stream_state.py::TestStreamState::test_handle_subagent_start PASSED [ 17%]
+tests/test_stream_state.py::TestStreamState::test_handle_subagent_tool_call PASSED [ 18%]
+tests/test_stream_state.py::TestStreamState::test_handle_subagent_tool_result PASSED [ 20%]
+tests/test_stream_state.py::TestStreamState::test_handle_subagent_end PASSED [ 21%]
+tests/test_stream_state.py::TestStreamState::test_same_name_subagents_are_separated_by_instance_id PASSED [ 22%]
+tests/test_stream_state.py::TestStreamState::test_handle_done PASSED     [ 24%]
+tests/test_stream_state.py::TestStreamState::test_handle_done_does_not_overwrite_existing_response PASSED [ 25%]
+tests/test_stream_state.py::TestStreamState::test_handle_error PASSED    [ 27%]
+tests/test_stream_state.py::TestStreamState::test_full_event_sequence PASSED [ 28%]
+tests/test_stream_state.py::TestParseTodoItems::test_json_input PASSED   [ 29%]
+tests/test_stream_state.py::TestParseTodoItems::test_python_literal PASSED [ 31%]
+tests/test_stream_state.py::TestParseTodoItems::test_embedded_list PASSED [ 32%]
+tests/test_stream_state.py::TestParseTodoItems::test_invalid_input PASSED [ 33%]
+tests/test_stream_state.py::TestParseTodoItems::test_empty_string PASSED [ 35%]
+tests/test_stream_state.py::TestBuildTodoStats::test_mixed_statuses PASSED [ 36%]
+tests/test_stream_state.py::TestBuildTodoStats::test_all_done PASSED     [ 37%]
+tests/test_stream_state.py::TestBuildTodoStats::test_unknown_status_becomes_pending PASSED [ 39%]
+tests/test_stream_state.py::TestBuildTodoStats::test_empty_items PASSED  [ 40%]
+tests/test_stream_state.py::TestTodoCaptureFromArgs::test_capture_from_tool_call_args PASSED [ 41%]
+tests/test_stream_state.py::TestTodoCaptureFromArgs::test_capture_from_tool_result_fallback PASSED [ 43%]
+tests/test_stream_state.py::TestTodoCaptureFromArgs::test_args_capture_takes_priority PASSED [ 44%]
+tests/test_stream_state.py::TestTodoCaptureFromArgs::test_read_todos_result_updates PASSED [ 45%]
+tests/test_stream_state.py::TestTodoCaptureFromArgs::test_non_todo_tool_does_not_capture PASSED [ 47%]
+tests/test_stream_state.py::TestLatestTextReset::test_latest_text_accumulates PASSED [ 48%]
+tests/test_stream_state.py::TestLatestTextReset::test_latest_text_resets_on_tool_call PASSED [ 50%]
+tests/test_stream_state.py::TestLatestTextReset::test_tool_call_marks_existing_text_as_narration PASSED [ 51%]
+tests/test_stream_state.py::TestLatestTextReset::test_later_tool_call_extends_narrated_boundary PASSED [ 52%]
+tests/test_stream_state.py::TestSubagentInstanceIds::test_multiple_subagents_no_cross_merge PASSED [ 54%]
+tests/test_stream_state.py::TestParseTodoItemsAdvanced::test_prefixed_with_update_message PASSED [ 55%]
+tests/test_stream_state.py::TestParseTodoItemsAdvanced::test_non_list_json PASSED [ 56%]
+tests/test_stream_state.py::TestParseTodoItemsAdvanced::test_list_of_non_dicts PASSED [ 58%]
+tests/test_stream_state.py::TestUsageStatsAccumulated::test_single_usage_event PASSED [ 59%]
+tests/test_stream_state.py::TestUsageStatsAccumulated::test_multiple_usage_events_accumulate PASSED [ 60%]
+tests/test_stream_state.py::TestUsageStatsAccumulated::test_zero_usage_event_does_not_clear_last_seen_values PASSED [ 62%]
+tests/test_stream_state.py::TestUsageStatsAccumulated::test_usage_stats_in_display_args PASSED [ 63%]
+tests/test_stream_state.py::TestUsageStatsAccumulated::test_default_zero_tokens PASSED [ 64%]
+tests/test_stream_state.py::TestUsageStatsAccumulated::test_usage_stats_returns_event_type PASSED [ 66%]
+tests/test_stream_state.py::TestComputePhase::test_idle_by_default PASSED [ 67%]
+tests/test_stream_state.py::TestComputePhase::test_thinking_phase PASSED [ 68%]
+tests/test_stream_state.py::TestComputePhase::test_researching_while_tool_pending PASSED [ 70%]
+tests/test_stream_state.py::TestComputePhase::test_researching_after_tool_result PASSED [ 71%]
+tests/test_stream_state.py::TestComputePhase::test_writing_after_tools_done_and_text_starts PASSED [ 72%]
+tests/test_stream_state.py::TestComputePhase::test_writing_for_pure_text_response PASSED [ 74%]
+tests/test_stream_state.py::TestComputePhase::test_researching_with_active_subagent PASSED [ 75%]
+tests/test_stream_state.py::TestComputePhase::test_writing_after_subagent_ends PASSED [ 77%]
+tests/test_stream_state.py::TestComputePhase::test_researching_before_text_when_tools_finished PASSED [ 78%]
+tests/test_stream_state.py::TestComputePhase::test_thinking_takes_priority_over_pending_tools PASSED [ 79%]
+tests/test_stream_state.py::TestComputePhase::test_researching_with_task_only_orchestrator PASSED [ 81%]
+tests/test_stream_state.py::TestHasPendingWork::test_no_work PASSED      [ 82%]
+tests/test_stream_state.py::TestHasPendingWork::test_pending_tool PASSED [ 83%]
+tests/test_stream_state.py::TestHasPendingWork::test_active_subagent PASSED [ 85%]
+tests/test_stream_state.py::TestHasPendingWork::test_is_processing PASSED [ 86%]
+tests/test_stream_state.py::TestHasPendingWork::test_all_done PASSED     [ 87%]
+tests/test_stream_state.py::TestVisibleToolCounts::test_empty PASSED     [ 89%]
+tests/test_stream_state.py::TestVisibleToolCounts::test_one_pending PASSED [ 90%]
+tests/test_stream_state.py::TestVisibleToolCounts::test_one_completed PASSED [ 91%]
+tests/test_stream_state.py::TestVisibleToolCounts::test_mixed PASSED     [ 93%]
+tests/test_stream_state.py::TestUsageWidgetElapsed::test_without_elapsed PASSED [ 94%]
+tests/test_stream_state.py::TestUsageWidgetElapsed::test_with_elapsed PASSED [ 95%]
+tests/test_stream_state.py::TestIsFinalResponseDelegation::test_final_when_no_work PASSED [ 97%]
+tests/test_stream_state.py::TestIsFinalResponseDelegation::test_not_final_during_tool PASSED [ 98%]
+tests/test_stream_state.py::TestIsFinalResponseDelegation::test_consistent_with_has_pending_work PASSED [100%]
+
+============================== 74 passed in 1.00s ==============================
+[0m
+All 74 tests pass. The refactoring:
+
+- Extracted each event type handler from the 157-line `handle_event` method into its own private method (e.g., `_handle_thinking`, `_handle_tool_call`, etc.)
+- `handle_event` now serves as a clean dispatch table — each branch is a single method call
+- For the two handlers that could return early (`subagent_tool_call`, `subagent_tool_result`), the early-return logic is preserved via a return-value check

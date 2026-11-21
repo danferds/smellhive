@@ -1,0 +1,99 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [offset=680, limit=30][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [offset=815, limit=20][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=40, offset=835][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=60, offset=875][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=60, offset=1][0m
+[0m
+[0m# [0mTodos
+[ ] Fix complex conditional on line 688 - extract condition into a well-named variable
+[ ] Fix magic number 3 on line 821 - move MAX_VISIBLE_RUNNING to module-level constant
+[0m
+[0m# [0mTodos
+[•] Fix complex conditional on line 688 - extract condition into a well-named variable
+[ ] Fix magic number 3 on line 821 - move MAX_VISIBLE_RUNNING to module-level constant
+[0m
+[0m← [0mEdit EvoScientist/stream/display.py
+Index: /tmp/py-smell-f8h8vsd0/worktree/EvoScientist/stream/display.py
+===================================================================
+--- /tmp/py-smell-f8h8vsd0/worktree/EvoScientist/stream/display.py
++++ /tmp/py-smell-f8h8vsd0/worktree/EvoScientist/stream/display.py
+@@ -684,9 +684,10 @@
+ tool_results = tool_results or []
+ subagents = subagents or []
+ 
+ # Initial waiting state
+-if is_waiting and not thinking_text and not response_text and not tool_calls:
++_is_initial_waiting = is_waiting and not thinking_text and not response_text and not tool_calls
++if _is_initial_waiting:
+     elements.append(Spinner("dots", text=" Thinking...", style="cyan"))
+     if status_footer is not None:
+         elements.append(status_footer)
+     return Group(*elements)
+
+[0m
+[0m← [0mEdit EvoScientist/stream/display.py
+Index: /tmp/py-smell-f8h8vsd0/worktree/EvoScientist/stream/display.py
+===================================================================
+--- /tmp/py-smell-f8h8vsd0/worktree/EvoScientist/stream/display.py
++++ /tmp/py-smell-f8h8vsd0/worktree/EvoScientist/stream/display.py
+@@ -55,9 +55,12 @@
+ _MEDIA_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".pdf"}
+ _T = TypeVar("_T")
+ _QuestionRunner = Callable[[Any], Any]
+ 
++# Maximum number of running tools shown in streaming display (older ones are collapsed)
++MAX_VISIBLE_RUNNING = 3
+ 
++
+ class _StreamPromptCancelled(Exception):
+     """Internal control flow for an owned terminal prompt cancellation."""
+ 
+ 
+
+[0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=10, offset=820][0m
+[0m
+[0m← [0mEdit EvoScientist/stream/display.py
+Index: /tmp/py-smell-f8h8vsd0/worktree/EvoScientist/stream/display.py
+===================================================================
+--- /tmp/py-smell-f8h8vsd0/worktree/EvoScientist/stream/display.py
++++ /tmp/py-smell-f8h8vsd0/worktree/EvoScientist/stream/display.py
+@@ -821,9 +821,8 @@
+ # Tool calls and results paired display
+ # Collapse older completed tools to prevent overflow in Live mode
+ # Task tool calls are ALWAYS visible (they represent sub-agent delegations)
+ MAX_VISIBLE_TOOLS = 4
+-MAX_VISIBLE_RUNNING = 3
+ shown_sa_ids: set[str] = set()
+ 
+ if tool_calls:
+     # Split into categories
+
+[0m
+[0m# [0mTodos
+[✓] Fix complex conditional on line 688 - extract condition into a well-named variable
+[✓] Fix magic number 3 on line 821 - move MAX_VISIBLE_RUNNING to module-level constant
+[•] Verify changes and run any available tests/lint
+[0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=8, offset=686][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=8, offset=52][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=8, offset=819][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=5, offset=57][0m
+[0m✱ [0mGrep "MAX_VISIBLE_RUNNING"[90m 4 matches[0m
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('EvoScientist/stream/display.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+[0m# [0mTodos
+[✓] Fix complex conditional on line 688 - extract condition into a well-named variable
+[✓] Fix magic number 3 on line 821 - move MAX_VISIBLE_RUNNING to module-level constant
+[✓] Verify changes and run any available tests/lint
+[0m
+Both code smells have been fixed:
+
+1. **Complex conditional** (line 688 → now line 691): Extracted the 4-condition expression `is_waiting and not thinking_text and not response_text and not tool_calls` into a well-named variable `_is_initial_waiting`, then used that in the `if` statement.
+
+2. **Magic number 3** (line 821 → now module-level): Moved `MAX_VISIBLE_RUNNING = 3` from inside the function to a module-level constant (line 60) with a descriptive comment, matching the existing pattern of module-level constants. The function-local assignment was removed so the module-level constant is used instead.

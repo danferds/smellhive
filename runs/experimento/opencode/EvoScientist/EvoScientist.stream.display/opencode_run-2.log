@@ -1,0 +1,93 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [offset=810, limit=30][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [offset=680, limit=30][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [offset=840, limit=80][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [offset=645, limit=55][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=80, offset=1][0m
+[0m✱ [0mGrep "MAX_VISIBLE_TOOLS|MAX_VISIBLE_RUNNING"[90m in EvoScientist · 15 matches[0m
+Now I'll implement both fixes:
+
+1. Extract the complex conditional into a helper function
+2. Move the magic number to a module-level constant
+[0m
+[0m← [0mEdit EvoScientist/stream/display.py
+Index: /tmp/py-smell-i94imm1w/worktree/EvoScientist/stream/display.py
+===================================================================
+--- /tmp/py-smell-i94imm1w/worktree/EvoScientist/stream/display.py
++++ /tmp/py-smell-i94imm1w/worktree/EvoScientist/stream/display.py
+@@ -647,8 +647,21 @@
+ # Streaming display layout
+ # ---------------------------------------------------------------------------
+ 
+ 
++_MAX_VISIBLE_TOOLS = 4
++_MAX_VISIBLE_RUNNING = 3
++
++
++def _is_initial_waiting_state(
++    is_waiting: bool,
++    thinking_text: str,
++    response_text: str,
++    tool_calls: list,
++) -> bool:
++    return is_waiting and not thinking_text and not response_text and not tool_calls
++
++
+ def create_streaming_display(
+     thinking_text: str = "",
+     response_text: str = "",
+     latest_text: str = "",
+
+[0m
+[0m← [0mEdit EvoScientist/stream/display.py
+Index: /tmp/py-smell-i94imm1w/worktree/EvoScientist/stream/display.py
+===================================================================
+--- /tmp/py-smell-i94imm1w/worktree/EvoScientist/stream/display.py
++++ /tmp/py-smell-i94imm1w/worktree/EvoScientist/stream/display.py
+@@ -697,9 +697,9 @@
+ tool_results = tool_results or []
+ subagents = subagents or []
+ 
+ # Initial waiting state
+-if is_waiting and not thinking_text and not response_text and not tool_calls:
++if _is_initial_waiting_state(is_waiting, thinking_text, response_text, tool_calls):
+     elements.append(Spinner("dots", text=" Thinking...", style="cyan"))
+     if status_footer is not None:
+         elements.append(status_footer)
+     return Group(*elements)
+
+[0m
+[0m← [0mEdit EvoScientist/stream/display.py
+Index: /tmp/py-smell-i94imm1w/worktree/EvoScientist/stream/display.py
+===================================================================
+--- /tmp/py-smell-i94imm1w/worktree/EvoScientist/stream/display.py
++++ /tmp/py-smell-i94imm1w/worktree/EvoScientist/stream/display.py
+@@ -829,10 +829,10 @@
+ 
+ # Tool calls and results paired display
+ # Collapse older completed tools to prevent overflow in Live mode
+ # Task tool calls are ALWAYS visible (they represent sub-agent delegations)
+-MAX_VISIBLE_TOOLS = 4
+-MAX_VISIBLE_RUNNING = 3
++MAX_VISIBLE_TOOLS = _MAX_VISIBLE_TOOLS
++MAX_VISIBLE_RUNNING = _MAX_VISIBLE_RUNNING
+ shown_sa_ids: set[str] = set()
+ 
+ if tool_calls:
+     # Split into categories
+
+[0m
+Let me verify the final result:
+[0m→ [0mRead EvoScientist/stream/display.py[90m [offset=50, limit=30][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [offset=833, limit=10][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [offset=695, limit=10][0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=15, offset=50][0m
+[0m✱ [0mGrep "_MAX_VISIBLE_TOOLS|_MAX_VISIBLE_RUNNING|_is_initial_waiting_state"[90m in EvoScientist/stream/display.py · 6 matches[0m
+[0m→ [0mRead EvoScientist/stream/display.py[90m [limit=15, offset=649][0m
+Both code smells are fixed:
+
+1. **Complex conditional (line 688)** — Extracted the 4-condition check into a private helper `_is_initial_waiting_state` at line 655, replacing the inline expression at line 701.
+
+2. **Magic number (line 821)** — Moved `MAX_VISIBLE_RUNNING = 3` (and sibling `MAX_VISIBLE_TOOLS = 4`) to module-level constants `_MAX_VISIBLE_TOOLS` / `_MAX_VISIBLE_RUNNING` at lines 651-652. The local variables in `create_streaming_display` (lines 833-834) now reference these named constants instead of raw literals.

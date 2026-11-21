@@ -1,0 +1,72 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/llm/models.py
+I'll analyze and fix the two long message chains by extracting intermediate variables.
+[0m
+[0m← [0mEdit EvoScientist/llm/models.py
+Index: /tmp/py-smell-0r5btvix/worktree/EvoScientist/llm/models.py
+===================================================================
+--- /tmp/py-smell-0r5btvix/worktree/EvoScientist/llm/models.py
++++ /tmp/py-smell-0r5btvix/worktree/EvoScientist/llm/models.py
+@@ -78,17 +78,19 @@
+ 
+ 
+ def _resolve_codex_client_version() -> str:
+     """Resolve an explicit override or the newer of installed and minimum versions."""
+-    override = os.environ.get("EVOSCIENTIST_CODEX_CLIENT_VERSION", "").strip()
++    override_raw = os.environ.get("EVOSCIENTIST_CODEX_CLIENT_VERSION", "")
++    override = override_raw.strip()
+     if override:
+         return override
+ 
+     installed = _installed_codex_client_version()
+-    if installed and tuple(map(int, installed.split("."))) >= tuple(
+-        map(int, _CODEX_CLIENT_VERSION_FALLBACK.split("."))
+-    ):
+-        return installed
++    if installed:
++        installed_parts = tuple(map(int, installed.split(".")))
++        fallback_parts = tuple(map(int, _CODEX_CLIENT_VERSION_FALLBACK.split(".")))
++        if installed_parts >= fallback_parts:
++            return installed
+     return _CODEX_CLIENT_VERSION_FALLBACK
+ 
+ 
+ def _resolve_reasoning_effort(default: str) -> str:
+
+[0m
+[0m← [0mEdit EvoScientist/llm/models.py
+Index: /tmp/py-smell-0r5btvix/worktree/EvoScientist/llm/models.py
+===================================================================
+--- /tmp/py-smell-0r5btvix/worktree/EvoScientist/llm/models.py
++++ /tmp/py-smell-0r5btvix/worktree/EvoScientist/llm/models.py
+@@ -140,9 +140,10 @@
+   field (including many non-reasoning OpenAI-compatible APIs).
+ 
+ Explicit caller kwargs always win.
+ """
+-configured = os.environ.get("EVOSCIENTIST_REASONING_EFFORT", "").strip()
++configured_raw = os.environ.get("EVOSCIENTIST_REASONING_EFFORT", "")
++configured = configured_raw.strip()
+ short_model_id = model_id.rsplit("/", 1)[-1]
+ 
+ if provider == "dashscope" and short_model_id.startswith("qwen3.8-max"):
+     if "reasoning_effort" not in kwargs:
+
+[0m
+Let me verify the changes look correct:
+[0m→ [0mRead EvoScientist/llm/models.py[90m [offset=80, limit=15][0m
+[0m→ [0mRead EvoScientist/llm/models.py[90m [offset=140, limit=8][0m
+Both changes look correct. Let me verify the module can be imported without errors:
+[0m
+[0m$ [0mcd /tmp/py-smell-0r5btvix/worktree && python -c "import ast; ast.parse(open('EvoScientist/llm/models.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Both long message chains have been refactored:
+
+1. **`_resolve_codex_client_version`** (line 82): Split `os.environ.get(...).strip()` into `override_raw` and `override` variables. Also split the version comparison into named intermediates (`installed_parts`, `fallback_parts`) and flattened the `and`-chained condition.
+
+2. **`_apply_openai_compat_reasoning_config`** (line 144): Split `os.environ.get(...).strip()` into `configured_raw` and `configured` variables.
+
+No chains exceed 2 consecutive attribute accesses, preserving behavior while eliminating the code smells.

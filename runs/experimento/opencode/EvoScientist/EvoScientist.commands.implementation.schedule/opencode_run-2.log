@@ -1,0 +1,53 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/commands/implementation/schedule.py
+[0m
+[0m$ [0mawk 'length > 100 {print NR": "length" chars: "$0}' /tmp/py-smell-fff10ma6/worktree/EvoScientist/commands/implementation/schedule.py
+137: 106 chars:         """Return the unique matching record, _AMBIGUOUS if >1 match, _BACKEND_ERROR on error, or None."""
+152: 103 chars:         """Resolve prefix → record, emit UI error on ambiguity/miss/error, return None on failure."""
+[0m
+[0m$ [0mgit diff HEAD -- EvoScientist/commands/implementation/schedule.py
+(no output)
+[0m
+[0m$ [0mgit log --oneline -5
+a95f5d4 release: v0.2.9 (#447)
+9907534 fix: bound cache-eviction race test by deadline to fit Windows CI timeout (#436)
+8383f34 release: v0.2.8 (#435)
+3d6cc95 fix: cut deployed-graph rebuild from 15s to <1s by deferring observation-index reads (#427)
+c7be701 docs: add subscription OAuth recipe (Claude + ChatGPT/Codex) (#326)
+[0m
+[0m$ [0mgit blame -L 38,46 EvoScientist/commands/implementation/schedule.py
+7ccfe68f (Xi Zhang 2026-06-25 17:31:23 +0100 38) 
+7ccfe68f (Xi Zhang 2026-06-25 17:31:23 +0100 39)         # Cron SDK calls are sync HTTP; offload to a thread so backend latency
+7ccfe68f (Xi Zhang 2026-06-25 17:31:23 +0100 40)         # can never freeze the interactive event loop.
+7ccfe68f (Xi Zhang 2026-06-25 17:31:23 +0100 41)         if not await asyncio.to_thread(crons.is_available):
+7ccfe68f (Xi Zhang 2026-06-25 17:31:23 +0100 42)             ctx.ui.append_system(
+7ccfe68f (Xi Zhang 2026-06-25 17:31:23 +0100 43)                 "Scheduler unavailable: the langgraph dev backend is not running.",
+7ccfe68f (Xi Zhang 2026-06-25 17:31:23 +0100 44)                 style="yellow",
+7ccfe68f (Xi Zhang 2026-06-25 17:31:23 +0100 45)             )
+7ccfe68f (Xi Zhang 2026-06-25 17:31:23 +0100 46)             return
+[0m
+[0m$ [0mawk 'NR==42 {print length" chars: "$0}' /tmp/py-smell-fff10ma6/worktree/EvoScientist/commands/implementation/schedule.py
+33 chars:             ctx.ui.append_system(
+[0m
+[0m$ [0mcat -A /tmp/py-smell-fff10ma6/worktree/EvoScientist/commands/implementation/schedule.py | sed -n '42p'
+ctx.ui.append_system($
+[0m
+[0m$ [0mgit log --oneline --follow -5 EvoScientist/commands/implementation/schedule.py
+7ccfe68 feat: add scheduler functionality with cron-style task management (#306)
+[0m
+[0m$ [0msed -n '41,45p' /tmp/py-smell-fff10ma6/worktree/EvoScientist/commands/implementation/schedule.py | while IFS= read -r line; do echo "${#line} chars: $line"; done
+59 chars:         if not await asyncio.to_thread(crons.is_available):
+33 chars:             ctx.ui.append_system(
+83 chars:                 "Scheduler unavailable: the langgraph dev backend is not running.",
+31 chars:                 style="yellow",
+13 chars:             )
+[0m
+[0m$ [0mawk 'NR==42{print; print length" chars"}' /tmp/py-smell-fff10ma6/worktree/EvoScientist/commands/implementation/schedule.py | cat -A
+ctx.ui.append_system($
+33 chars$
+[0m
+The current line 42 in the `execute` method is only 33 characters (`            ctx.ui.append_system(`), well under 100. The code around it is already properly formatted across multiple lines (lines 42-45). There is no line exceeding 100 characters in the `execute` method of the current file.
+
+No changes are needed — the reported code smell is not present in this version of the file.

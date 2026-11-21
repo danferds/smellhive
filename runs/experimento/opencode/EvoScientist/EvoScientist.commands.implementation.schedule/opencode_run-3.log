@@ -1,0 +1,1044 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/commands/implementation/schedule.py
+[0m
+[0m$ [0mawk '{print NR, length, $0}' /tmp/py-smell-9hxkld5o/worktree/EvoScientist/commands/implementation/schedule.py | head -50
+1 34 from __future__ import annotations
+2 0 
+3 14 import asyncio
+4 9 import re
+5 27 from typing import ClassVar
+6 0 
+7 28 from rich.table import Table
+8 0 
+9 54 from ..base import Command, CommandContext, SubCommand
+10 29 from ..manager import manager
+11 0 
+12 0 
+13 31 class ScheduleCommand(Command):
+14 40     """Manage scheduled (cron) tasks."""
+15 0 
+16 22     name = "/schedule"
+17 49     description = "Manage scheduled (cron) tasks"
+18 47     subcommands: ClassVar[list[SubCommand]] = [
+19 77         SubCommand("add", 'Add: /schedule add <m h dom mon dow> "<prompt>"'),
+20 51         SubCommand("list", "List scheduled tasks"),
+21 56         SubCommand("remove", "Remove a schedule by id"),
+22 69         SubCommand("run", "Run a schedule's prompt once now (test)"),
+23 56         SubCommand("pause", "Disable a schedule by id"),
+24 56         SubCommand("resume", "Enable a schedule by id"),
+25 5     ]
+26 0 
+27 74     async def execute(self, ctx: CommandContext, args: list[str]) -> None:
+28 63         """Dispatch to the appropriate /schedule subcommand."""
+29 42         cfg = getattr(ctx, "config", None)
+30 74         if cfg is not None and not getattr(cfg, "enable_scheduler", True):
+31 33             ctx.ui.append_system(
+32 76                 "Scheduled tasks are disabled (`enable_scheduler` is off).",
+33 31                 style="yellow",
+34 13             )
+35 18             return
+36 0 
+37 45         from ...cron import schedule as crons
+38 0 
+39 78         # Cron SDK calls are sync HTTP; offload to a thread so backend latency
+40 54         # can never freeze the interactive event loop.
+41 59         if not await asyncio.to_thread(crons.is_available):
+42 33             ctx.ui.append_system(
+43 83                 "Scheduler unavailable: the langgraph dev backend is not running.",
+44 31                 style="yellow",
+45 13             )
+46 18             return
+47 0 
+48 49         if not args or args[0].lower() == "list":
+49 40             await self._list(ctx, crons)
+50 18             return
+[0m
+[0m$ [0mawk 'length > 100 {print NR, length, $0}' /tmp/py-smell-9hxkld5o/worktree/EvoScientist/commands/implementation/schedule.py
+137 106         """Return the unique matching record, _AMBIGUOUS if >1 match, _BACKEND_ERROR on error, or None."""
+152 103         """Resolve prefix → record, emit UI error on ambiguity/miss/error, return None on failure."""
+[0m
+[0m$ [0mgit diff HEAD~1 -- EvoScientist/commands/implementation/schedule.py 2>/dev/null || echo "No previous commit to diff"
+(no output)
+[0m
+[0m$ [0mgit log --oneline -5 -- EvoScientist/commands/implementation/schedule.py
+7ccfe68 feat: add scheduler functionality with cron-style task management (#306)
+[0m
+[0m$ [0mgit show HEAD:EvoScientist/commands/implementation/schedule.py | awk '{print NR, length, $0}' | head -50
+1 34 from __future__ import annotations
+2 0 
+3 14 import asyncio
+4 9 import re
+5 27 from typing import ClassVar
+6 0 
+7 28 from rich.table import Table
+8 0 
+9 54 from ..base import Command, CommandContext, SubCommand
+10 29 from ..manager import manager
+11 0 
+12 0 
+13 31 class ScheduleCommand(Command):
+14 40     """Manage scheduled (cron) tasks."""
+15 0 
+16 22     name = "/schedule"
+17 49     description = "Manage scheduled (cron) tasks"
+18 47     subcommands: ClassVar[list[SubCommand]] = [
+19 77         SubCommand("add", 'Add: /schedule add <m h dom mon dow> "<prompt>"'),
+20 51         SubCommand("list", "List scheduled tasks"),
+21 56         SubCommand("remove", "Remove a schedule by id"),
+22 69         SubCommand("run", "Run a schedule's prompt once now (test)"),
+23 56         SubCommand("pause", "Disable a schedule by id"),
+24 56         SubCommand("resume", "Enable a schedule by id"),
+25 5     ]
+26 0 
+27 74     async def execute(self, ctx: CommandContext, args: list[str]) -> None:
+28 63         """Dispatch to the appropriate /schedule subcommand."""
+29 42         cfg = getattr(ctx, "config", None)
+30 74         if cfg is not None and not getattr(cfg, "enable_scheduler", True):
+31 33             ctx.ui.append_system(
+32 76                 "Scheduled tasks are disabled (`enable_scheduler` is off).",
+33 31                 style="yellow",
+34 13             )
+35 18             return
+36 0 
+37 45         from ...cron import schedule as crons
+38 0 
+39 78         # Cron SDK calls are sync HTTP; offload to a thread so backend latency
+40 54         # can never freeze the interactive event loop.
+41 59         if not await asyncio.to_thread(crons.is_available):
+42 33             ctx.ui.append_system(
+43 83                 "Scheduler unavailable: the langgraph dev backend is not running.",
+44 31                 style="yellow",
+45 13             )
+46 18             return
+47 0 
+48 49         if not args or args[0].lower() == "list":
+49 40             await self._list(ctx, crons)
+50 18             return
+[0m
+[0m$ [0mgit status
+On branch opencode/EvoScientist.commands.implementation.schedule/run-3
+nothing to commit, working tree clean
+[0m
+[0m$ [0mline='            ctx.ui.append_system("Scheduler unavailable: the langgraph dev backend is not running.", style="yellow")'; echo "${#line}"
+116
+[0m
+[0m$ [0mline='        ctx.ui.append_system("Scheduler unavailable: the langgraph dev backend is not running.", style="yellow")'; echo "${#line}"
+112
+[0m
+[0m$ [0mline='    if not await asyncio.to_thread(crons.is_available):'; echo "${#line}"
+55
+[0m
+[0m$ [0mline='        if not await asyncio.to_thread(crons.is_available):'; echo "${#line}"
+59
+[0m
+[0m$ [0mline='            ctx.ui.append_system("Scheduler unavailable: the langgraph dev backend is not running.", style="yellow")'; echo "${#line}"
+116
+[0m
+[0m$ [0mpython3 -c "
+with open('/tmp/py-smell-9hxkld5o/worktree/EvoScientist/commands/implementation/schedule.py') as f:
+    lines = f.readlines()
+# Line 42 in 0-indexed Python is physical line 42 (1-indexed)
+print(f'Line 42: {repr(lines[41])} len={len(lines[41].rstrip())}')
+# Check lines in execute method (27-69 in 1-indexed, 26-68 in 0-indexed)
+for i in range(26, 69):
+    line = lines[i].rstrip()
+    if len(line) > 80:
+        print(f'Line {i+1}: len={len(line)}: {line}')
+"
+Line 42: '            ctx.ui.append_system(\n' len=33
+Line 43: len=83:                 "Scheduler unavailable: the langgraph dev backend is not running.",
+[0m
+[0m✱ [0mGlob "**/.ruff.toml"[90m 0 matches[0m
+[0m✱ [0mGlob "**/setup.cfg"[90m 0 matches[0m
+[0m✱ [0mGlob "**/.flake8"[90m 0 matches[0m
+[0m✱ [0mGlob "**/ruff.toml"[90m 0 matches[0m
+[0m✱ [0mGlob "**/pyproject.toml"[90m 1 match[0m
+[0m✱ [0mGrep "line-length|max-line-length"[90m 1 match[0m
+[0m
+[0m$ [0mcd /tmp/py-smell-9hxkld5o/worktree && ruff check --select=E501 EvoScientist/commands/implementation/schedule.py 2>/dev/null || true
+E501 Line too long (106 > 88)
+   --> EvoScientist/commands/implementation/schedule.py:137:89
+    |
+136 |     async def _resolve(self, crons, prefix: str):
+137 |         """Return the unique matching record, _AMBIGUOUS if >1 match, _BACKEND_ERROR on error, or None."""
+    |                                                                                         ^^^^^^^^^^^^^^^^^^
+138 |         # B1: guard SDK call — backend may die after is_available() check.
+139 |         try:
+    |
+
+E501 Line too long (101 > 88)
+   --> EvoScientist/commands/implementation/schedule.py:152:89
+    |
+151 |     async def _resolve_or_report(self, ctx: CommandContext, crons, prefix: str):
+152 |         """Resolve prefix → record, emit UI error on ambiguity/miss/error, return None on failure."""
+    |                                                                                         ^^^^^^^^^^^^^
+153 |         match = await self._resolve(crons, prefix)
+154 |         if match is self._BACKEND_ERROR:
+    |
+
+Found 2 errors.
+[0m
+[0m$ [0mcd /tmp/py-smell-9hxkld5o/worktree && ruff format --check EvoScientist/commands/implementation/schedule.py 2>/dev/null || true
+1 file already formatted
+[0m
+[0m$ [0mwhich dpy 2>/dev/null || pip show dpy 2>/dev/null || echo "DPy not found"
+DPy not found
+[0m
+[0m$ [0mgit branch -a
++ experimento
+  main
+  opencode/EvoScientist.EvoScientist/run-1
+  opencode/EvoScientist.EvoScientist/run-2
+  opencode/EvoScientist.EvoScientist/run-3
+  opencode/EvoScientist.backends/run-1
+  opencode/EvoScientist.backends/run-2
+  opencode/EvoScientist.backends/run-3
+  opencode/EvoScientist.channels.base/run-1
+  opencode/EvoScientist.channels.base/run-2
+  opencode/EvoScientist.channels.base/run-3
+  opencode/EvoScientist.channels.wechat.channel/run-1
+  opencode/EvoScientist.channels.wechat.channel/run-2
+  opencode/EvoScientist.channels.wechat.channel/run-3
+  opencode/EvoScientist.cli.commands/run-1
+  opencode/EvoScientist.cli.commands/run-2
+  opencode/EvoScientist.cli.commands/run-3
+  opencode/EvoScientist.cli.rich_command_ui/run-1
+  opencode/EvoScientist.cli.rich_command_ui/run-2
+  opencode/EvoScientist.cli.rich_command_ui/run-3
+  opencode/EvoScientist.commands.implementation.schedule/run-1
+  opencode/EvoScientist.commands.implementation.schedule/run-2
+* opencode/EvoScientist.commands.implementation.schedule/run-3
+  refactor/EvoScientist.EvoScientist/run-1
+  refactor/EvoScientist.EvoScientist/run-2
+  refactor/EvoScientist.EvoScientist/run-3
+  refactor/EvoScientist.backends/run-1
+  refactor/EvoScientist.backends/run-2
+  refactor/EvoScientist.backends/run-3
+  refactor/EvoScientist.channels.base/run-1
+  refactor/EvoScientist.channels.base/run-2
+  refactor/EvoScientist.channels.base/run-3
+  refactor/EvoScientist.channels.wechat.channel/run-1
+  refactor/EvoScientist.channels.wechat.channel/run-2
+  refactor/EvoScientist.channels.wechat.channel/run-3
+  refactor/EvoScientist.cli.commands/run-1
+  refactor/EvoScientist.cli.commands/run-2
+  refactor/EvoScientist.cli.commands/run-3
+  refactor/EvoScientist.cli.rich_command_ui/run-1
+  refactor/EvoScientist.cli.rich_command_ui/run-2
+  refactor/EvoScientist.cli.rich_command_ui/run-3
+  refactor/EvoScientist.commands.implementation.schedule/run-1
+  refactor/EvoScientist.commands.implementation.schedule/run-2
+  refactor/EvoScientist.commands.implementation.schedule/run-3
+  refactor/EvoScientist.config.onboard.wizard/run-1
+  refactor/EvoScientist.config.onboard.wizard/run-2
+  refactor/EvoScientist.config.onboard.wizard/run-3
+  refactor/EvoScientist.llm.models/run-1
+  refactor/EvoScientist.llm.models/run-2
+  refactor/EvoScientist.llm.models/run-3
+  refactor/EvoScientist.memory.agents.memory_worker/run-1
+  refactor/EvoScientist.memory.agents.memory_worker/run-2
+  refactor/EvoScientist.memory.agents.memory_worker/run-3
+  refactor/EvoScientist.middleware.context_overflow/run-1
+  refactor/EvoScientist.middleware.context_overflow/run-2
+  refactor/EvoScientist.middleware.context_overflow/run-3
+  refactor/EvoScientist.middleware.memory/run-1
+  refactor/EvoScientist.middleware.memory/run-2
+  refactor/EvoScientist.middleware.memory/run-3
+  refactor/EvoScientist.runtime/run-1
+  refactor/EvoScientist.runtime/run-2
+  refactor/EvoScientist.runtime/run-3
+  refactor/EvoScientist.stream.display/run-1
+  refactor/EvoScientist.stream.display/run-2
+  refactor/EvoScientist.stream.display/run-3
+  refactor/EvoScientist.stream.state/run-1
+  refactor/EvoScientist.stream.state/run-2
+  refactor/EvoScientist.stream.state/run-3
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/main
+[0m
+[0m$ [0mgit diff refactor/EvoScientist.commands.implementation.schedule/run-3..opencode/EvoScientist.commands.implementation.schedule/run-3 -- EvoScientist/commands/implementation/schedule.py
+diff --git a/EvoScientist/commands/implementation/schedule.py b/EvoScientist/commands/implementation/schedule.py
+index 69b7762..230ce2a 100644
+--- a/EvoScientist/commands/implementation/schedule.py
++++ b/EvoScientist/commands/implementation/schedule.py
+@@ -39,8 +39,10 @@ class ScheduleCommand(Command):
+         # Cron SDK calls are sync HTTP; offload to a thread so backend latency
+         # can never freeze the interactive event loop.
+         if not await asyncio.to_thread(crons.is_available):
+-            msg = "Scheduler unavailable: the langgraph dev backend is not running."
+-            ctx.ui.append_system(msg, style="yellow")
++            ctx.ui.append_system(
++                "Scheduler unavailable: the langgraph dev backend is not running.",
++                style="yellow",
++            )
+             return
+ 
+         if not args or args[0].lower() == "list":
+[0m
+[0m$ [0mgit diff main..HEAD -- EvoScientist/commands/implementation/schedule.py
+diff --git a/EvoScientist/commands/implementation/schedule.py b/EvoScientist/commands/implementation/schedule.py
+index 8c3d2bc..230ce2a 100644
+--- a/EvoScientist/commands/implementation/schedule.py
++++ b/EvoScientist/commands/implementation/schedule.py
+@@ -6,26 +6,17 @@ from typing import ClassVar
+ 
+ from rich.table import Table
+ 
+-from ...paths import Workspace
+ from ..base import Command, CommandContext, SubCommand
+ from ..manager import manager
+ 
+ 
+-def _clean(text: str) -> str:
+-    """Trim a shlex-joined argument and drop a stray wrapping quote pair."""
+-    return text.strip().strip('"').strip("'")
+-
+-
+ class ScheduleCommand(Command):
+     """Manage scheduled (cron) tasks."""
+ 
+     name = "/schedule"
+     description = "Manage scheduled (cron) tasks"
+     subcommands: ClassVar[list[SubCommand]] = [
+-        SubCommand(
+-            "add",
+-            'Add: /schedule add <m h dom mon dow> "<prompt>" [--rubric "<checklist>"]',
+-        ),
++        SubCommand("add", 'Add: /schedule add <m h dom mon dow> "<prompt>"'),
+         SubCommand("list", "List scheduled tasks"),
+         SubCommand("remove", "Remove a schedule by id"),
+         SubCommand("run", "Run a schedule's prompt once now (test)"),
+@@ -87,19 +78,10 @@ class ScheduleCommand(Command):
+             schedule, prompt_tokens = " ".join(rest[:5]), rest[5:]
+         else:
+             ctx.ui.append_system(
+-                'Usage: /schedule add "<m h dom mon dow>" "<prompt>" '
+-                '[--rubric "<checklist>"]',
+-                style="yellow",
++                'Usage: /schedule add "<m h dom mon dow>" "<prompt>"', style="yellow"
+             )
+             return
+-        # Optional trailing acceptance checklist; everything after --rubric is it.
+-        rubric = None
+-        if "--rubric" in prompt_tokens:
+-            # Last occurrence wins so an unquoted prompt may mention the flag.
+-            split_at = len(prompt_tokens) - 1 - prompt_tokens[::-1].index("--rubric")
+-            rubric = _clean(" ".join(prompt_tokens[split_at + 1 :])) or None
+-            prompt_tokens = prompt_tokens[:split_at]
+-        prompt = _clean(" ".join(prompt_tokens))
++        prompt = " ".join(prompt_tokens).strip().strip('"').strip("'")
+         if not prompt:
+             ctx.ui.append_system("A task prompt is required.", style="yellow")
+             return
+@@ -108,12 +90,7 @@ class ScheduleCommand(Command):
+         name = re.sub(r"[^a-z0-9]+", "-", raw).strip("-")[:32] or "task"
+         try:
+             rec = await asyncio.to_thread(
+-                crons.create_schedule,
+-                name=name,
+-                schedule=schedule,
+-                prompt=prompt,
+-                rubric=rubric,
+-                workspace=ctx.workspace,
++                crons.create_schedule, name=name, schedule=schedule, prompt=prompt
+             )
+         except Exception as exc:
+             ctx.ui.append_system(f"Error: {exc}", style="red")
+@@ -127,9 +104,7 @@ class ScheduleCommand(Command):
+     async def _list(self, ctx: CommandContext, crons) -> None:
+         # B1: guard SDK call — backend may die after the is_available() check.
+         try:
+-            rows = await asyncio.to_thread(
+-                crons.list_schedules, workspace=ctx.workspace
+-            )
++            rows = await asyncio.to_thread(crons.list_schedules)
+         except Exception as exc:
+             ctx.ui.append_system(f"Error: {exc}", style="red")
+             return
+@@ -144,7 +119,6 @@ class ScheduleCommand(Command):
+         table.add_column("Schedule", style="green")
+         table.add_column("Enabled", style="yellow")
+         table.add_column("Next run (UTC)", style="white")
+-        table.add_column("Rubric", style="blue")
+         for r in rows:
+             meta = r.get("metadata") or {}
+             table.add_row(
+@@ -153,20 +127,17 @@ class ScheduleCommand(Command):
+                 str(r.get("schedule", "")),
+                 "yes" if r.get("enabled", True) else "no",
+                 str(r.get("next_run_date", "")),
+-                "yes" if meta.get("rubric") else "",
+             )
+         ctx.ui.mount_renderable(table)
+ 
+     _AMBIGUOUS = object()  # B2: sentinel returned when multiple crons match a prefix
+     _BACKEND_ERROR = object()  # sentinel returned when list_schedules() raises
+ 
+-    async def _resolve(self, crons, prefix: str, workspace: Workspace):
++    async def _resolve(self, crons, prefix: str):
+         """Return the unique matching record, _AMBIGUOUS if >1 match, _BACKEND_ERROR on error, or None."""
+         # B1: guard SDK call — backend may die after is_available() check.
+         try:
+-            all_rows = await asyncio.to_thread(
+-                crons.list_schedules, workspace=workspace
+-            )
++            all_rows = await asyncio.to_thread(crons.list_schedules)
+         except Exception as exc:
+             # Store the exception text so _resolve_or_report can surface it.
+             self._last_backend_exc = exc
+@@ -179,7 +150,7 @@ class ScheduleCommand(Command):
+ 
+     async def _resolve_or_report(self, ctx: CommandContext, crons, prefix: str):
+         """Resolve prefix → record, emit UI error on ambiguity/miss/error, return None on failure."""
+-        match = await self._resolve(crons, prefix, ctx.workspace)
++        match = await self._resolve(crons, prefix)
+         if match is self._BACKEND_ERROR:
+             exc = getattr(self, "_last_backend_exc", None)
+             ctx.ui.append_system(
+@@ -207,9 +178,7 @@ class ScheduleCommand(Command):
+             return
+         cron_id = str(match.get("cron_id", ""))
+         try:
+-            await asyncio.to_thread(
+-                crons.delete_schedule, match, workspace=ctx.workspace
+-            )
++            await asyncio.to_thread(crons.delete_schedule, cron_id)
+         except Exception as exc:
+             ctx.ui.append_system(f"Error: {exc}", style="red")
+             return
+@@ -222,8 +191,7 @@ class ScheduleCommand(Command):
+         match = await self._resolve_or_report(ctx, crons, prefix)
+         if match is None:
+             return
+-        meta = match.get("metadata") or {}
+-        prompt = meta.get("prompt", "")
++        prompt = (match.get("metadata") or {}).get("prompt", "")
+         if not str(prompt).strip():
+             ctx.ui.append_system(
+                 f"Schedule {prefix} has no stored prompt — cannot run it.",
+@@ -231,12 +199,7 @@ class ScheduleCommand(Command):
+             )
+             return
+         try:
+-            rec = await asyncio.to_thread(
+-                crons.run_now,
+-                prompt,
+-                workspace=ctx.workspace,
+-                rubric=meta.get("rubric") or None,
+-            )
++            rec = await asyncio.to_thread(crons.run_now, prompt)
+         except Exception as exc:
+             ctx.ui.append_system(f"Error: {exc}", style="red")
+             return
+@@ -258,9 +221,7 @@ class ScheduleCommand(Command):
+             return
+         cron_id = str(match.get("cron_id", ""))
+         try:
+-            await asyncio.to_thread(
+-                crons.set_enabled, match, enabled, workspace=ctx.workspace
+-            )
++            await asyncio.to_thread(crons.set_enabled, cron_id, enabled)
+         except Exception as exc:
+             ctx.ui.append_system(f"Error: {exc}", style="red")
+             return
+[0m
+[0m$ [0mgit show refactor/EvoScientist.commands.implementation.schedule/run-3:EvoScientist/commands/implementation/schedule.py | awk '{print NR, length, $0}' | head -50
+1 34 from __future__ import annotations
+2 0 
+3 14 import asyncio
+4 9 import re
+5 27 from typing import ClassVar
+6 0 
+7 28 from rich.table import Table
+8 0 
+9 54 from ..base import Command, CommandContext, SubCommand
+10 29 from ..manager import manager
+11 0 
+12 0 
+13 31 class ScheduleCommand(Command):
+14 40     """Manage scheduled (cron) tasks."""
+15 0 
+16 22     name = "/schedule"
+17 49     description = "Manage scheduled (cron) tasks"
+18 47     subcommands: ClassVar[list[SubCommand]] = [
+19 77         SubCommand("add", 'Add: /schedule add <m h dom mon dow> "<prompt>"'),
+20 51         SubCommand("list", "List scheduled tasks"),
+21 56         SubCommand("remove", "Remove a schedule by id"),
+22 69         SubCommand("run", "Run a schedule's prompt once now (test)"),
+23 56         SubCommand("pause", "Disable a schedule by id"),
+24 56         SubCommand("resume", "Enable a schedule by id"),
+25 5     ]
+26 0 
+27 74     async def execute(self, ctx: CommandContext, args: list[str]) -> None:
+28 63         """Dispatch to the appropriate /schedule subcommand."""
+29 42         cfg = getattr(ctx, "config", None)
+30 74         if cfg is not None and not getattr(cfg, "enable_scheduler", True):
+31 33             ctx.ui.append_system(
+32 76                 "Scheduled tasks are disabled (`enable_scheduler` is off).",
+33 31                 style="yellow",
+34 13             )
+35 18             return
+36 0 
+37 45         from ...cron import schedule as crons
+38 0 
+39 78         # Cron SDK calls are sync HTTP; offload to a thread so backend latency
+40 54         # can never freeze the interactive event loop.
+41 59         if not await asyncio.to_thread(crons.is_available):
+42 84             msg = "Scheduler unavailable: the langgraph dev backend is not running."
+43 53             ctx.ui.append_system(msg, style="yellow")
+44 18             return
+45 0 
+46 49         if not args or args[0].lower() == "list":
+47 40             await self._list(ctx, crons)
+48 18             return
+49 0 
+50 29         sub = args[0].lower()
+[0m
+[0m$ [0mgit show main:EvoScientist/commands/implementation/schedule.py 2>/dev/null || echo "File not in main"
+from __future__ import annotations
+
+import asyncio
+import re
+from typing import ClassVar
+
+from rich.table import Table
+
+from ...paths import Workspace
+from ..base import Command, CommandContext, SubCommand
+from ..manager import manager
+
+
+def _clean(text: str) -> str:
+    """Trim a shlex-joined argument and drop a stray wrapping quote pair."""
+    return text.strip().strip('"').strip("'")
+
+
+class ScheduleCommand(Command):
+    """Manage scheduled (cron) tasks."""
+
+    name = "/schedule"
+    description = "Manage scheduled (cron) tasks"
+    subcommands: ClassVar[list[SubCommand]] = [
+        SubCommand(
+            "add",
+            'Add: /schedule add <m h dom mon dow> "<prompt>" [--rubric "<checklist>"]',
+        ),
+        SubCommand("list", "List scheduled tasks"),
+        SubCommand("remove", "Remove a schedule by id"),
+        SubCommand("run", "Run a schedule's prompt once now (test)"),
+        SubCommand("pause", "Disable a schedule by id"),
+        SubCommand("resume", "Enable a schedule by id"),
+    ]
+
+    async def execute(self, ctx: CommandContext, args: list[str]) -> None:
+        """Dispatch to the appropriate /schedule subcommand."""
+        cfg = getattr(ctx, "config", None)
+        if cfg is not None and not getattr(cfg, "enable_scheduler", True):
+            ctx.ui.append_system(
+                "Scheduled tasks are disabled (`enable_scheduler` is off).",
+                style="yellow",
+            )
+            return
+
+        from ...cron import schedule as crons
+
+        # Cron SDK calls are sync HTTP; offload to a thread so backend latency
+        # can never freeze the interactive event loop.
+        if not await asyncio.to_thread(crons.is_available):
+            ctx.ui.append_system(
+                "Scheduler unavailable: the langgraph dev backend is not running.",
+                style="yellow",
+            )
+            return
+
+        if not args or args[0].lower() == "list":
+            await self._list(ctx, crons)
+            return
+
+        sub = args[0].lower()
+        rest = args[1:]
+        if sub == "add":
+            await self._add(ctx, crons, rest)
+        elif sub == "remove":
+            await self._remove(ctx, crons, rest[0] if rest else "")
+        elif sub == "run":
+            await self._run(ctx, crons, rest[0] if rest else "")
+        elif sub in ("pause", "resume"):
+            await self._set_enabled(
+                ctx, crons, rest[0] if rest else "", sub == "resume"
+            )
+        else:
+            ctx.ui.append_system("Schedule commands:", style="bold")
+            for s in self.subcommands:
+                ctx.ui.append_system(
+                    f"  /schedule {s.name:<8} {s.description}", style="dim"
+                )
+
+    async def _add(self, ctx: CommandContext, crons, rest: list[str]) -> None:
+        # Cron may arrive as 5 separate tokens (unquoted) or 1 token (shlex-quoted).
+        # Split on any whitespace so extra spaces don't break detection; the
+        # backend rejects genuinely malformed expressions.
+        if rest and len(rest[0].split()) == 5:  # quoted 5-field cron
+            schedule, prompt_tokens = " ".join(rest[0].split()), rest[1:]
+        elif len(rest) >= 5:  # 5 separate cron fields
+            schedule, prompt_tokens = " ".join(rest[:5]), rest[5:]
+        else:
+            ctx.ui.append_system(
+                'Usage: /schedule add "<m h dom mon dow>" "<prompt>" '
+                '[--rubric "<checklist>"]',
+                style="yellow",
+            )
+            return
+        # Optional trailing acceptance checklist; everything after --rubric is it.
+        rubric = None
+        if "--rubric" in prompt_tokens:
+            # Last occurrence wins so an unquoted prompt may mention the flag.
+            split_at = len(prompt_tokens) - 1 - prompt_tokens[::-1].index("--rubric")
+            rubric = _clean(" ".join(prompt_tokens[split_at + 1 :])) or None
+            prompt_tokens = prompt_tokens[:split_at]
+        prompt = _clean(" ".join(prompt_tokens))
+        if not prompt:
+            ctx.ui.append_system("A task prompt is required.", style="yellow")
+            return
+        # B3: strip unsafe chars; keep only alphanumerics + hyphens (kebab-case).
+        raw = prompt[:48].lower()
+        name = re.sub(r"[^a-z0-9]+", "-", raw).strip("-")[:32] or "task"
+        try:
+            rec = await asyncio.to_thread(
+                crons.create_schedule,
+                name=name,
+                schedule=schedule,
+                prompt=prompt,
+                rubric=rubric,
+                workspace=ctx.workspace,
+            )
+        except Exception as exc:
+            ctx.ui.append_system(f"Error: {exc}", style="red")
+            return
+        ctx.ui.append_system(
+            f"Scheduled '{name}' [{schedule}] — id {rec.get('cron_id')}. "
+            "Runs unattended in the background.",
+            style="green",
+        )
+
+    async def _list(self, ctx: CommandContext, crons) -> None:
+        # B1: guard SDK call — backend may die after the is_available() check.
+        try:
+            rows = await asyncio.to_thread(
+                crons.list_schedules, workspace=ctx.workspace
+            )
+        except Exception as exc:
+            ctx.ui.append_system(f"Error: {exc}", style="red")
+            return
+        if not rows:
+            ctx.ui.append_system(
+                "No scheduled tasks. Add one: /schedule add ...", style="dim"
+            )
+            return
+        table = Table(title="Scheduled Tasks", show_header=True)
+        table.add_column("ID", style="cyan")
+        table.add_column("Name", style="magenta")
+        table.add_column("Schedule", style="green")
+        table.add_column("Enabled", style="yellow")
+        table.add_column("Next run (UTC)", style="white")
+        table.add_column("Rubric", style="blue")
+        for r in rows:
+            meta = r.get("metadata") or {}
+            table.add_row(
+                str(r.get("cron_id", ""))[:8],
+                str(meta.get("name", "")),
+                str(r.get("schedule", "")),
+                "yes" if r.get("enabled", True) else "no",
+                str(r.get("next_run_date", "")),
+                "yes" if meta.get("rubric") else "",
+            )
+        ctx.ui.mount_renderable(table)
+
+    _AMBIGUOUS = object()  # B2: sentinel returned when multiple crons match a prefix
+    _BACKEND_ERROR = object()  # sentinel returned when list_schedules() raises
+
+    async def _resolve(self, crons, prefix: str, workspace: Workspace):
+        """Return the unique matching record, _AMBIGUOUS if >1 match, _BACKEND_ERROR on error, or None."""
+        # B1: guard SDK call — backend may die after is_available() check.
+        try:
+            all_rows = await asyncio.to_thread(
+                crons.list_schedules, workspace=workspace
+            )
+        except Exception as exc:
+            # Store the exception text so _resolve_or_report can surface it.
+            self._last_backend_exc = exc
+            return self._BACKEND_ERROR
+        # B2: collect ALL matches; ambiguous prefix → sentinel so callers can warn.
+        matches = [r for r in all_rows if str(r.get("cron_id", "")).startswith(prefix)]
+        if len(matches) > 1:
+            return self._AMBIGUOUS
+        return matches[0] if matches else None
+
+    async def _resolve_or_report(self, ctx: CommandContext, crons, prefix: str):
+        """Resolve prefix → record, emit UI error on ambiguity/miss/error, return None on failure."""
+        match = await self._resolve(crons, prefix, ctx.workspace)
+        if match is self._BACKEND_ERROR:
+            exc = getattr(self, "_last_backend_exc", None)
+            ctx.ui.append_system(
+                f"Error: scheduler backend unavailable ({exc})",
+                style="red",
+            )
+            return None
+        if match is self._AMBIGUOUS:
+            ctx.ui.append_system(
+                f"Multiple schedules match '{prefix}' — use a longer id.",
+                style="yellow",
+            )
+            return None
+        if not match:
+            ctx.ui.append_system(f"No schedule matching {prefix}.", style="yellow")
+            return None
+        return match
+
+    async def _remove(self, ctx: CommandContext, crons, prefix: str) -> None:
+        if not prefix:
+            ctx.ui.append_system("Usage: /schedule remove <id>", style="yellow")
+            return
+        match = await self._resolve_or_report(ctx, crons, prefix)
+        if match is None:
+            return
+        cron_id = str(match.get("cron_id", ""))
+        try:
+            await asyncio.to_thread(
+                crons.delete_schedule, match, workspace=ctx.workspace
+            )
+        except Exception as exc:
+            ctx.ui.append_system(f"Error: {exc}", style="red")
+            return
+        ctx.ui.append_system(f"Removed schedule {cron_id}.", style="green")
+
+    async def _run(self, ctx: CommandContext, crons, prefix: str) -> None:
+        if not prefix:
+            ctx.ui.append_system("Usage: /schedule run <id>", style="yellow")
+            return
+        match = await self._resolve_or_report(ctx, crons, prefix)
+        if match is None:
+            return
+        meta = match.get("metadata") or {}
+        prompt = meta.get("prompt", "")
+        if not str(prompt).strip():
+            ctx.ui.append_system(
+                f"Schedule {prefix} has no stored prompt — cannot run it.",
+                style="yellow",
+            )
+            return
+        try:
+            rec = await asyncio.to_thread(
+                crons.run_now,
+                prompt,
+                workspace=ctx.workspace,
+                rubric=meta.get("rubric") or None,
+            )
+        except Exception as exc:
+            ctx.ui.append_system(f"Error: {exc}", style="red")
+            return
+        # Don't promise a location; the task's own prompt decides where output goes.
+        ctx.ui.append_system(
+            f"Fired schedule {prefix} once now (run {rec.get('run_id')}). "
+            "Any output goes wherever the task's instruction specifies.",
+            style="green",
+        )
+
+    async def _set_enabled(
+        self, ctx: CommandContext, crons, prefix: str, enabled: bool
+    ) -> None:
+        if not prefix:
+            ctx.ui.append_system("Usage: /schedule pause|resume <id>", style="yellow")
+            return
+        match = await self._resolve_or_report(ctx, crons, prefix)
+        if match is None:
+            return
+        cron_id = str(match.get("cron_id", ""))
+        try:
+            await asyncio.to_thread(
+                crons.set_enabled, match, enabled, workspace=ctx.workspace
+            )
+        except Exception as exc:
+            ctx.ui.append_system(f"Error: {exc}", style="red")
+            return
+        ctx.ui.append_system(
+            f"{'Resumed' if enabled else 'Paused'} schedule {cron_id}.", style="green"
+        )
+
+
+# Register schedule command
+manager.register(ScheduleCommand())
+[0m
+[0m$ [0mgit show experimento:EvoScientist/commands/implementation/schedule.py 2>/dev/null | awk '{print NR, length, $0}' | head -50
+1 34 from __future__ import annotations
+2 0 
+3 14 import asyncio
+4 9 import re
+5 27 from typing import ClassVar
+6 0 
+7 28 from rich.table import Table
+8 0 
+9 54 from ..base import Command, CommandContext, SubCommand
+10 29 from ..manager import manager
+11 0 
+12 0 
+13 31 class ScheduleCommand(Command):
+14 40     """Manage scheduled (cron) tasks."""
+15 0 
+16 22     name = "/schedule"
+17 49     description = "Manage scheduled (cron) tasks"
+18 47     subcommands: ClassVar[list[SubCommand]] = [
+19 77         SubCommand("add", 'Add: /schedule add <m h dom mon dow> "<prompt>"'),
+20 51         SubCommand("list", "List scheduled tasks"),
+21 56         SubCommand("remove", "Remove a schedule by id"),
+22 69         SubCommand("run", "Run a schedule's prompt once now (test)"),
+23 56         SubCommand("pause", "Disable a schedule by id"),
+24 56         SubCommand("resume", "Enable a schedule by id"),
+25 5     ]
+26 0 
+27 74     async def execute(self, ctx: CommandContext, args: list[str]) -> None:
+28 63         """Dispatch to the appropriate /schedule subcommand."""
+29 42         cfg = getattr(ctx, "config", None)
+30 74         if cfg is not None and not getattr(cfg, "enable_scheduler", True):
+31 33             ctx.ui.append_system(
+32 76                 "Scheduled tasks are disabled (`enable_scheduler` is off).",
+33 31                 style="yellow",
+34 13             )
+35 18             return
+36 0 
+37 45         from ...cron import schedule as crons
+38 0 
+39 78         # Cron SDK calls are sync HTTP; offload to a thread so backend latency
+40 54         # can never freeze the interactive event loop.
+41 59         if not await asyncio.to_thread(crons.is_available):
+42 33             ctx.ui.append_system(
+43 83                 "Scheduler unavailable: the langgraph dev backend is not running.",
+44 31                 style="yellow",
+45 13             )
+46 18             return
+47 0 
+48 49         if not args or args[0].lower() == "list":
+49 40             await self._list(ctx, crons)
+50 18             return
+[0m
+[0m$ [0mgit show opencode/EvoScientist.commands.implementation.schedule/run-1:EvoScientist/commands/implementation/schedule.py 2>/dev/null | awk '{print NR, length, $0}' | head -50
+1 34 from __future__ import annotations
+2 0 
+3 14 import asyncio
+4 9 import re
+5 27 from typing import ClassVar
+6 0 
+7 28 from rich.table import Table
+8 0 
+9 54 from ..base import Command, CommandContext, SubCommand
+10 29 from ..manager import manager
+11 0 
+12 0 
+13 31 class ScheduleCommand(Command):
+14 40     """Manage scheduled (cron) tasks."""
+15 0 
+16 22     name = "/schedule"
+17 49     description = "Manage scheduled (cron) tasks"
+18 47     subcommands: ClassVar[list[SubCommand]] = [
+19 77         SubCommand("add", 'Add: /schedule add <m h dom mon dow> "<prompt>"'),
+20 51         SubCommand("list", "List scheduled tasks"),
+21 56         SubCommand("remove", "Remove a schedule by id"),
+22 69         SubCommand("run", "Run a schedule's prompt once now (test)"),
+23 56         SubCommand("pause", "Disable a schedule by id"),
+24 56         SubCommand("resume", "Enable a schedule by id"),
+25 5     ]
+26 0 
+27 74     async def execute(self, ctx: CommandContext, args: list[str]) -> None:
+28 63         """Dispatch to the appropriate /schedule subcommand."""
+29 42         cfg = getattr(ctx, "config", None)
+30 74         if cfg is not None and not getattr(cfg, "enable_scheduler", True):
+31 33             ctx.ui.append_system(
+32 76                 "Scheduled tasks are disabled (`enable_scheduler` is off).",
+33 31                 style="yellow",
+34 13             )
+35 18             return
+36 0 
+37 45         from ...cron import schedule as crons
+38 0 
+39 78         # Cron SDK calls are sync HTTP; offload to a thread so backend latency
+40 54         # can never freeze the interactive event loop.
+41 59         if not await asyncio.to_thread(crons.is_available):
+42 84             msg = "Scheduler unavailable: the langgraph dev backend is not running."
+43 53             ctx.ui.append_system(msg, style="yellow")
+44 18             return
+45 0 
+46 49         if not args or args[0].lower() == "list":
+47 40             await self._list(ctx, crons)
+48 18             return
+49 0 
+50 29         sub = args[0].lower()
+[0m
+[0m$ [0mgit show opencode/EvoScientist.commands.implementation.schedule/run-2:EvoScientist/commands/implementation/schedule.py 2>/dev/null | awk '{print NR, length, $0}' | head -50
+1 34 from __future__ import annotations
+2 0 
+3 14 import asyncio
+4 9 import re
+5 27 from typing import ClassVar
+6 0 
+7 28 from rich.table import Table
+8 0 
+9 54 from ..base import Command, CommandContext, SubCommand
+10 29 from ..manager import manager
+11 0 
+12 0 
+13 31 class ScheduleCommand(Command):
+14 40     """Manage scheduled (cron) tasks."""
+15 0 
+16 22     name = "/schedule"
+17 49     description = "Manage scheduled (cron) tasks"
+18 47     subcommands: ClassVar[list[SubCommand]] = [
+19 77         SubCommand("add", 'Add: /schedule add <m h dom mon dow> "<prompt>"'),
+20 51         SubCommand("list", "List scheduled tasks"),
+21 56         SubCommand("remove", "Remove a schedule by id"),
+22 69         SubCommand("run", "Run a schedule's prompt once now (test)"),
+23 56         SubCommand("pause", "Disable a schedule by id"),
+24 56         SubCommand("resume", "Enable a schedule by id"),
+25 5     ]
+26 0 
+27 74     async def execute(self, ctx: CommandContext, args: list[str]) -> None:
+28 63         """Dispatch to the appropriate /schedule subcommand."""
+29 42         cfg = getattr(ctx, "config", None)
+30 74         if cfg is not None and not getattr(cfg, "enable_scheduler", True):
+31 33             ctx.ui.append_system(
+32 76                 "Scheduled tasks are disabled (`enable_scheduler` is off).",
+33 31                 style="yellow",
+34 13             )
+35 18             return
+36 0 
+37 45         from ...cron import schedule as crons
+38 0 
+39 78         # Cron SDK calls are sync HTTP; offload to a thread so backend latency
+40 54         # can never freeze the interactive event loop.
+41 59         if not await asyncio.to_thread(crons.is_available):
+42 33             ctx.ui.append_system(
+43 83                 "Scheduler unavailable: the langgraph dev backend is not running.",
+44 31                 style="yellow",
+45 13             )
+46 18             return
+47 0 
+48 49         if not args or args[0].lower() == "list":
+49 40             await self._list(ctx, crons)
+50 18             return
+[0m
+[0m$ [0mgit diff opencode/EvoScientist.commands.implementation.schedule/run-1~1..opencode/EvoScientist.commands.implementation.schedule/run-1 -- EvoScientist/commands/implementation/schedule.py 2>/dev/null | head -80
+diff --git a/EvoScientist/commands/implementation/schedule.py b/EvoScientist/commands/implementation/schedule.py
+index 230ce2a..69b7762 100644
+--- a/EvoScientist/commands/implementation/schedule.py
++++ b/EvoScientist/commands/implementation/schedule.py
+@@ -39,10 +39,8 @@ class ScheduleCommand(Command):
+         # Cron SDK calls are sync HTTP; offload to a thread so backend latency
+         # can never freeze the interactive event loop.
+         if not await asyncio.to_thread(crons.is_available):
+-            ctx.ui.append_system(
+-                "Scheduler unavailable: the langgraph dev backend is not running.",
+-                style="yellow",
+-            )
++            msg = "Scheduler unavailable: the langgraph dev backend is not running."
++            ctx.ui.append_system(msg, style="yellow")
+             return
+ 
+         if not args or args[0].lower() == "list":
+[0m
+[0m$ [0mgit log --oneline --graph opencode/EvoScientist.commands.implementation.schedule/run-1 -5
+* 0f16934 OpenCode EvoScientist/EvoScientist.commands.implementation.schedule/run-1
+* a95f5d4 release: v0.2.9 (#447)
+* 9907534 fix: bound cache-eviction race test by deadline to fit Windows CI timeout (#436)
+* 8383f34 release: v0.2.8 (#435)
+* 3d6cc95 fix: cut deployed-graph rebuild from 15s to <1s by deferring observation-index reads (#427)
+[0m
+[0m$ [0mgit show a95f5d4:EvoScientist/commands/implementation/schedule.py 2>/dev/null | awk '{print NR, length, $0}' | head -50
+1 34 from __future__ import annotations
+2 0 
+3 14 import asyncio
+4 9 import re
+5 27 from typing import ClassVar
+6 0 
+7 28 from rich.table import Table
+8 0 
+9 54 from ..base import Command, CommandContext, SubCommand
+10 29 from ..manager import manager
+11 0 
+12 0 
+13 31 class ScheduleCommand(Command):
+14 40     """Manage scheduled (cron) tasks."""
+15 0 
+16 22     name = "/schedule"
+17 49     description = "Manage scheduled (cron) tasks"
+18 47     subcommands: ClassVar[list[SubCommand]] = [
+19 77         SubCommand("add", 'Add: /schedule add <m h dom mon dow> "<prompt>"'),
+20 51         SubCommand("list", "List scheduled tasks"),
+21 56         SubCommand("remove", "Remove a schedule by id"),
+22 69         SubCommand("run", "Run a schedule's prompt once now (test)"),
+23 56         SubCommand("pause", "Disable a schedule by id"),
+24 56         SubCommand("resume", "Enable a schedule by id"),
+25 5     ]
+26 0 
+27 74     async def execute(self, ctx: CommandContext, args: list[str]) -> None:
+28 63         """Dispatch to the appropriate /schedule subcommand."""
+29 42         cfg = getattr(ctx, "config", None)
+30 74         if cfg is not None and not getattr(cfg, "enable_scheduler", True):
+31 33             ctx.ui.append_system(
+32 76                 "Scheduled tasks are disabled (`enable_scheduler` is off).",
+33 31                 style="yellow",
+34 13             )
+35 18             return
+36 0 
+37 45         from ...cron import schedule as crons
+38 0 
+39 78         # Cron SDK calls are sync HTTP; offload to a thread so backend latency
+40 54         # can never freeze the interactive event loop.
+41 59         if not await asyncio.to_thread(crons.is_available):
+42 33             ctx.ui.append_system(
+43 83                 "Scheduler unavailable: the langgraph dev backend is not running.",
+44 31                 style="yellow",
+45 13             )
+46 18             return
+47 0 
+48 49         if not args or args[0].lower() == "list":
+49 40             await self._list(ctx, crons)
+50 18             return
+[0m
+[0m$ [0mgit stash list
+(no output)
+[0m
+[0m$ [0mgit reflog -5
+a95f5d4 HEAD@{0}: reset: moving to HEAD
+a95f5d4 HEAD@{1}:
+[0m
+[0m$ [0mgit log --oneline -1 && echo "---" && git branch --show-current
+a95f5d4 release: v0.2.9 (#447)
+---
+opencode/EvoScientist.commands.implementation.schedule/run-3
+[0m
+[0m$ [0mgit merge-base --is-ancestor 7ccfe68 HEAD && echo "7ccfe68 is ancestor of HEAD" || echo "7ccfe68 is NOT ancestor of HEAD"
+7ccfe68 is ancestor of HEAD
+[0m
+[0m$ [0mgit log --oneline -10
+a95f5d4 release: v0.2.9 (#447)
+9907534 fix: bound cache-eviction race test by deadline to fit Windows CI timeout (#436)
+8383f34 release: v0.2.8 (#435)
+3d6cc95 fix: cut deployed-graph rebuild from 15s to <1s by deferring observation-index reads (#427)
+c7be701 docs: add subscription OAuth recipe (Claude + ChatGPT/Codex) (#326)
+bcee009 Add Novita AI as an LLM provider (#422)
+47c8da3 fix(llm): bound routed reasoning and surface empty truncation (#425)
+1b32490 feat(onboard): add NVIDIA BioNeMo Agent Toolkit to recommended skill packs (#431)
+b500ccc fix: prevent session-emptying crash on resume commands (#428)
+1d02a90 release: v0.2.7 (#430)
+[0m
+[0m$ [0mawk 'NR==42 {print NR": len="length", content=" $0}' /tmp/py-smell-9hxkld5o/worktree/EvoScientist/commands/implementation/schedule.py
+42: len=33, content=            ctx.ui.append_system(
+[0m
+[0m$ [0mawk 'length >= 90 {print NR": len="length": "$0}' /tmp/py-smell-9hxkld5o/worktree/EvoScientist/commands/implementation/schedule.py
+137: len=106:         """Return the unique matching record, _AMBIGUOUS if >1 match, _BACKEND_ERROR on error, or None."""
+152: len=103:         """Resolve prefix → record, emit UI error on ambiguity/miss/error, return None on failure."""
+[0m
+The code at line 42 in `ScheduleCommand.execute` is already well under 100 characters (33 chars). The `ctx.ui.append_system` call was already broken across multiple lines (lines 42-45) in the current version of the file. No changes are needed — the reported long statement has already been resolved.
+[0m→ [0mRead EvoScientist/commands/implementation/schedule.py[90m [offset=41, limit=6][0m
+The reported long statement at line 42 is already fixed in the current codebase — the `ctx.ui.append_system` call is properly split across lines 42–45, with the longest physical line being 83 characters (line 43). No changes needed.

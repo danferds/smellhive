@@ -1,0 +1,203 @@
+diff --git a/EvoScientist/EvoScientist.py b/EvoScientist/EvoScientist.py
+index 212d4ba..6a4d677 100644
+--- a/EvoScientist/EvoScientist.py
++++ b/EvoScientist/EvoScientist.py
+@@ -441,51 +441,29 @@ def _fold_expert_subagents(subs: list[dict], tool_registry: dict) -> None:
+         subs.append(spec)
+ 
+ 
+-def _maybe_swap_async_subagents(
++def _resolve_in_process_subs(
+     subs: list,
+-    middleware: list | None = None,
+-    *,
+-    tool_registry: dict | None = None,
+-    cfg=None,
++    tool_registry: dict,
+ ) -> list:
+-    """Replace ``_async``-flagged sub-agents with ``AsyncSubAgent`` specs when enabled.
+-
+-    Reads the ``_async`` field carried through by ``utils.load_subagents._build_one``
+-    (sourced from each yaml's ``async: true`` flag). When
+-    ``config.enable_async_subagents`` is also set, those sub-agents are
+-    swapped from synchronous in-process dicts to ``AsyncSubAgent`` references
+-    pointing at the langgraph dev graph of the same name.
+-
+-    The deployed graphs live in ``EvoScientist.langgraph_dev.graphs`` and
+-    are registered in ``EvoScientist/langgraph_dev/langgraph.json``.
++    from .utils import resolve_subagent_tools
+ 
+-    Adding a new async sub-agent requires no change here — flip
+-    ``async: true`` in its yaml and create the matching deployment graph.
++    for s in subs:
++        resolve_subagent_tools(s, tool_registry)
++        s.pop("_async", None)
++    return subs
+ 
+-    YAML tool names stay in the internal ``_tool_names`` field until this
+-    decision point. In-process specs resolve them against ``tool_registry``;
+-    swapped remote specs discard them because their graph factory resolves
+-    tools in its own process. All return paths strip internal fields before
+-    handoff, since deepagents may schema-validate the kwargs.
+ 
+-    When async subagents are actually swapped in and ``middleware`` is provided,
+-    appends ``AsyncWatcherMiddleware`` so launches spawn an
+-    ``async_notifier`` watcher.
+-    """
++def _try_early_return(
++    subs: list,
++    tool_registry: dict,
++    cfg,
++) -> list | None:
++    """Return subs resolved in-process when async is disabled or unavailable, else None."""
+     from .utils import resolve_subagent_tools
+ 
+-    cfg = cfg if cfg is not None else _ensure_config()
+-    tool_registry = tool_registry or {}
+     if not getattr(cfg, "enable_async_subagents", False):
+-        # Async fully disabled: every spec will run in-process.
+-        for s in subs:
+-            resolve_subagent_tools(s, tool_registry)
+-            s.pop("_async", None)
+-        return subs
++        return _resolve_in_process_subs(subs, tool_registry)
+ 
+-    # Guard: if the langgraph dev subprocess never came up (port conflict,
+-    # binary missing, etc.), routing sub-agents to a dead URL produces hangs
+-    # and confusing tool errors. Fall back to in-process sync delegation.
+     from .langgraph_dev.manager import is_async_subagents_available
+ 
+     if not is_async_subagents_available():
+@@ -493,39 +471,34 @@ def _maybe_swap_async_subagents(
+             "enable_async_subagents=true but langgraph dev is not reachable; "
+             "falling back to in-process sync delegation for all sub-agents."
+         )
+-        # Every spec falls back to in-process execution.
+-        for s in subs:
+-            resolve_subagent_tools(s, tool_registry)
+-            s.pop("_async", None)
+-        return subs
++        return _resolve_in_process_subs(subs, tool_registry)
++
++    return None
++
++
++def _swap_to_async_subagents(
++    subs: list,
++    middleware: list | None = None,
++    *,
++    tool_registry: dict | None = None,
++    cfg=None,
++) -> list:
++    from .utils import resolve_subagent_tools
+ 
+-    # The ``_async`` flag was set by ``utils.load_subagents._build_one`` from
+-    # each yaml's ``async:`` field. No need to re-parse the yaml files here.
+     async_specs: dict[str, str] = {
+         s["name"]: s.get("description", "") for s in subs if s.get("_async")
+     }
+ 
+     if not async_specs:
+-        for s in subs:
+-            resolve_subagent_tools(s, tool_registry)
+-            s.pop("_async", None)
+-        return subs
++        return _resolve_in_process_subs(subs, tool_registry)
+ 
+     from deepagents import AsyncSubAgent
+ 
+     from .langgraph_dev.sdk import langgraph_dev_url
+ 
+-    # Self-dispatch target. Resolved through ``langgraph_dev_url`` so it tracks
+-    # both ``langgraph_dev_port`` and ``langgraph_dev_host`` — a wildcard bind
+-    # maps back to loopback, a pinned interface is honored verbatim.
+     dev_url = langgraph_dev_url(cfg)
+     out = []
+     agent_specs: dict[str, AsyncSubAgent] = {}
+-    # MCP tools routed to async sub-agents (via ``expose_to: <name>`` in
+-    # mcp.yaml) ARE delivered — the deployed factory
+-    # ``subagents/_factory.py:build_async_subagent_graph`` loads its own MCP
+-    # connection per server (cost: one extra MCP server subprocess per
+-    # exposed server, since stdio transports can't share across processes).
+     for s in subs:
+         name = s.get("name")
+         if name in async_specs:
+@@ -542,26 +515,66 @@ def _maybe_swap_async_subagents(
+             s.pop("_async", None)
+             out.append(s)
+ 
+-    if agent_specs and middleware is not None:
+-        from .cli import async_notifier
+-        from .middleware.async_watcher import AsyncWatcherMiddleware
+-
+-        # Composition root wires the concrete notifier port into the middleware;
+-        # the middleware itself never imports the CLI layer.
+-        middleware.append(AsyncWatcherMiddleware(agent_specs, notifier=async_notifier))
+-
+-    # Forward the CLI's live (model, provider) into deepagents'
+-    # start/update_async_task tool calls so the deployed graph can
+-    # re-resolve its chat model per run via ConfigurableModelMiddleware.
+-    # Idempotent — safe to call on every CLI startup.
+     if agent_specs:
++        from .cli import async_notifier
+         from .llm.patches import _patch_deepagents_model_passthrough
++        from .middleware.async_watcher import AsyncWatcherMiddleware
+ 
++        if middleware is not None:
++            middleware.append(
++                AsyncWatcherMiddleware(agent_specs, notifier=async_notifier)
++            )
+         _patch_deepagents_model_passthrough()
+ 
+     return out
+ 
+ 
++def _maybe_swap_async_subagents(
++    subs: list,
++    middleware: list | None = None,
++    *,
++    tool_registry: dict | None = None,
++    cfg=None,
++) -> list:
++    """Replace ``_async``-flagged sub-agents with ``AsyncSubAgent`` specs when enabled.
++
++    Reads the ``_async`` field carried through by ``utils.load_subagents._build_one``
++    (sourced from each yaml's ``async: true`` flag). When
++    ``config.enable_async_subagents`` is also set, those sub-agents are
++    swapped from synchronous in-process dicts to ``AsyncSubAgent`` references
++    pointing at the langgraph dev graph of the same name.
++
++    The deployed graphs live in ``EvoScientist.langgraph_dev.graphs`` and
++    are registered in ``EvoScientist/langgraph_dev/langgraph.json``.
++
++    Adding a new async sub-agent requires no change here — flip
++    ``async: true`` in its yaml and create the matching deployment graph.
++
++    YAML tool names stay in the internal ``_tool_names`` field until this
++    decision point. In-process specs resolve them against ``tool_registry``;
++    swapped remote specs discard them because their graph factory resolves
++    tools in its own process. All return paths strip internal fields before
++    handoff, since deepagents may schema-validate the kwargs.
++
++    When async subagents are actually swapped in and ``middleware`` is provided,
++    appends ``AsyncWatcherMiddleware`` so launches spawn an
++    ``async_notifier`` watcher.
++    """
++    cfg = cfg if cfg is not None else _ensure_config()
++    tool_registry = tool_registry or {}
++
++    result = _try_early_return(subs, tool_registry, cfg)
++    if result is not None:
++        return result
++
++    return _swap_to_async_subagents(
++        subs,
++        middleware,
++        tool_registry=tool_registry,
++        cfg=cfg,
++    )
++
++
+ def _route_async_specs_through_evo_middleware(
+     subs: list, base_middleware: list, *, cfg=None
+ ) -> list:

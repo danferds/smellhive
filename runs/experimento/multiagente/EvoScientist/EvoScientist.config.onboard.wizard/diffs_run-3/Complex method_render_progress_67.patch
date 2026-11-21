@@ -1,0 +1,43 @@
+diff --git a/EvoScientist/config/onboard/wizard.py b/EvoScientist/config/onboard/wizard.py
+index 42bca28..553c44e 100644
+--- a/EvoScientist/config/onboard/wizard.py
++++ b/EvoScientist/config/onboard/wizard.py
+@@ -64,6 +64,21 @@ STEPS = [
+ ]
+ 
+ 
++def _step_icon_and_label(
++    i: int, step_name: str, current_step: int, completed: set[int]
++) -> tuple[Text, Text]:
++    if i in completed:
++        icon = Text("●", style="green bold")
++        label = Text(f" {step_name}", style="green")
++    elif i == current_step:
++        icon = Text("◉", style="cyan bold")
++        label = Text(f" {step_name}", style="cyan bold")
++    else:
++        icon = Text("○", style="dim")
++        label = Text(f" {step_name}", style="dim")
++    return icon, label
++
++
+ def render_progress(current_step: int, completed: set[int]) -> Panel:
+     """Render the progress indicator panel.
+ 
+@@ -76,15 +91,7 @@ def render_progress(current_step: int, completed: set[int]) -> Panel:
+     """
+     lines = []
+     for i, step_name in enumerate(STEPS):
+-        if i in completed:
+-            icon = Text("●", style="green bold")
+-            label = Text(f" {step_name}", style="green")
+-        elif i == current_step:
+-            icon = Text("◉", style="cyan bold")
+-            label = Text(f" {step_name}", style="cyan bold")
+-        else:
+-            icon = Text("○", style="dim")
+-            label = Text(f" {step_name}", style="dim")
++        icon, label = _step_icon_and_label(i, step_name, current_step, completed)
+ 
+         line = Text()
+         line.append_text(icon)

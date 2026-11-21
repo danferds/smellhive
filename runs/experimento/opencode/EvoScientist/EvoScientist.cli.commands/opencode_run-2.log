@@ -1,0 +1,198 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/cli/commands.py[90m [offset=585, limit=30][0m
+[0m✱ [0mGrep "_sync_background_agent_server_workspace"[90m 16 matches[0m
+I'll rename `_sync_background_agent_server_workspace` (42 chars) to `_sync_bg_agent_workspace` (27 chars) throughout the codebase.
+[0m
+[0m← [0mEdit tests/test_cli_tui_dispatch.py
+Index: /tmp/py-smell-54wygtx0/worktree/tests/test_cli_tui_dispatch.py
+===================================================================
+--- /tmp/py-smell-54wygtx0/worktree/tests/test_cli_tui_dispatch.py
++++ /tmp/py-smell-54wygtx0/worktree/tests/test_cli_tui_dispatch.py
+@@ -217,9 +217,9 @@
+     fake_ensure,
+ )
+ 
+ config = SimpleNamespace(enable_async_subagents=False)
+-await cmds._sync_background_agent_server_workspace(
++await cmds._sync_bg_agent_workspace(
+     config,
+     workspace_dir="/tmp/resumed-workspace",
+ )
+ 
+
+[0m
+[0m← [0mEdit tests/test_serve_agent_holder.py
+Index: /tmp/py-smell-54wygtx0/worktree/tests/test_serve_agent_holder.py
+===================================================================
+--- /tmp/py-smell-54wygtx0/worktree/tests/test_serve_agent_holder.py
++++ /tmp/py-smell-54wygtx0/worktree/tests/test_serve_agent_holder.py
+@@ -208,9 +208,9 @@
+ cmd.name = "/resume"
+ 
+ with (
+     patch(
+-        "EvoScientist.cli.commands._sync_background_agent_server_workspace",
++        "EvoScientist.cli.commands._sync_bg_agent_workspace",
+         new=AsyncMock(),
+     ) as sync_server,
+     patch(
+         "EvoScientist.cli.commands._load_agent",
+@@ -375,9 +375,9 @@
+     call_order.append("sync")
+ 
+ with (
+     patch(
+-        "EvoScientist.cli.commands._sync_background_agent_server_workspace",
++        "EvoScientist.cli.commands._sync_bg_agent_workspace",
+         new=AsyncMock(side_effect=_sync_server),
+     ) as sync_server,
+     patch(
+         "EvoScientist.cli.commands._load_agent",
+@@ -414,9 +414,9 @@
+ cb = _make_serve_handle_session_resume_cb(state, runtime, config=cfg)
+ 
+ with (
+     patch(
+-        "EvoScientist.cli.commands._sync_background_agent_server_workspace",
++        "EvoScientist.cli.commands._sync_bg_agent_workspace",
+         new=AsyncMock(),
+     ),
+     patch(
+         "EvoScientist.cli.commands._load_agent",
+@@ -455,9 +455,9 @@
+ cb = _make_serve_handle_session_resume_cb(state, runtime, config=cfg)
+ 
+ with (
+     patch(
+-        "EvoScientist.cli.commands._sync_background_agent_server_workspace",
++        "EvoScientist.cli.commands._sync_bg_agent_workspace",
+         new=AsyncMock(side_effect=RuntimeError("workspace conflict")),
+     ),
+     patch(
+         "EvoScientist.cli.commands._load_agent",
+@@ -501,9 +501,9 @@
+         side_effect=RuntimeError("load failed"),
+     ) as load_agent,
+     patch("EvoScientist.cli.commands.set_active_workspace") as set_active,
+     patch(
+-        "EvoScientist.cli.commands._sync_background_agent_server_workspace",
++        "EvoScientist.cli.commands._sync_bg_agent_workspace",
+         new=AsyncMock(),
+     ) as sync_server,
+     pytest.raises(RuntimeError, match="load failed"),
+ ):
+
+[0m
+[0m← [0mEdit EvoScientist/cli/commands.py
+Index: /tmp/py-smell-54wygtx0/worktree/EvoScientist/cli/commands.py
+===================================================================
+--- /tmp/py-smell-54wygtx0/worktree/EvoScientist/cli/commands.py
++++ /tmp/py-smell-54wygtx0/worktree/EvoScientist/cli/commands.py
+@@ -589,9 +589,9 @@
+         "Run /autoskills review."
+     )
+ 
+ 
+-async def _sync_background_agent_server_workspace(
++async def _sync_bg_agent_workspace(
+     config: Any,
+     *,
+     workspace_dir: str,
+     status_message: str = (
+@@ -1042,9 +1042,9 @@
+                 workspace_dir=new_workspace,
+                 config=effective_config,
+                 runtime=runtime_state.async_runtime,
+             )
+-            await _sync_background_agent_server_workspace(
++            await _sync_bg_agent_workspace(
+                 effective_config,
+                 workspace_dir=new_workspace,
+             )
+             workspace_update = (new_workspace, new_agent)
+
+[0m
+[0m← [0mEdit EvoScientist/cli/interactive.py
+Index: /tmp/py-smell-54wygtx0/worktree/EvoScientist/cli/interactive.py
+===================================================================
+--- /tmp/py-smell-54wygtx0/worktree/EvoScientist/cli/interactive.py
++++ /tmp/py-smell-54wygtx0/worktree/EvoScientist/cli/interactive.py
+@@ -323,12 +323,12 @@
+ metadata = await graph_gateway.get_thread_metadata(resolved_thread_id)
+ resolved_workspace = (metadata or {}).get("workspace_dir") or workspace_dir
+ if resolved_workspace:
+     from ..langgraph_dev.manager import WorkspaceMismatchError
+-    from .commands import _sync_background_agent_server_workspace
++    from .commands import _sync_bg_agent_workspace
+ 
+     try:
+-        await _sync_background_agent_server_workspace(
++        await _sync_bg_agent_workspace(
+             config,
+             workspace_dir=resolved_workspace,
+         )
+     except WorkspaceMismatchError as exc:
+@@ -838,12 +838,12 @@
+                 # State mutation happens AFTER this sync succeeds so a
+                 # WorkspaceMismatchError leaves the session's existing
+                 # workspace_dir / thread_id untouched.
+                 from ..langgraph_dev.manager import WorkspaceMismatchError
+-                from .commands import _sync_background_agent_server_workspace
++                from .commands import _sync_bg_agent_workspace
+ 
+                 try:
+-                    await _sync_background_agent_server_workspace(
++                    await _sync_bg_agent_workspace(
+                         config,
+                         workspace_dir=workspace_dir,
+                     )
+                 except WorkspaceMismatchError as exc:
+
+[0m
+[0m← [0mEdit EvoScientist/cli/tui_interactive.py
+Index: /tmp/py-smell-54wygtx0/worktree/EvoScientist/cli/tui_interactive.py
+===================================================================
+--- /tmp/py-smell-54wygtx0/worktree/EvoScientist/cli/tui_interactive.py
++++ /tmp/py-smell-54wygtx0/worktree/EvoScientist/cli/tui_interactive.py
+@@ -928,17 +928,17 @@
+ # WorkspaceMismatchError leaves the session pointing at the
+ # existing workspace. Other sync failures resume locally in
+ # the TUI while background workers may be unavailable.
+ from ..langgraph_dev.manager import WorkspaceMismatchError
+-from .commands import _sync_background_agent_server_workspace
++from .commands import _sync_bg_agent_workspace
+ from .widgets.workspace_sync_widget import WorkspaceSyncWidget
+ 
+ sync_widget = WorkspaceSyncWidget()
+ container = self.query_one("#chat", VerticalScroll)
+ await container.mount(sync_widget)
+ container.scroll_end(animate=False)
+ try:
+-    await _sync_background_agent_server_workspace(
++    await _sync_bg_agent_workspace(
+         config,
+         workspace_dir=workspace_dir,
+     )
+ except WorkspaceMismatchError as exc:
+@@ -3604,12 +3604,12 @@
+ 
+         try:
+             from ..langgraph_dev.manager import WorkspaceMismatchError
+             from .commands import (
+-                _sync_background_agent_server_workspace,
++                _sync_bg_agent_workspace,
+             )
+ 
+-            await _sync_background_agent_server_workspace(
++            await _sync_bg_agent_workspace(
+                 config,
+                 workspace_dir=ws,
+             )
+         except WorkspaceMismatchError as _ws_mismatch_exc:
+
+[0m
+[0m→ [0mRead EvoScientist/cli/commands.py[90m [offset=593, limit=3][0m
+[0m✱ [0mGrep "_sync_background_agent_server_workspace"[90m 0 matches[0m
+Done. Renamed `_sync_background_agent_server_workspace` → `_sync_bg_agent_workspace` (27 chars, under 30) across all 5 files.

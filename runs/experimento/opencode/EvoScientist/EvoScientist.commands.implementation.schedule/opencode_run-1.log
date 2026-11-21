@@ -1,0 +1,122 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/commands/implementation/schedule.py
+[0m
+[0m$ [0mawk '{ if (length > 95) print NR": "length" chars: "$0 }' /tmp/py-smell-ajjdqw88/worktree/EvoScientist/commands/implementation/schedule.py
+137: 106 chars:         """Return the unique matching record, _AMBIGUOUS if >1 match, _BACKEND_ERROR on error, or None."""
+152: 103 chars:         """Resolve prefix → record, emit UI error on ambiguity/miss/error, return None on failure."""
+[0m
+[0m$ [0mawk 'NR>=27 && NR<=69 { print NR": "length" chars: "$0 }' /tmp/py-smell-ajjdqw88/worktree/EvoScientist/commands/implementation/schedule.py | awk '$3 >= 90'
+27: 74 chars:     async def execute(self, ctx: CommandContext, args: list[str]) -> None:
+28: 63 chars:         """Dispatch to the appropriate /schedule subcommand."""
+29: 42 chars:         cfg = getattr(ctx, "config", None)
+30: 74 chars:         if cfg is not None and not getattr(cfg, "enable_scheduler", True):
+31: 33 chars:             ctx.ui.append_system(
+32: 76 chars:                 "Scheduled tasks are disabled (`enable_scheduler` is off).",
+33: 31 chars:                 style="yellow",
+34: 13 chars:             )
+35: 18 chars:             return
+36: 0 chars: 
+37: 45 chars:         from ...cron import schedule as crons
+38: 0 chars: 
+39: 78 chars:         # Cron SDK calls are sync HTTP; offload to a thread so backend latency
+40: 54 chars:         # can never freeze the interactive event loop.
+41: 59 chars:         if not await asyncio.to_thread(crons.is_available):
+42: 33 chars:             ctx.ui.append_system(
+43: 83 chars:                 "Scheduler unavailable: the langgraph dev backend is not running.",
+44: 31 chars:                 style="yellow",
+45: 13 chars:             )
+46: 18 chars:             return
+47: 0 chars: 
+48: 49 chars:         if not args or args[0].lower() == "list":
+49: 40 chars:             await self._list(ctx, crons)
+50: 18 chars:             return
+51: 0 chars: 
+52: 29 chars:         sub = args[0].lower()
+53: 23 chars:         rest = args[1:]
+54: 24 chars:         if sub == "add":
+55: 45 chars:             await self._add(ctx, crons, rest)
+56: 29 chars:         elif sub == "remove":
+57: 67 chars:             await self._remove(ctx, crons, rest[0] if rest else "")
+58: 26 chars:         elif sub == "run":
+59: 64 chars:             await self._run(ctx, crons, rest[0] if rest else "")
+60: 40 chars:         elif sub in ("pause", "resume"):
+61: 36 chars:             await self._set_enabled(
+62: 68 chars:                 ctx, crons, rest[0] if rest else "", sub == "resume"
+63: 13 chars:             )
+64: 13 chars:         else:
+65: 68 chars:             ctx.ui.append_system("Schedule commands:", style="bold")
+66: 38 chars:             for s in self.subcommands:
+67: 37 chars:                 ctx.ui.append_system(
+68: 75 chars:                     f"  /schedule {s.name:<8} {s.description}", style="dim"
+69: 17 chars:                 )
+[0m
+[0m$ [0mgit diff HEAD -- EvoScientist/commands/implementation/schedule.py | head -50
+(no output)
+[0m
+[0m$ [0mgit log --oneline -5 -- EvoScientist/commands/implementation/schedule.py
+7ccfe68 feat: add scheduler functionality with cron-style task management (#306)
+[0m
+[0m$ [0msed -n '42p' /tmp/py-smell-ajjdqw88/worktree/EvoScientist/commands/implementation/schedule.py | cat -A
+ctx.ui.append_system($
+[0m
+[0m$ [0msed -n '42p' /tmp/py-smell-ajjdqw88/worktree/EvoScientist/commands/implementation/schedule.py | wc -c
+34
+[0m
+[0m$ [0mawk 'length > 99 { print NR": "length" chars: "$0 }' /tmp/py-smell-ajjdqw88/worktree/EvoScientist/commands/implementation/schedule.py
+137: 106 chars:         """Return the unique matching record, _AMBIGUOUS if >1 match, _BACKEND_ERROR on error, or None."""
+152: 103 chars:         """Resolve prefix → record, emit UI error on ambiguity/miss/error, return None on failure."""
+[0m
+[0m$ [0mgit show 7ccfe68:EvoScientist/commands/implementation/schedule.py | awk 'NR==42 {print length" chars: "$0}'
+33 chars:             ctx.ui.append_system(
+[0m
+The DPy report flags a long logical statement in `execute`. I'll fix it by extracting the long message string into a local variable, which is the standard approach for this code smell.
+[0m← [0mEdit EvoScientist/commands/implementation/schedule.py
+Index: /tmp/py-smell-ajjdqw88/worktree/EvoScientist/commands/implementation/schedule.py
+===================================================================
+--- /tmp/py-smell-ajjdqw88/worktree/EvoScientist/commands/implementation/schedule.py
++++ /tmp/py-smell-ajjdqw88/worktree/EvoScientist/commands/implementation/schedule.py
+@@ -38,12 +38,10 @@
+ 
+ # Cron SDK calls are sync HTTP; offload to a thread so backend latency
+ # can never freeze the interactive event loop.
+ if not await asyncio.to_thread(crons.is_available):
+-    ctx.ui.append_system(
+-        "Scheduler unavailable: the langgraph dev backend is not running.",
+-        style="yellow",
+-    )
++    msg = "Scheduler unavailable: the langgraph dev backend is not running."
++    ctx.ui.append_system(msg, style="yellow")
+     return
+ 
+ if not args or args[0].lower() == "list":
+     await self._list(ctx, crons)
+
+[0m
+[0m→ [0mRead EvoScientist/commands/implementation/schedule.py[90m [offset=39, limit=12][0m
+[0m
+[0m$ [0mawk 'length > 99 { print NR": "length" chars: "$0 }' /tmp/py-smell-ajjdqw88/worktree/EvoScientist/commands/implementation/schedule.py
+135: 106 chars:         """Return the unique matching record, _AMBIGUOUS if >1 match, _BACKEND_ERROR on error, or None."""
+150: 103 chars:         """Resolve prefix → record, emit UI error on ambiguity/miss/error, return None on failure."""
+[0m
+[0m$ [0mgit diff
+diff --git a/EvoScientist/commands/implementation/schedule.py b/EvoScientist/commands/implementation/schedule.py
+index 230ce2a..69b7762 100644
+--- a/EvoScientist/commands/implementation/schedule.py
++++ b/EvoScientist/commands/implementation/schedule.py
+@@ -39,10 +39,8 @@ class ScheduleCommand(Command):
+         # Cron SDK calls are sync HTTP; offload to a thread so backend latency
+         # can never freeze the interactive event loop.
+         if not await asyncio.to_thread(crons.is_available):
+-            ctx.ui.append_system(
+-                "Scheduler unavailable: the langgraph dev backend is not running.",
+-                style="yellow",
+-            )
++            msg = "Scheduler unavailable: the langgraph dev backend is not running."
++            ctx.ui.append_system(msg, style="yellow")
+             return
+ 
+         if not args or args[0].lower() == "list":
+[0m
+The fix is clean. The change extracts the long message string into a local variable `msg`, which reduces the logical line length well under the 100-character limit while preserving the exact same behavior.

@@ -1,0 +1,36 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/channels/base.py[90m [offset=530, limit=30][0m
+[0m✱ [0mGrep "def _send_with_retry"[90m in EvoScientist/channels · 1 match[0m
+[0m→ [0mRead EvoScientist/channels/base.py[90m [offset=812, limit=30][0m
+Let me look at more context around the method to understand the variables:
+[0m→ [0mRead EvoScientist/channels/base.py[90m [limit=40, offset=495][0m
+[0m
+[0m← [0mEdit EvoScientist/channels/base.py
+Index: /tmp/py-smell-ca_qdlp2/worktree/EvoScientist/channels/base.py
+===================================================================
+--- /tmp/py-smell-ca_qdlp2/worktree/EvoScientist/channels/base.py
++++ /tmp/py-smell-ca_qdlp2/worktree/EvoScientist/channels/base.py
+@@ -539,13 +539,11 @@
+     self._prepare_chunks(message.content, limit)
+ ):
+     reply_to = self._resolve_reply_to(message.reply_to, i)
+     try:
+-        await self._send_with_retry(
+-            lambda _cid=chat_id, _fmt=formatted, _raw=raw, _reply=reply_to, _meta=message.metadata: (
+-                self._send_chunk(_cid, _fmt, _raw, _reply, _meta)
+-            )
+-        )
++        def _send():
++            return self._send_chunk(chat_id, formatted, raw, reply_to, message.metadata)
++        await self._send_with_retry(_send)
+     except Exception as chunk_err:
+         self._trace_event(
+             "outbound_send_chunk_error",
+             chat_id=chat_id,
+
+[0m
+Let me verify the result:
+[0m→ [0mRead EvoScientist/channels/base.py[90m [limit=15, offset=540][0m
+The lambda at line 544 has been replaced with a local function `_send()` (line 543-544), now well under 80 characters. The closure captures `chat_id`, `formatted`, `raw`, `reply_to`, and `message.metadata` at definition time within each loop iteration, preserving the same behavior as the original default-argument capture pattern.

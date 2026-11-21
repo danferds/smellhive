@@ -1,0 +1,285 @@
+diff --git a/EvoScientist/stream/state.py b/EvoScientist/stream/state.py
+index b3b7374..0c4b116 100644
+--- a/EvoScientist/stream/state.py
++++ b/EvoScientist/stream/state.py
+@@ -149,80 +149,77 @@ class StreamState:
+                 existing.parent_tool_call_id = parent_tool_call_id
+         return self._subagent_map[key]
+ 
+-    def handle_event(self, event: dict) -> str:
+-        """Process a single stream event, update internal state, return event type."""
+-        event_type: str = event.get("type", "")
+-
+-        if event_type == "thinking":
+-            self.is_thinking = True
+-            self.is_responding = False
+-            self.is_processing = False
+-            self.thinking_text += event.get("content", "")
+-
+-        elif event_type == "text":
+-            self.is_summarizing = False
+-            self.is_thinking = False
+-            self.is_responding = True
+-            self.is_processing = False
+-            text_content = event.get("content", "")
+-            self.response_text += text_content
+-            self.latest_text += text_content
++    def _handle_thinking_event(self, event):
++        self.is_thinking = True
++        self.is_responding = False
++        self.is_processing = False
++        self.thinking_text += event.get("content", "")
+ 
+-        elif event_type == "tool_call":
+-            self.is_thinking = False
+-            self.is_responding = False
+-            self.is_processing = False
+-
+-            tool_id = event["id"]
+-            tool_name = event.get("name", "unknown")
+-            tool_args = event.get("args", {})
+-            tc_data = {
+-                "id": tool_id,
+-                "name": tool_name,
+-                "args": tool_args,
+-            }
++    def _handle_text_event(self, event):
++        self.is_summarizing = False
++        self.is_thinking = False
++        self.is_responding = True
++        self.is_processing = False
++        text_content = event.get("content", "")
++        self.response_text += text_content
++        self.latest_text += text_content
+ 
+-            updated = False
+-            for i, tc in enumerate(self.tool_calls):
+-                if tc["id"] == tool_id:
+-                    self.tool_calls[i] = tc_data
+-                    updated = True
+-                    break
+-            if not updated:
+-                if self.latest_text.strip():
+-                    self.narration_segments.append(
+-                        (len(self.tool_calls), self.latest_text)
+-                    )
+-                    self.narrated_response_end = len(self.response_text)
+-                self.tool_calls.append(tc_data)
+-
+-            self.latest_text = ""  # Reset -- next text segment is a new message
+-
+-            # Capture todo items from write_todos args (most reliable source)
+-            if tool_name == "write_todos":
+-                todos = tool_args.get("todos", [])
+-                if isinstance(todos, list) and todos:
+-                    self.todo_items = todos
++    def _handle_tool_call_event(self, event):
++        self.is_thinking = False
++        self.is_responding = False
++        self.is_processing = False
+ 
+-        elif event_type == "tool_result":
+-            result_name = event.get("name", "unknown")
+-            self.is_processing = True
+-            result_content = event.get("content", "")
+-            self.tool_results.append(
+-                {
+-                    "name": result_name,
+-                    "content": result_content,
+-                    "id": event["id"],
+-                    "success": event.get("success", True),
+-                }
+-            )
+-            # Update todo list from write_todos / read_todos tool results.
+-            if result_name in ("write_todos", "read_todos"):
+-                parsed = _parse_todo_items(result_content)
+-                if parsed:
+-                    self.todo_items = parsed
++        tool_id = event["id"]
++        tool_name = event.get("name", "unknown")
++        tool_args = event.get("args", {})
++        tc_data = {
++            "id": tool_id,
++            "name": tool_name,
++            "args": tool_args,
++        }
+ 
+-        elif event_type == "subagent_start":
++        updated = False
++        for i, tc in enumerate(self.tool_calls):
++            if tc["id"] == tool_id:
++                self.tool_calls[i] = tc_data
++                updated = True
++                break
++        if not updated:
++            if self.latest_text.strip():
++                self.narration_segments.append(
++                    (len(self.tool_calls), self.latest_text)
++                )
++                self.narrated_response_end = len(self.response_text)
++            self.tool_calls.append(tc_data)
++
++        self.latest_text = ""  # Reset -- next text segment is a new message
++
++        # Capture todo items from write_todos args (most reliable source)
++        if tool_name == "write_todos":
++            todos = tool_args.get("todos", [])
++            if isinstance(todos, list) and todos:
++                self.todo_items = todos
++
++    def _handle_tool_result_event(self, event):
++        result_name = event.get("name", "unknown")
++        self.is_processing = True
++        result_content = event.get("content", "")
++        self.tool_results.append(
++            {
++                "name": result_name,
++                "content": result_content,
++                "id": event["id"],
++                "success": event.get("success", True),
++            }
++        )
++        # Update todo list from write_todos / read_todos tool results.
++        if result_name in ("write_todos", "read_todos"):
++            parsed = _parse_todo_items(result_content)
++            if parsed:
++                self.todo_items = parsed
++
++    def _handle_subagent_event(self, event, event_type):
++        if event_type == "subagent_start":
+             name = event["name"]
+             desc = event.get("description", "")
+             instance_id = event["instance_id"]
+@@ -230,81 +227,96 @@ class StreamState:
+                 name, desc, instance_id, event["tool_call_id"]
+             )
+             sa.is_active = True
+-
+         elif event_type == "subagent_tool_call":
+             instance_id = event["instance_id"]
+             sa = self._subagent_map.get(instance_id)
+             if sa is None:
+-                return event_type
++                return True
+             sa.add_tool_call(
+                 event.get("name", "unknown"),
+                 event.get("args", {}),
+                 event["id"],
+             )
+-
+         elif event_type == "subagent_tool_result":
+             instance_id = event["instance_id"]
+             sa = self._subagent_map.get(instance_id)
+             if sa is None:
+-                return event_type
++                return True
+             sa.add_tool_result(
+                 event.get("name", "unknown"),
+                 event.get("content", ""),
+                 event.get("success", True),
+                 event["id"],
+             )
+-
+         elif event_type == "subagent_end":
+             instance_id = event["instance_id"]
+             key = instance_id
+             if key in self._subagent_map:
+                 self._subagent_map[key].is_active = False
++        return False
++
++    def _handle_usage_stats(self, event):
++        try:
++            input_tokens = max(0, int(event.get("input_tokens") or 0))
++        except (TypeError, ValueError):
++            input_tokens = 0
++        try:
++            output_tokens = max(0, int(event.get("output_tokens") or 0))
++        except (TypeError, ValueError):
++            output_tokens = 0
++        self.total_input_tokens += input_tokens
++        self.total_output_tokens += output_tokens
++        if input_tokens > 0:
++            self.last_input_tokens = input_tokens
++        if output_tokens > 0:
++            self.last_output_tokens = output_tokens
++
++    def _handle_done_event(self, event):
++        self.is_summarizing = False
++        self.is_processing = False
++        if not self.response_text:
++            self.response_text = event.get("response", "")
++
++    def _handle_error_event(self, event):
++        self.is_summarizing = False
++        self.is_processing = False
++        self.is_thinking = False
++        self.is_responding = False
++        error_msg = event.get("message", "Unknown error")
++        self.response_text += f"\n\n[Error] {error_msg}"
+ 
++    def handle_event(self, event: dict) -> str:
++        """Process a single stream event, update internal state, return event type."""
++        event_type: str = event.get("type", "")
++
++        if event_type == "thinking":
++            self._handle_thinking_event(event)
++        elif event_type == "text":
++            self._handle_text_event(event)
++        elif event_type == "tool_call":
++            self._handle_tool_call_event(event)
++        elif event_type == "tool_result":
++            self._handle_tool_result_event(event)
++        elif event_type in ("subagent_start", "subagent_tool_call", "subagent_tool_result", "subagent_end"):
++            if self._handle_subagent_event(event, event_type):
++                return event_type
+         elif event_type == "interrupt":
+             self.pending_interrupt = event
+-
+         elif event_type == "ask_user":
+             self.pending_ask_user = event
+-
+         elif event_type == "tool_selection":
+             self.selected_tools = event.get("tools", [])
+-
+         elif event_type == "summarization_start":
+             self.is_summarizing = True
+-
+         elif event_type == "summarization":
+             self.is_summarizing = True
+             self.summarization_text += event.get("content", "")
+-
+         elif event_type == "usage_stats":
+-            try:
+-                input_tokens = max(0, int(event.get("input_tokens") or 0))
+-            except (TypeError, ValueError):
+-                input_tokens = 0
+-            try:
+-                output_tokens = max(0, int(event.get("output_tokens") or 0))
+-            except (TypeError, ValueError):
+-                output_tokens = 0
+-            self.total_input_tokens += input_tokens
+-            self.total_output_tokens += output_tokens
+-            if input_tokens > 0:
+-                self.last_input_tokens = input_tokens
+-            if output_tokens > 0:
+-                self.last_output_tokens = output_tokens
+-
++            self._handle_usage_stats(event)
+         elif event_type == "done":
+-            self.is_summarizing = False
+-            self.is_processing = False
+-            if not self.response_text:
+-                self.response_text = event.get("response", "")
+-
++            self._handle_done_event(event)
+         elif event_type == "error":
+-            self.is_summarizing = False
+-            self.is_processing = False
+-            self.is_thinking = False
+-            self.is_responding = False
+-            error_msg = event.get("message", "Unknown error")
+-            self.response_text += f"\n\n[Error] {error_msg}"
++            self._handle_error_event(event)
+ 
+         return event_type
+ 

@@ -1,0 +1,68 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/backends.py[90m [offset=680, limit=30][0m
+[0m→ [0mRead EvoScientist/backends.py[90m [offset=660, limit=45][0m
+I'll extract the complex conditional into a helper function with a descriptive name, keeping the docstring's explanation with it.
+[0m
+[0m← [0mEdit EvoScientist/backends.py
+Index: /tmp/py-smell-e8frhocc/worktree/EvoScientist/backends.py
+===================================================================
+--- /tmp/py-smell-e8frhocc/worktree/EvoScientist/backends.py
++++ /tmp/py-smell-e8frhocc/worktree/EvoScientist/backends.py
+@@ -667,8 +667,30 @@
+     flush_segment()
+     return base_commands
+ 
+ 
++def _has_unsafe_constructs(command: str) -> bool:
++    """Check for constructs the small tokenizer cannot safely reason about.
++
++    Command substitution (``$(...)`` or backticks), which runs a hidden command
++    even inside double quotes, and newline or carriage-return separators, which
++    would let an attacker inject extra commands. Deliberately a substring
++    over-approximation: a literal/quoted ``$(``, backtick, newline, or CR also
++    returns True (a safe extra prompt, never a bypass). Quote/escape awareness
++    is intentionally not attempted — that fragility caused the original
++    chaining gap.
++    """
++    if "$(" in command:
++        return True
++    if "`" in command:
++        return True
++    if "\n" in command:
++        return True
++    if "\r" in command:
++        return True
++    return False
++
++
+ def _split_command_segments(command: str) -> list[str] | None:
+     """Split a compound command into raw segment strings on command boundaries.
+ 
+     Quote-aware (via ``_shell_token_spans``). Boundaries are ``;`` ``&&`` ``||``
+@@ -676,17 +698,11 @@
+     clear a chain only when *every* segment is allow-listed, not just the leading
+     one (``ls; rm -rf x`` must not ride in on an allow-listed ``ls``).
+ 
+     Returns ``None`` when the command contains a construct this small tokenizer
+-    cannot safely reason about — command substitution (``$(...)`` or backticks,
+-    which run a hidden command even inside double quotes) or a newline separator —
+-    so the caller declines to allow-list it rather than approve a hidden command.
+-    Deliberately a substring over-approximation: a literal/quoted ``$(``, backtick,
+-    or newline also declines (a safe extra prompt, never a bypass). Quote/escape
+-    awareness is intentionally not attempted — that fragility caused the original
+-    chaining gap.
++    cannot safely reason about (see ``_has_unsafe_constructs``).
+     """
+-    if "$(" in command or "`" in command or "\n" in command or "\r" in command:
++    if _has_unsafe_constructs(command):
+         return None
+     boundaries = {"&&", "||", ";", "|", "&", "(", ")"}
+     segments: list[str] = []
+     seg_start = 0
+
+[0m
+Let me verify the result:
+[0m→ [0mRead EvoScientist/backends.py[90m [limit=60, offset=670][0m
+Done. Extracted the 4-condition `or` chain into a new helper `_has_unsafe_constructs` (lines 671-690). Each condition is now a single `if` in its own scope, and `_split_command_segments` (line 704) calls it with a simple 1-condition check — well under the 2-condition threshold. Behavior is preserved via early-return short-circuiting.

@@ -1,0 +1,1024 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/middleware/memory.py[90m [offset=610, limit=50][0m
+[0m→ [0mRead EvoScientist/middleware/memory.py[90m [limit=50, offset=1][0m
+[0m✱ [0mGrep "create_memory_middleware"[90m in . · 39 matches[0m
+[0m✱ [0mGrep "class MemorySourceType"[90m in . · 1 match[0m
+[0m✱ [0mGrep "class EvoMemoryMiddleware"[90m in . · 1 match[0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [offset=340, limit=30][0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [offset=900, limit=50][0m
+[0m→ [0mRead EvoScientist/middleware/memory.py[90m [offset=224, limit=80][0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [limit=20, offset=948][0m
+[0m→ [0mRead tests/test_profile_memory_middleware.py[90m [limit=30, offset=55][0m
+[0m→ [0mRead EvoScientist/memory/agents/memory_worker.py[90m [limit=30, offset=430][0m
+[0m
+[0m# [0mTodos
+[•] Create MemoryMiddlewareConfig dataclass in memory.py
+[ ] Update create_memory_middleware to accept config dataclass
+[ ] Update all call sites in production code (EvoScientist.py, memory_worker.py)
+[ ] Update all call sites in test files
+[ ] Verify no remaining references to old signature
+[0m
+Now I have a clear picture. I'll introduce a `MemoryMiddlewareConfig` dataclass to group the parameters, then update `create_memory_middleware` and all call sites.
+[0m→ [0mRead EvoScientist/middleware/memory.py[90m [limit=50, offset=10][0m
+[0m
+[0m← [0mEdit EvoScientist/middleware/memory.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/middleware/memory.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/middleware/memory.py
++++ /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/middleware/memory.py
+@@ -10,8 +10,9 @@
+ 
+ from __future__ import annotations
+ 
+ import asyncio
++import dataclasses
+ import logging
+ import re
+ from collections.abc import Awaitable, Callable
+ from pathlib import Path
+
+[0m
+Now I'll add the dataclass and update the function:
+[0m← [0mEdit EvoScientist/middleware/memory.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/middleware/memory.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/middleware/memory.py
++++ /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/middleware/memory.py
+@@ -617,31 +617,40 @@
+         """Middleware hook for injecting context before the async model handler."""
+         return await handler(await self.amodify_request(request))
+ 
+ 
++@dataclasses.dataclass
++class MemoryMiddlewareConfig:
++    """Configuration for :func:`create_memory_middleware`."""
++
++    memory_dir: str | None = None
++    workspace_dir: str | Path | None = None
++    max_inline_profile_chars: int = DEFAULT_MAX_INLINE_PROFILE_CHARS
++    source_type: MemorySourceType = MemorySourceType.TURN
++    source_agent: str = "EvoScientist"
++    enable_profile_memory: bool = True
++    enable_observation_memory: bool = True
++    enable_observation_tool: bool = True
++    memory_scheduler: MemoryScheduler | None = None
++
++
+ def create_memory_middleware(
+-    memory_dir: str | None = None,
+-    workspace_dir: str | Path | None = None,
+-    max_inline_profile_chars: int = DEFAULT_MAX_INLINE_PROFILE_CHARS,
+-    source_type: MemorySourceType = MemorySourceType.TURN,
+-    source_agent: str = "EvoScientist",
+-    enable_profile_memory: bool = True,
+-    enable_observation_memory: bool = True,
+-    enable_observation_tool: bool = True,
+-    memory_scheduler: MemoryScheduler | None = None,
++    config: MemoryMiddlewareConfig,
+ ) -> EvoMemoryMiddleware:
+     """Build profile-memory middleware, defaulting to the shared memories directory."""
+ 
+-    if memory_dir is None:
++    if config.memory_dir is None:
+         memory_dir = str(_paths.MEMORIES_DIR)
++    else:
++        memory_dir = config.memory_dir
+ 
+     return EvoMemoryMiddleware(
+         memory_dir=memory_dir,
+-        workspace_dir=workspace_dir,
+-        max_inline_profile_chars=max_inline_profile_chars,
+-        source_type=source_type,
+-        source_agent=source_agent,
+-        enable_profile_memory=enable_profile_memory,
+-        enable_observation_memory=enable_observation_memory,
+-        enable_observation_tool=enable_observation_tool,
+-        memory_scheduler=memory_scheduler,
++        workspace_dir=config.workspace_dir,
++        max_inline_profile_chars=config.max_inline_profile_chars,
++        source_type=config.source_type,
++        source_agent=config.source_agent,
++        enable_profile_memory=config.enable_profile_memory,
++        enable_observation_memory=config.enable_observation_memory,
++        enable_observation_tool=config.enable_observation_tool,
++        memory_scheduler=config.memory_scheduler,
+     )
+
+[0m
+[0m# [0mTodos
+[✓] Create MemoryMiddlewareConfig dataclass in memory.py
+[✓] Update create_memory_middleware to accept config dataclass
+[•] Update all call sites in production code (EvoScientist.py, memory_worker.py)
+[ ] Update all call sites in test files
+[ ] Verify no remaining references to old signature
+[0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [limit=25, offset=346][0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [limit=20, offset=938][0m
+[0m→ [0mRead EvoScientist/memory/agents/memory_worker.py[90m [limit=20, offset=445][0m
+[0m
+[0m← [0mEdit EvoScientist/EvoScientist.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/EvoScientist.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/EvoScientist.py
++++ /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/EvoScientist.py
+@@ -345,18 +345,20 @@
+ for sa in subs:
+     name = str(sa.get("name") or "sub-agent")
+     source_type = MemorySourceType.SUBAGENT
+     memory_middleware = create_memory_middleware(
+-        memory_dir,
+-        workspace_dir=workspace_dir,
+-        source_type=source_type,
+-        source_agent=name,
+-        enable_profile_memory=memory_controls.profile_enabled,
+-        enable_observation_memory=memory_controls.observations_enabled,
+-        enable_observation_tool=memory_controls.observation_tool_enabled(
+-            MemoryObservationTarget.AGENT
+-        ),
+-        memory_scheduler=memory_scheduler,
++        MemoryMiddlewareConfig(
++            memory_dir=memory_dir,
++            workspace_dir=workspace_dir,
++            source_type=source_type,
++            source_agent=name,
++            enable_profile_memory=memory_controls.profile_enabled,
++            enable_observation_memory=memory_controls.observations_enabled,
++            enable_observation_tool=memory_controls.observation_tool_enabled(
++                MemoryObservationTarget.AGENT
++            ),
++            memory_scheduler=memory_scheduler,
++        )
+     )
+     middleware = [
+         # Outermost — catches provider-SDK exceptions from the
+         # model call (including inner middlewares) and normalizes
+
+[0m
+[0m✱ [0mGrep "from.*middleware.*memory.*import|import.*MemoryMiddlewareConfig"[90m in EvoScientist/EvoScientist.py · 2 matches[0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [limit=20, offset=329][0m
+[0m→ [0mRead EvoScientist/middleware/__init__.py
+Let me update the second call site in EvoScientist.py and also the memory_worker.py call:
+[0m
+[0m← [0mEdit EvoScientist/EvoScientist.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/EvoScientist.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/EvoScientist.py
++++ /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/EvoScientist.py
+@@ -940,18 +940,20 @@
+ # ``ModelFallbackMiddleware``: a configurable.model override sets the
+ # PRIMARY model only, leaving the fallback chain free to try its own
+ # alternatives instead of re-overriding every retry to the same model.
+ memory_middleware = create_memory_middleware(
+-    memory_dir,
+-    workspace_dir=workspace_dir,
+-    source_type=source_type,
+-    source_agent=memory_source_agent,
+-    enable_profile_memory=memory_controls.profile_enabled,
+-    enable_observation_memory=memory_controls.observations_enabled,
+-    enable_observation_tool=memory_controls.observation_tool_enabled(
+-        MemoryObservationTarget.AGENT
+-    ),
+-    memory_scheduler=memory_scheduler,
++    MemoryMiddlewareConfig(
++        memory_dir=memory_dir,
++        workspace_dir=workspace_dir,
++        source_type=source_type,
++        source_agent=memory_source_agent,
++        enable_profile_memory=memory_controls.profile_enabled,
++        enable_observation_memory=memory_controls.observations_enabled,
++        enable_observation_tool=memory_controls.observation_tool_enabled(
++            MemoryObservationTarget.AGENT
++        ),
++        memory_scheduler=memory_scheduler,
++    )
+ )
+ # Main-agent tool selection may use the auxiliary model; async sub-agents
+ # keep the main model (they do real work, not a one-off helper call).
+ # context_editing stays on the main model — its model only sizes the
+
+[0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [limit=30, offset=895][0m
+I need to add `MemoryMiddlewareConfig` to both import blocks in EvoScientist.py and to the memory_worker.py import. Let me also update the `__init__.py`:
+[0m
+[0m← [0mEdit EvoScientist/EvoScientist.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/EvoScientist.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/EvoScientist.py
++++ /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/EvoScientist.py
+@@ -328,8 +328,9 @@
+ """
+ from .middleware import (
+     ContextOverflowMapperMiddleware,
+     ErrorNormalizationMiddleware,
++    MemoryMiddlewareConfig,
+     ToolErrorHandlerMiddleware,
+     ToolHistoryRepairMiddleware,
+     create_context_editing_middleware,
+     create_memory_lifecycle_middleware,
+
+[0m
+[0m← [0mEdit EvoScientist/EvoScientist.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/EvoScientist.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/EvoScientist.py
++++ /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/EvoScientist.py
+@@ -899,8 +899,9 @@
+ from .middleware import (
+     ConfigurableModelMiddleware,
+     ContextOverflowMapperMiddleware,
+     ErrorNormalizationMiddleware,
++    MemoryMiddlewareConfig,
+     ModelFallbackMiddleware,
+     ToolErrorHandlerMiddleware,
+     ToolHistoryRepairMiddleware,
+     create_active_team_middleware,
+
+[0m
+[0m← [0mEdit EvoScientist/memory/agents/memory_worker.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/memory/agents/memory_worker.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/memory/agents/memory_worker.py
++++ /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/memory/agents/memory_worker.py
+@@ -428,9 +428,9 @@
+     enable_observation_memory: bool = True,
+ ):
+     """Build middleware for memory workers, excluding task execution tools."""
+     from ...middleware.error_normalization import ErrorNormalizationMiddleware
+-    from ...middleware.memory import create_memory_middleware
++    from ...middleware.memory import MemoryMiddlewareConfig, create_memory_middleware
+ 
+     memory_controls = MemoryControls(
+         profile_enabled=enable_profile_memory,
+         observations_enabled=enable_observation_memory,
+@@ -445,15 +445,17 @@
+         # auxiliary model call before any inner middleware sees them.
+         ErrorNormalizationMiddleware(),
+         *memory_agent_middleware(
+             create_memory_middleware(
+-                str(memory_dir),
+-                workspace_dir=workspace_dir,
+-                source_type=source_type,
+-                source_agent=_memory_worker_agent_name(source_type),
+-                enable_profile_memory=enable_profile_memory,
+-                enable_observation_memory=enable_observation_memory,
+-                enable_observation_tool=enable_observation_tool,
++                MemoryMiddlewareConfig(
++                    memory_dir=str(memory_dir),
++                    workspace_dir=workspace_dir,
++                    source_type=source_type,
++                    source_agent=_memory_worker_agent_name(source_type),
++                    enable_profile_memory=enable_profile_memory,
++                    enable_observation_memory=enable_observation_memory,
++                    enable_observation_tool=enable_observation_tool,
++                )
+             ),
+             excluded_tools=_MEMORY_WORKER_EXCLUDED_TOOLS,
+         ),
+     ]
+
+[0m
+[0m← [0mEdit EvoScientist/middleware/__init__.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/middleware/__init__.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/middleware/__init__.py
++++ /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/middleware/__init__.py
+@@ -21,8 +21,9 @@
+ from .context_overflow import ContextOverflowMapperMiddleware
+ from .error_normalization import ErrorNormalizationMiddleware
+ from .memory import (
+     EvoMemoryMiddleware,
++    MemoryMiddlewareConfig,
+     create_memory_middleware,
+ )
+ from .memory_lifecycle import (
+     EvoMemoryLifecycleMiddleware,
+
+[0m
+[0m← [0mEdit EvoScientist/middleware/__init__.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/middleware/__init__.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/middleware/__init__.py
++++ /tmp/py-smell-9qeo5gm1/worktree/EvoScientist/middleware/__init__.py
+@@ -69,5 +69,6 @@
+     "create_tool_selector_middleware",
+     "default_memory_scheduler",
+     "disable_thinking",
+     "load_fallback_chain",
++    "MemoryMiddlewareConfig",
+ ]
+
+[0m
+[0m# [0mTodos
+[✓] Create MemoryMiddlewareConfig dataclass in memory.py
+[✓] Update create_memory_middleware to accept config dataclass
+[✓] Update all call sites in production code (EvoScientist.py, memory_worker.py)
+[•] Update all call sites in test files
+[ ] Verify no remaining references to old signature
+[0m
+Now let me update the test files. First, let me look at the test patterns more carefully:
+[0m→ [0mRead tests/test_profile_memory_middleware.py[90m [limit=30, offset=255][0m
+[0m→ [0mRead tests/test_profile_memory_middleware.py[90m [limit=60, offset=90][0m
+[0m→ [0mRead tests/test_profile_memory_middleware.py[90m [limit=30, offset=195][0m
+[0m→ [0mRead tests/test_profile_memory_middleware.py[90m [limit=30, offset=56][0m
+Let me read the remaining test call sites:
+[0m→ [0mRead tests/test_profile_memory_middleware.py[90m [limit=80, offset=355][0m
+[0m→ [0mRead tests/test_profile_memory_middleware.py[90m [limit=80, offset=455][0m
+[0m→ [0mRead tests/test_profile_memory_middleware.py[90m [limit=80, offset=580][0m
+[0m→ [0mRead tests/test_profile_memory_middleware.py[90m [limit=40, offset=660][0m
+[0m→ [0mRead tests/test_profile_memory_middleware.py[90m [limit=50, offset=700][0m
+[0m→ [0mRead tests/test_observation_memory.py[90m [limit=50, offset=1450][0m
+[0m→ [0mRead tests/test_observation_memory.py[90m [limit=50, offset=1410][0m
+[0m→ [0mRead tests/test_observation_memory.py[90m [limit=40, offset=1380][0m
+[0m→ [0mRead tests/test_observation_memory.py[90m [limit=30, offset=1333][0m
+I'll now update all test call sites. Let me start with `test_profile_memory_middleware.py`:
+[0m
+[0m← [0mEdit tests/test_profile_memory_middleware.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+@@ -56,9 +56,9 @@
+ workspace = tmp_path / "workspace"
+ workspace.mkdir()
+ monkeypatch.setattr(paths, "WORKSPACE_ROOT", workspace)
+ 
+-middleware = memory_module.create_memory_middleware(str(memories))
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(memory_dir=str(memories)))
+ middleware.modify_request(_request())
+ 
+ assert (
+     memories / "profile" / "projects" / middleware.project_id / "PROJECT_PROFILE.md"
+@@ -203,9 +203,9 @@
+     ),
+     encoding="utf-8",
+ )
+ 
+-middleware = memory_module.create_memory_middleware(str(memories))
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(memory_dir=str(memories)))
+ indexed = {
+     document.observation_id: (
+         document.memory_type,
+         document.scope,
+@@ -365,9 +365,9 @@
+ monkeypatch.setattr(
+     memory_module, "build_observation_index_context", _counting_build
+ )
+ 
+-middleware = memory_module.create_memory_middleware(str(memories))
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(memory_dir=str(memories)))
+ 
+ # Construction must not read the observation store ...
+ assert calls == []
+ assert middleware._observation_index_context == ""
+@@ -479,9 +479,9 @@
+ 
+ async def _handler(request):
+     return request
+ 
+-middleware = memory_module.create_memory_middleware(str(memories))
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(memory_dir=str(memories)))
+ await middleware.awrap_model_call(_request(), _handler)
+ 
+ assert (memories / "profile" / "USER_PROFILE.md").exists()
+ 
+@@ -496,9 +496,9 @@
+     memory_module.EvoMemoryMiddleware,
+     "_write_text",
+     lambda _self, _path, _content: False,
+ )
+-middleware = memory_module.create_memory_middleware(str(memories))
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(memory_dir=str(memories)))
+ 
+ middleware.modify_request(_request())
+ 
+ assert not (memories / "profile" / "USER_PROFILE.md").exists()
+@@ -517,9 +517,9 @@
+ soul_path = profile_dir / "SOUL.md"
+ original_bytes = b"\xff\xfe\xfa existing profile bytes"
+ soul_path.write_bytes(original_bytes)
+ 
+-middleware = memory_module.create_memory_middleware(str(memories))
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(memory_dir=str(memories)))
+ middleware.modify_request(_request())
+ 
+ assert soul_path.read_bytes() == original_bytes
+ 
+@@ -531,9 +531,9 @@
+ workspace = tmp_path / "workspace"
+ workspace.mkdir()
+ monkeypatch.setattr(paths, "WORKSPACE_ROOT", workspace)
+ 
+-middleware = memory_module.create_memory_middleware(str(memories))
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(memory_dir=str(memories)))
+ middleware.modify_request(_request())
+ user_profile = memories / "profile" / "USER_PROFILE.md"
+ user_profile.write_text(
+     user_profile.read_text(encoding="utf-8")
+@@ -592,9 +592,9 @@
+     ),
+     encoding="utf-8",
+ )
+ 
+-middleware = memory_module.create_memory_middleware(str(memories))
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(memory_dir=str(memories)))
+ middleware.modify_request(_request())
+ middleware.modify_request(_request())
+ 
+ user_profile = (memories / "profile" / "USER_PROFILE.md").read_text(
+@@ -622,9 +622,9 @@
+ monkeypatch.setattr(paths, "WORKSPACE_ROOT", workspace)
+ legacy_path = memories / "MEMORY.md"
+ legacy_path.write_text("  \n\n", encoding="utf-8")
+ 
+-middleware = memory_module.create_memory_middleware(str(memories))
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(memory_dir=str(memories)))
+ middleware.modify_request(_request())
+ 
+ assert not legacy_path.exists()
+ 
+@@ -705,9 +705,9 @@
+     ),
+     encoding="utf-8",
+ )
+ 
+-middleware = memory_module.create_memory_middleware(str(memories))
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(memory_dir=str(memories)))
+ middleware.modify_request(_request())
+ 
+ user_profile = (memories / "profile" / "USER_PROFILE.md").read_text(
+     encoding="utf-8"
+@@ -744,9 +744,9 @@
+     ),
+     encoding="utf-8",
+ )
+ 
+-middleware = memory_module.create_memory_middleware(str(memories))
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(memory_dir=str(memories)))
+ middleware.modify_request(_request())
+ 
+ migrated_profile_text = "\n".join(_profile_texts(memories))
+ assert "(unknown)" not in migrated_profile_text
+
+[0m
+[0m→ [0mRead tests/test_profile_memory_middleware.py[90m [limit=5, offset=260][0m
+[0m
+[0m← [0mEdit tests/test_profile_memory_middleware.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+@@ -259,9 +259,9 @@
+ memories = tmp_path / "memories"
+ workspace = tmp_path / "workspace"
+ workspace.mkdir()
+ monkeypatch.setattr(paths, "WORKSPACE_ROOT", workspace)
+-memory_module.create_memory_middleware(str(memories))
++memory_module.create_memory_middleware(MemoryMiddlewareConfig(memory_dir=str(memories)))
+ record_observation_file(
+     memory_dir=memories,
+     project_id=_path_project_id(workspace),
+     memory_type=MemoryType.PROCEDURAL,
+
+[0m
+Now update the call sites with additional arguments:
+[0m← [0mEdit tests/test_profile_memory_middleware.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+@@ -96,12 +96,12 @@
+ workspace = tmp_path / "workspace"
+ workspace.mkdir()
+ monkeypatch.setattr(paths, "WORKSPACE_ROOT", workspace)
+ 
+-middleware = memory_module.create_memory_middleware(
+-    str(memories),
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(
++    memory_dir=str(memories),
+     enable_observation_tool=False,
+-)
++))
+ middleware.modify_request(_request())
+ 
+ assert _sorted_tool_names(middleware) == [
+     "read_memory",
+
+[0m
+[0m← [0mEdit tests/test_profile_memory_middleware.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+@@ -115,13 +115,13 @@
+ workspace = tmp_path / "workspace"
+ workspace.mkdir()
+ monkeypatch.setattr(paths, "WORKSPACE_ROOT", workspace)
+ 
+-middleware = memory_module.create_memory_middleware(
+-    str(memories),
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(
++    memory_dir=str(memories),
+     enable_profile_memory=False,
+     enable_observation_memory=False,
+-)
++))
+ request = _request()
+ modified = middleware.modify_request(request)
+ 
+ assert modified is request
+
+[0m
+[0m← [0mEdit tests/test_profile_memory_middleware.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+@@ -135,14 +135,14 @@
+ workspace = tmp_path / "workspace"
+ workspace.mkdir()
+ monkeypatch.setattr(paths, "WORKSPACE_ROOT", workspace)
+ 
+-middleware = memory_module.create_memory_middleware(
+-    str(memories),
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(
++    memory_dir=str(memories),
+     enable_profile_memory=False,
+     enable_observation_memory=True,
+     enable_observation_tool=False,
+-)
++))
+ modified = middleware.modify_request(_request())
+ content = str(modified.system_message.content)
+ 
+ assert _sorted_tool_names(middleware) == [
+
+[0m
+[0m← [0mEdit tests/test_profile_memory_middleware.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+@@ -426,14 +426,14 @@
+ 
+ store._file_parse_cache.clear()
+ store._cached_max_files = None
+ 
+-middleware_a = memory_module.create_memory_middleware(
+-    str(memories), workspace_dir=workspace
++middleware_a = memory_module.create_memory_middleware(MemoryMiddlewareConfig(
++    memory_dir=str(memories), workspace_dir=workspace
++))
++middleware_b = memory_module.create_memory_middleware(MemoryMiddlewareConfig(
++    memory_dir=str(memories), workspace_dir=workspace
+ )
+-middleware_b = memory_module.create_memory_middleware(
+-    str(memories), workspace_dir=workspace
+-)
+ 
+ # First middleware's model call parses the store and warms the cache.
+ modified_a = middleware_a.modify_request(_request())
+ assert "Shared observation for both middlewares." in str(
+
+[0m
+[0m← [0mEdit tests/test_profile_memory_middleware.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+@@ -459,11 +459,11 @@
+ workspace = tmp_path / "workspace"
+ workspace.mkdir()
+ monkeypatch.setattr(paths, "WORKSPACE_ROOT", workspace)
+ 
+-middleware = memory_module.create_memory_middleware(
+-    str(memories), max_inline_profile_chars=10
+-)
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(
++    memory_dir=str(memories), max_inline_profile_chars=10
++))
+ middleware.modify_request(_request())
+ records = middleware._read_profile_records()
+ 
+ assert middleware._profile_context_from_records(records) == (
+
+[0m
+[0m← [0mEdit tests/test_profile_memory_middleware.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+@@ -638,11 +638,11 @@
+ global_workspace.mkdir()
+ active_workspace.mkdir()
+ monkeypatch.setattr(paths, "WORKSPACE_ROOT", global_workspace)
+ 
+-middleware = memory_module.create_memory_middleware(
+-    str(memories), workspace_dir=str(active_workspace)
+-)
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(
++    memory_dir=str(memories), workspace_dir=str(active_workspace)
++))
+ middleware.modify_request(_request())
+ 
+ expected_project_id = _path_project_id(active_workspace)
+ wrong_project_id = _path_project_id(global_workspace)
+
+[0m
+[0m← [0mEdit tests/test_profile_memory_middleware.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+@@ -668,11 +668,11 @@
+     return "P-cached-project"
+ 
+ monkeypatch.setattr(memory_module, "resolve_project_id", resolve_project_id)
+ 
+-middleware = memory_module.create_memory_middleware(
+-    str(memories), workspace_dir=str(workspace), max_inline_profile_chars=10
+-)
++middleware = memory_module.create_memory_middleware(MemoryMiddlewareConfig(
++    memory_dir=str(memories), workspace_dir=str(workspace), max_inline_profile_chars=10
++))
+ middleware.modify_request(_request())
+ await middleware.amodify_request(_request())
+ 
+ assert calls == [workspace]
+
+[0m
+Now let me check for any remaining old-style calls in that test file, and then update test_observation_memory.py:
+[0m✱ [0mGrep "create_memory_middleware\("[90m in tests/test_profile_memory_middleware.py · 25 matches[0m
+All 20 call sites in `test_profile_memory_middleware.py` are updated. Now update `test_observation_memory.py`:
+[0m→ [0mRead tests/test_observation_memory.py[90m [limit=12, offset=1388][0m
+[0m→ [0mRead tests/test_observation_memory.py[90m [limit=15, offset=1413][0m
+[0m→ [0mRead tests/test_observation_memory.py[90m [limit=15, offset=1455][0m
+[0m→ [0mRead tests/test_observation_memory.py[90m [limit=10, offset=1337][0m
+[0m→ [0mRead tests/test_observation_memory.py[90m [limit=15, offset=1486][0m
+[0m
+[0m← [0mEdit tests/test_observation_memory.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+@@ -1333,18 +1333,18 @@
+     assert hits == []
+ 
+ 
+ def test_record_observation_tool_can_use_worker_config_source(tmp_path):
+-    from EvoScientist.middleware.memory import create_memory_middleware
++    from EvoScientist.middleware.memory import MemoryMiddlewareConfig, create_memory_middleware
+ 
+     workspace = tmp_path / "workspace"
+     workspace.mkdir()
+-    middleware = create_memory_middleware(
+-        str(tmp_path / "memories"),
++    middleware = create_memory_middleware(MemoryMiddlewareConfig(
++        memory_dir=str(tmp_path / "memories"),
+         workspace_dir=workspace,
+         source_type=MemorySourceType.SUBAGENT,
+         source_agent="evomemory-subagent-worker",
+-    )
++    ))
+     tool = _tool_by_name(middleware.tools, "record_observation")
+     payload = _record_observation_payload(
+         tool,
+         runtime=_tool_runtime(
+
+[0m
+[0m← [0mEdit tests/test_observation_memory.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+@@ -1384,9 +1384,9 @@
+     }
+ 
+ 
+ def test_record_observation_tool_schema_hides_runtime(tmp_path):
+-    from EvoScientist.middleware.memory import create_memory_middleware
++    from EvoScientist.middleware.memory import MemoryMiddlewareConfig, create_memory_middleware
+ 
+     workspace = tmp_path / "workspace"
+     workspace.mkdir()
+     middleware = create_memory_middleware(
+@@ -1409,9 +1409,9 @@
+     ]
+ 
+ 
+ def test_record_observation_tool_keeps_injected_runtime_through_validation(tmp_path):
+-    from EvoScientist.middleware.memory import create_memory_middleware
++    from EvoScientist.middleware.memory import MemoryMiddlewareConfig, create_memory_middleware
+ 
+     workspace = tmp_path / "workspace"
+     workspace.mkdir()
+     middleware = create_memory_middleware(
+@@ -1451,9 +1451,9 @@
+     }
+ 
+ 
+ def test_record_observation_tool_skips_without_runtime_thread_id(tmp_path):
+-    from EvoScientist.middleware.memory import create_memory_middleware
++    from EvoScientist.middleware.memory import MemoryMiddlewareConfig, create_memory_middleware
+ 
+     workspace = tmp_path / "workspace"
+     workspace.mkdir()
+     launched: list[memory_scheduler.ObservationLinkerContext] = []
+@@ -1482,9 +1482,9 @@
+     assert list((tmp_path / "memories").glob("observations/**/*.md")) == []
+ 
+ 
+ def test_direct_record_observation_queues_linking_until_worker_finish(tmp_path):
+-    from EvoScientist.middleware.memory import create_memory_middleware
++    from EvoScientist.middleware.memory import MemoryMiddlewareConfig, create_memory_middleware
+ 
+     memory_dir = tmp_path / "memories"
+     workspace = tmp_path / "workspace"
+     workspace.mkdir()
+
+[0m
+Now update each function call:
+[0m← [0mEdit tests/test_observation_memory.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+@@ -1388,12 +1388,12 @@
+ from EvoScientist.middleware.memory import MemoryMiddlewareConfig, create_memory_middleware
+ 
+ workspace = tmp_path / "workspace"
+ workspace.mkdir()
+-middleware = create_memory_middleware(
+-    str(tmp_path / "memories"),
++middleware = create_memory_middleware(MemoryMiddlewareConfig(
++    memory_dir=str(tmp_path / "memories"),
+     workspace_dir=workspace,
+-)
++))
+ 
+ tool = _tool_by_name(middleware.tools, "record_observation")
+ assert "runtime" in tool.get_input_schema().model_fields
+ schema = tool.tool_call_schema
+
+[0m
+[0m← [0mEdit tests/test_observation_memory.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+@@ -1393,23 +1393,9 @@
+         memory_dir=str(tmp_path / "memories"),
+         workspace_dir=workspace,
+     ))
+ 
+-    tool = _tool_by_name(middleware.tools, "record_observation")
+-    assert "runtime" in tool.get_input_schema().model_fields
+-    schema = tool.tool_call_schema
+-    assert isinstance(schema, type)
+-    assert issubclass(schema, BaseModel)
+-    assert sorted(schema.model_json_schema()["properties"]) == [
+-        "evidence",
+-        "memory_type",
+-        "observation",
+-        "scope",
+-        "summary",
+-        "why_it_matters",
+-    ]
+ 
+-
+ def test_record_observation_tool_keeps_injected_runtime_through_validation(tmp_path):
+     from EvoScientist.middleware.memory import MemoryMiddlewareConfig, create_memory_middleware
+ 
+     workspace = tmp_path / "workspace"
+
+[0m
+[0m→ [0mRead tests/test_observation_memory.py[90m [limit=30, offset=1387][0m
+I accidentally removed some lines. Let me fix that:
+[0m
+[0m← [0mEdit tests/test_observation_memory.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+@@ -1393,9 +1393,23 @@
+         memory_dir=str(tmp_path / "memories"),
+         workspace_dir=workspace,
+     ))
+ 
++    tool = _tool_by_name(middleware.tools, "record_observation")
++    assert "runtime" in tool.get_input_schema().model_fields
++    schema = tool.tool_call_schema
++    assert isinstance(schema, type)
++    assert issubclass(schema, BaseModel)
++    assert sorted(schema.model_json_schema()["properties"]) == [
++        "evidence",
++        "memory_type",
++        "observation",
++        "scope",
++        "summary",
++        "why_it_matters",
++    ]
+ 
++
+ def test_record_observation_tool_keeps_injected_runtime_through_validation(tmp_path):
+     from EvoScientist.middleware.memory import MemoryMiddlewareConfig, create_memory_middleware
+ 
+     workspace = tmp_path / "workspace"
+
+[0m
+Now update the remaining 3 call sites:
+[0m← [0mEdit tests/test_observation_memory.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+@@ -1413,14 +1413,14 @@
+ from EvoScientist.middleware.memory import MemoryMiddlewareConfig, create_memory_middleware
+ 
+ workspace = tmp_path / "workspace"
+ workspace.mkdir()
+-middleware = create_memory_middleware(
+-    str(tmp_path / "memories"),
++middleware = create_memory_middleware(MemoryMiddlewareConfig(
++    memory_dir=str(tmp_path / "memories"),
+     workspace_dir=workspace,
+     source_type=MemorySourceType.TURN,
+     source_agent="EvoScientist",
+-)
++))
+ tool = _tool_by_name(middleware.tools, "record_observation")
+ payload = _record_observation_payload(
+     tool,
+     runtime=_tool_runtime(
+
+[0m
+[0m← [0mEdit tests/test_observation_memory.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+@@ -1457,13 +1457,13 @@
+ workspace = tmp_path / "workspace"
+ workspace.mkdir()
+ launched: list[memory_scheduler.ObservationLinkerContext] = []
+ coordinator = memory_scheduler.MemoryScheduler(launch_linker=launched.append)
+-middleware = create_memory_middleware(
+-    str(tmp_path / "memories"),
++middleware = create_memory_middleware(MemoryMiddlewareConfig(
++    memory_dir=str(tmp_path / "memories"),
+     workspace_dir=workspace,
+     memory_scheduler=coordinator,
+-)
++))
+ tool = _tool_by_name(middleware.tools, "record_observation")
+ 
+ payload = _record_observation_payload(
+     tool,
+
+[0m
+[0m✱ [0mGrep "create_memory_middleware\($"[90m in tests/test_observation_memory.py · 1 match[0m
+[0m→ [0mRead tests/test_observation_memory.py[90m [limit=15, offset=1490][0m
+[0m
+[0m← [0mEdit tests/test_observation_memory.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_observation_memory.py
+@@ -1489,13 +1489,13 @@
+ workspace = tmp_path / "workspace"
+ workspace.mkdir()
+ launched: list[memory_scheduler.ObservationLinkerContext] = []
+ coordinator = memory_scheduler.MemoryScheduler(launch_linker=launched.append)
+-middleware = create_memory_middleware(
+-    str(memory_dir),
++middleware = create_memory_middleware(MemoryMiddlewareConfig(
++    memory_dir=str(memory_dir),
+     workspace_dir=workspace,
+     memory_scheduler=coordinator,
+-)
++))
+ tool = _tool_by_name(middleware.tools, "record_observation")
+ 
+ payload = _record_observation_payload(
+     tool,
+
+[0m
+[0m# [0mTodos
+[✓] Create MemoryMiddlewareConfig dataclass in memory.py
+[✓] Update create_memory_middleware to accept config dataclass
+[✓] Update all call sites in production code (EvoScientist.py, memory_worker.py)
+[✓] Update all call sites in test files
+[•] Verify no remaining references to old signature
+[0m
+[0m✱ [0mGrep "create_memory_middleware\("[90m in . · 29 matches[0m
+All call sites are updated. Let me verify the production code call sites look correct:
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [limit=20, offset=346][0m
+[0m→ [0mRead EvoScientist/EvoScientist.py[90m [limit=20, offset=940][0m
+[0m→ [0mRead EvoScientist/memory/agents/memory_worker.py[90m [limit=25, offset=430][0m
+Everything looks correct. Let me verify the Python syntax is valid:
+[0m
+[0m$ [0mpython3 -m py_compile EvoScientist/middleware/memory.py && python3 -m py_compile EvoScientist/middleware/__init__.py && python3 -m py_compile EvoScientist/EvoScientist.py && python3 -m py_compile EvoScientist/memory/agents/memory_worker.py && echo "Syntax OK"
+Syntax OK
+[0m
+[0m$ [0mpython3 -m py_compile tests/test_profile_memory_middleware.py && python3 -m py_compile tests/test_observation_memory.py && echo "Test syntax OK"
+File "tests/test_profile_memory_middleware.py", line 433
+    middleware_b = memory_module.create_memory_middleware(MemoryMiddlewareConfig(
+                                                         ^
+SyntaxError: '(' was never closed
+[0m
+[0m→ [0mRead tests/test_profile_memory_middleware.py[90m [limit=10, offset=430][0m
+[0m
+[0m← [0mEdit tests/test_profile_memory_middleware.py
+Index: /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+===================================================================
+--- /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
++++ /tmp/py-smell-9qeo5gm1/worktree/tests/test_profile_memory_middleware.py
+@@ -431,9 +431,9 @@
+     memory_dir=str(memories), workspace_dir=workspace
+ ))
+ middleware_b = memory_module.create_memory_middleware(MemoryMiddlewareConfig(
+     memory_dir=str(memories), workspace_dir=workspace
+-)
++))
+ 
+ # First middleware's model call parses the store and warms the cache.
+ modified_a = middleware_a.modify_request(_request())
+ assert "Shared observation for both middlewares." in str(
+
+[0m
+[0m$ [0mpython3 -m py_compile tests/test_profile_memory_middleware.py && python3 -m py_compile tests/test_observation_memory.py && echo "Test syntax OK"
+Test syntax OK
+[0m
+All syntax is valid. Let me run the relevant tests to verify behavior is preserved:
+[0m$ [0mpython3 -m pytest tests/test_profile_memory_middleware.py -x -q --tb=short 2>&1 | tail -20
+tests/test_profile_memory_middleware.py:9: in <module>
+    import EvoScientist.middleware.memory as memory_module
+EvoScientist/middleware/__init__.py:15: in <module>
+    from .code_interpreter import create_code_interpreter_middleware
+EvoScientist/middleware/code_interpreter.py:38: in <module>
+    from langchain_quickjs import CodeInterpreterMiddleware
+/app/.venv/lib/python3.12/site-packages/langchain_quickjs/__init__.py:11: in <module>
+    from langchain_quickjs.middleware import CodeInterpreterMiddleware
+/app/.venv/lib/python3.12/site-packages/langchain_quickjs/middleware.py:10: in <module>
+    from deepagents.backends import BackendConsumer, StateBackend
+/app/.venv/lib/python3.12/site-packages/deepagents/__init__.py:4: in <module>
+    from deepagents.graph import (
+/app/.venv/lib/python3.12/site-packages/deepagents/graph.py:13: in <module>
+    from langchain.agents.middleware import HumanInTheLoopMiddleware, InterruptOnConfig, ModelRefusalMiddleware
+E   ImportError: cannot import name 'ModelRefusalMiddleware' from 'langchain.agents.middleware' (/app/.venv/lib/python3.12/site-packages/langchain/agents/middleware/__init__.py)
+=========================== short test summary info ============================
+ERROR tests/test_profile_memory_middleware.py
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.37s
+[0m
+That's a pre-existing environment dependency issue (unrelated to my changes). Let me verify our module imports correctly in isolation:
+[0m$ [0mpython3 -c "from EvoScientist.middleware.memory import MemoryMiddlewareConfig, create_memory_middleware; print('Import OK'); c = MemoryMiddlewareConfig(); print('Config fields:', [f.name for f in dataclasses.fields(c)])"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/tmp/py-smell-9qeo5gm1/worktree/EvoScientist/middleware/__init__.py", line 15, in <module>
+    from .code_interpreter import create_code_interpreter_middleware
+  File "/tmp/py-smell-9qeo5gm1/worktree/EvoScientist/middleware/code_interpreter.py", line 38, in <module>
+    from langchain_quickjs import CodeInterpreterMiddleware
+  File "/app/.venv/lib/python3.12/site-packages/langchain_quickjs/__init__.py", line 11, in <module>
+    from langchain_quickjs.middleware import CodeInterpreterMiddleware
+  File "/app/.venv/lib/python3.12/site-packages/langchain_quickjs/middleware.py", line 10, in <module>
+    from deepagents.backends import BackendConsumer, StateBackend
+  File "/app/.venv/lib/python3.12/site-packages/deepagents/__init__.py", line 4, in <module>
+    from deepagents.graph import (
+  File "/app/.venv/lib/python3.12/site-packages/deepagents/graph.py", line 13, in <module>
+    from langchain.agents.middleware import HumanInTheLoopMiddleware, InterruptOnConfig, ModelRefusalMiddleware
+ImportError: cannot import name 'ModelRefusalMiddleware' from 'langchain.agents.middleware' (/app/.venv/lib/python3.12/site-packages/langchain/agents/middleware/__init__.py). Did you mean: 'ModelRetryMiddleware'?
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('EvoScientist/middleware/memory.py').read()); print('memory.py: AST OK')" && python3 -c "import ast; ast.parse(open('EvoScientist/middleware/__init__.py').read()); print('__init__.py: AST OK')" && python3 -c "import ast; ast.parse(open('EvoScientist/EvoScientist.py').read()); print('EvoScientist.py: AST OK')" && python3 -c "import ast; ast.parse(open('EvoScientist/memory/agents/memory_worker.py').read()); print('memory_worker.py: AST OK')" && python3 -c "import ast; ast.parse(open('tests/test_profile_memory_middleware.py').read()); print('test_profile_memory_middleware.py: AST OK')" && python3 -c "import ast; ast.parse(open('tests/test_observation_memory.py').read()); print('test_observation_memory.py: AST OK')"
+memory.py: AST OK
+__init__.py: AST OK
+EvoScientist.py: AST OK
+memory_worker.py: AST OK
+test_profile_memory_middleware.py: AST OK
+test_observation_memory.py: AST OK
+[0m
+All ASTs valid. Let me do a final review of the refactored function:
+[0m→ [0mRead EvoScientist/middleware/memory.py[90m [limit=35, offset=617][0m
+[0m
+[0m# [0mTodos
+[✓] Create MemoryMiddlewareConfig dataclass in memory.py
+[✓] Update create_memory_middleware to accept config dataclass
+[✓] Update all call sites in production code (EvoScientist.py, memory_worker.py)
+[✓] Update all call sites in test files
+[✓] Verify no remaining references to old signature
+[0m
+Done. Here's a summary of the refactoring:
+
+**Problem:** `create_memory_middleware` had 9 parameters (exceeds max of 5).
+
+**Solution:** Introduced a `MemoryMiddlewareConfig` dataclass (`EvoScientist/middleware/memory.py:621-633`) to group all parameters, reducing `create_memory_middleware` to a single parameter (`config: MemoryMiddlewareConfig`).
+
+**Files changed:**
+- `EvoScientist/middleware/memory.py` — added `MemoryMiddlewareConfig` dataclass and `import dataclasses`; refactored `create_memory_middleware` to accept the config object
+- `EvoScientist/middleware/__init__.py` — exported `MemoryMiddlewareConfig`
+- `EvoScientist/EvoScientist.py` — updated both call sites to wrap args in `MemoryMiddlewareConfig(...)`
+- `EvoScientist/memory/agents/memory_worker.py` — updated call site
+- `tests/test_profile_memory_middleware.py` — updated all 20 call sites
+- `tests/test_observation_memory.py` — updated all 5 call sites

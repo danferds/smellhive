@@ -1,0 +1,51 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/llm/models.py
+The two long message chains are both `os.environ.get(...).strip()` patterns — 4 attribute accesses (`os` → `.environ` → `.get` → `.strip`). I'll break each into a local variable.
+[0m
+[0m← [0mEdit EvoScientist/llm/models.py
+Index: /tmp/py-smell-3gxzxd4q/worktree/EvoScientist/llm/models.py
+===================================================================
+--- /tmp/py-smell-3gxzxd4q/worktree/EvoScientist/llm/models.py
++++ /tmp/py-smell-3gxzxd4q/worktree/EvoScientist/llm/models.py
+@@ -78,9 +78,10 @@
+ 
+ 
+ def _resolve_codex_client_version() -> str:
+     """Resolve an explicit override or the newer of installed and minimum versions."""
+-    override = os.environ.get("EVOSCIENTIST_CODEX_CLIENT_VERSION", "").strip()
++    _raw = os.environ.get("EVOSCIENTIST_CODEX_CLIENT_VERSION", "")
++    override = _raw.strip()
+     if override:
+         return override
+ 
+     installed = _installed_codex_client_version()
+
+[0m
+[0m← [0mEdit EvoScientist/llm/models.py
+Index: /tmp/py-smell-3gxzxd4q/worktree/EvoScientist/llm/models.py
+===================================================================
+--- /tmp/py-smell-3gxzxd4q/worktree/EvoScientist/llm/models.py
++++ /tmp/py-smell-3gxzxd4q/worktree/EvoScientist/llm/models.py
+@@ -139,9 +139,10 @@
+   field (including many non-reasoning OpenAI-compatible APIs).
+ 
+ Explicit caller kwargs always win.
+ """
+-configured = os.environ.get("EVOSCIENTIST_REASONING_EFFORT", "").strip()
++_raw = os.environ.get("EVOSCIENTIST_REASONING_EFFORT", "")
++configured = _raw.strip()
+ short_model_id = model_id.rsplit("/", 1)[-1]
+ 
+ if provider == "dashscope" and short_model_id.startswith("qwen3.8-max"):
+     if "reasoning_effort" not in kwargs:
+
+[0m
+[0m→ [0mRead EvoScientist/llm/models.py[90m [offset=140, limit=5][0m
+[0m→ [0mRead EvoScientist/llm/models.py[90m [offset=80, limit=5][0m
+[0m
+[0m$ [0mcd /tmp/py-smell-3gxzxd4q/worktree && python -c "import ast; ast.parse(open('EvoScientist/llm/models.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Done. Both long message chains (`os.environ.get(...).strip()` at lines 82 and 143) are now split into a local variable assignment + `.strip()` call, reducing each chain from 4 attribute accesses to 2.

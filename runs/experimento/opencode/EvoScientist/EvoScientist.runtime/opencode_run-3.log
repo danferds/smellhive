@@ -1,0 +1,32 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead EvoScientist/runtime.py[90m [offset=335, limit=25][0m
+The empty catch block on lines 343-344 uses `except RuntimeError: pass`. I'll refactor it to avoid the empty exception handler by assigning the result and checking explicitly.
+[0m
+[0m← [0mEdit EvoScientist/runtime.py
+Index: /tmp/py-smell-8evrr96a/worktree/EvoScientist/runtime.py
+===================================================================
+--- /tmp/py-smell-8evrr96a/worktree/EvoScientist/runtime.py
++++ /tmp/py-smell-8evrr96a/worktree/EvoScientist/runtime.py
+@@ -338,12 +338,13 @@
+ ``on_submitted`` may retain the handle for cross-thread cancellation;
+ it runs after submission and before this method starts blocking.
+ """
+ try:
+-    asyncio.get_running_loop()
++    loop = asyncio.get_running_loop()
+ except RuntimeError:
+-    pass
+-else:
++    loop = None
++
++if loop is not None:
+     raise AsyncRuntimeError(
+         "run_sync() cannot block a running event loop; use "
+         "`await runtime.run_async(...)` instead"
+     )
+
+[0m
+[0m→ [0mRead EvoScientist/runtime.py[90m [limit=25, offset=335][0m
+Done. The empty `except RuntimeError: pass` block was replaced by assigning `loop = None` in the except clause, then checking `if loop is not None` to raise the error. Behavior is preserved.
