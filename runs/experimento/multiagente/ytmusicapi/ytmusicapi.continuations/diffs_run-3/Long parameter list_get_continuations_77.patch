@@ -1,0 +1,294 @@
+diff --git a/ytmusicapi/continuations.py b/ytmusicapi/continuations.py
+index 43fa948..916fdb2 100644
+--- a/ytmusicapi/continuations.py
++++ b/ytmusicapi/continuations.py
+@@ -1,4 +1,5 @@
+ from collections.abc import Callable
++from dataclasses import dataclass
+ from typing import Any, cast
+ 
+ from ytmusicapi.navigation import nav
+@@ -11,6 +12,18 @@ from ytmusicapi.type_alias import (
+     RequestFuncType,
+ )
+ 
++@dataclass(frozen=True)
++class ContinuationHandlers:
++    request_func: RequestFuncType
++    parse_func: ParseFuncType
++
++
++@dataclass(frozen=True)
++class ContinuationConfig:
++    ctoken_path: str = ""
++    additionalParams: str | None = None
++
++
+ CONTINUATION_TOKEN = ["continuationItemRenderer", "continuationEndpoint", "continuationCommand", "token"]
+ COMMAND_EXECUTOR_COMMANDS = [
+     "continuationItemRenderer",
+@@ -70,7 +83,7 @@ def get_reloadable_continuations(
+     """Reloadable continuations are a special case that only exists on the playlists page (suggestions)."""
+     additionalParams = get_reloadable_continuation_params(results)
+     return get_continuations(
+-        results, continuation_type, limit, request_func, parse_func, additionalParams=additionalParams
++        results, continuation_type, limit, ContinuationHandlers(request_func, parse_func), ContinuationConfig(additionalParams=additionalParams)
+     )
+ 
+ 
+@@ -78,10 +91,8 @@ def get_continuations(
+     results: JsonDict,
+     continuation_type: str,
+     limit: int | None,
+-    request_func: RequestFuncType,
+-    parse_func: ParseFuncType,
+-    ctoken_path: str = "",
+-    additionalParams: str | None = None,
++    handlers: ContinuationHandlers,
++    config: ContinuationConfig = ContinuationConfig(),
+ ) -> JsonList:
+     """
+ 
+@@ -90,22 +101,19 @@ def get_continuations(
+             determines which subkey will be used to navigate the continuation return data
+     :param limit: determines minimum of how many items to retrieve in total.
+             None to retrieve all items until no more continuations are returned
+-    :param request_func: the request func to use to get the continuations
+-    :param parse_func: the parse func to apply on the returned continuations
+-    :param ctoken_path: rarely used specifier applied to retrieve the ctoken ("next<ctoken_path>ContinuationData").
+-            Default empty string
+-    :param additionalParams: Optional additional params to pass to the request func. Default: use get_continuation_params
++    :param handlers: ContinuationHandlers with request_func and parse_func
++    :param config: ContinuationConfig with optional ctoken_path and additionalParams
+     :return: list of parsed continuation results
+     """
+     items: JsonList = []
+     while "continuations" in results and (limit is None or len(items) < limit):
+-        additional_params = additionalParams or get_continuation_params(results, ctoken_path)
+-        response = request_func(additional_params)
++        additional_params = config.additionalParams or get_continuation_params(results, config.ctoken_path)
++        response = handlers.request_func(additional_params)
+         if "continuationContents" in response:
+             results = response["continuationContents"][continuation_type]
+         else:
+             break
+-        contents = get_continuation_contents(results, parse_func)
++        contents = get_continuation_contents(results, handlers.parse_func)
+         if len(contents) == 0:
+             break
+         items.extend(contents)
+diff --git a/ytmusicapi/mixins/browsing.py b/ytmusicapi/mixins/browsing.py
+index 34dc6df..cbb45d0 100644
+--- a/ytmusicapi/mixins/browsing.py
++++ b/ytmusicapi/mixins/browsing.py
+@@ -3,6 +3,7 @@ import warnings
+ from typing import Any, Literal, overload
+ 
+ from ytmusicapi.continuations import (
++    ContinuationHandlers,
+     get_continuations,
+     get_reloadable_continuation_params,
+ )
+@@ -129,8 +130,7 @@ class BrowsingMixin(MixinProtocol):
+                     section_list,
+                     "sectionListContinuation",
+                     limit - len(home),
+-                    request_func,
+-                    parse_mixed_content,
++                    ContinuationHandlers(request_func, parse_mixed_content),
+                 )
+             )
+ 
+@@ -384,7 +384,12 @@ class BrowsingMixin(MixinProtocol):
+         if "continuations" in results:
+             remaining_limit = None if limit is None else (limit - len(albums))
+             albums.extend(
+-                get_continuations(results, "gridContinuation", remaining_limit, request_func, parse_func)
++                get_continuations(
++                    results,
++                    "gridContinuation",
++                    remaining_limit,
++                    ContinuationHandlers(request_func, parse_func),
++                )
+             )
+ 
+         return albums
+diff --git a/ytmusicapi/mixins/library.py b/ytmusicapi/mixins/library.py
+index 9c83760..a567570 100644
+--- a/ytmusicapi/mixins/library.py
++++ b/ytmusicapi/mixins/library.py
+@@ -52,7 +52,12 @@ class LibraryMixin(MixinProtocol):
+             parse_func: ParseFuncType = lambda contents: parse_content_list(contents, parse_playlist)
+             remaining_limit = None if limit is None else (limit - len(playlists))
+             playlists.extend(
+-                get_continuations(results, "gridContinuation", remaining_limit, request_func, parse_func)
++                get_continuations(
++                    results,
++                    "gridContinuation",
++                    remaining_limit,
++                    ContinuationHandlers(request_func, parse_func),
++                )
+             )
+ 
+         return playlists
+@@ -123,8 +128,9 @@ class LibraryMixin(MixinProtocol):
+                         results,
+                         "musicShelfContinuation",
+                         remaining_limit,
+-                        request_continuations_func,
+-                        parse_continuations_func,
++                        ContinuationHandlers(
++                            request_continuations_func, parse_continuations_func
++                        ),
+                     )
+                 )
+ 
+diff --git a/ytmusicapi/mixins/podcasts.py b/ytmusicapi/mixins/podcasts.py
+index 579a90d..7ead7d3 100644
+--- a/ytmusicapi/mixins/podcasts.py
++++ b/ytmusicapi/mixins/podcasts.py
+@@ -152,7 +152,10 @@ class PodcastsMixin(MixinProtocol):
+             remaining_limit = None if limit is None else (limit - len(episodes))
+             episodes.extend(
+                 get_continuations(
+-                    results, "musicShelfContinuation", remaining_limit, request_func, parse_func
++                    results,
++                    "musicShelfContinuation",
++                    remaining_limit,
++                    ContinuationHandlers(request_func, parse_func),
+                 )
+             )
+ 
+diff --git a/ytmusicapi/mixins/search.py b/ytmusicapi/mixins/search.py
+index 657e2eb..a78b25c 100644
+--- a/ytmusicapi/mixins/search.py
++++ b/ytmusicapi/mixins/search.py
+@@ -1,6 +1,6 @@
+ from typing import Literal
+ 
+-from ytmusicapi.continuations import get_continuations
++from ytmusicapi.continuations import ContinuationHandlers, get_continuations
+ from ytmusicapi.exceptions import YTMusicUserError
+ from ytmusicapi.mixins._protocol import MixinProtocol
+ from ytmusicapi.navigation import MRLIR
+@@ -292,8 +292,7 @@ class SearchMixin(MixinProtocol):
+                         res["musicShelfRenderer"],
+                         "musicShelfContinuation",
+                         limit - len(search_results),
+-                        request_func,
+-                        parse_func,
++                        ContinuationHandlers(request_func, parse_func),
+                     )
+                 )
+ 
+diff --git a/ytmusicapi/mixins/uploads.py b/ytmusicapi/mixins/uploads.py
+index 6351a52..f3d7d4d 100644
+--- a/ytmusicapi/mixins/uploads.py
++++ b/ytmusicapi/mixins/uploads.py
+@@ -3,7 +3,7 @@ from pathlib import Path
+ 
+ import requests
+ 
+-from ytmusicapi.continuations import get_continuations
++from ytmusicapi.continuations import ContinuationHandlers, get_continuations
+ from ytmusicapi.helpers import *
+ from ytmusicapi.navigation import *
+ from ytmusicapi.parsers.albums import parse_album_header
+@@ -69,7 +69,10 @@ class UploadsMixin(MixinProtocol):
+             remaining_limit = None if limit is None else (limit - len(songs))
+             songs.extend(
+                 get_continuations(
+-                    results, "musicShelfContinuation", remaining_limit, request_func, parse_uploaded_items
++                    results,
++                    "musicShelfContinuation",
++                    remaining_limit,
++                    ContinuationHandlers(request_func, parse_uploaded_items),
+                 )
+             )
+ 
+@@ -162,7 +165,10 @@ class UploadsMixin(MixinProtocol):
+             remaining_limit = None if limit is None else (limit - len(items))
+             items.extend(
+                 get_continuations(
+-                    results, "musicShelfContinuation", remaining_limit, request_func, parse_func
++                    results,
++                    "musicShelfContinuation",
++                    remaining_limit,
++                    ContinuationHandlers(request_func, parse_func),
+                 )
+             )
+ 
+diff --git a/ytmusicapi/mixins/watch.py b/ytmusicapi/mixins/watch.py
+index 397c613..b06928f 100644
+--- a/ytmusicapi/mixins/watch.py
++++ b/ytmusicapi/mixins/watch.py
+@@ -1,4 +1,4 @@
+-from ytmusicapi.continuations import get_continuations
++from ytmusicapi.continuations import ContinuationConfig, ContinuationHandlers, get_continuations
+ from ytmusicapi.exceptions import YTMusicServerError, YTMusicUserError
+ from ytmusicapi.mixins._protocol import MixinProtocol
+ from ytmusicapi.parsers.playlists import validate_playlist_id
+@@ -184,9 +184,8 @@ class WatchMixin(MixinProtocol):
+                     results,
+                     "playlistPanelContinuation",
+                     limit - len(tracks),
+-                    request_func,
+-                    parse_func,
+-                    "" if is_playlist else "Radio",
++                    ContinuationHandlers(request_func, parse_func),
++                    ContinuationConfig(ctoken_path="" if is_playlist else "Radio"),
+                 )
+             )
+ 
+diff --git a/ytmusicapi/parsers/library.py b/ytmusicapi/parsers/library.py
+index 367453b..5e32220 100644
+--- a/ytmusicapi/parsers/library.py
++++ b/ytmusicapi/parsers/library.py
+@@ -1,4 +1,4 @@
+-from ytmusicapi.continuations import get_continuations
++from ytmusicapi.continuations import ContinuationHandlers, get_continuations
+ from ytmusicapi.type_alias import JsonDict, JsonList, ParseFuncType, RequestFuncType
+ 
+ from ._utils import *
+@@ -43,7 +43,12 @@ def parse_library_albums(response: JsonDict, request_func: RequestFuncType, limi
+         parse_func: ParseFuncType = lambda contents: parse_albums(contents)
+         remaining_limit = None if limit is None else (limit - len(albums))
+         albums.extend(
+-            get_continuations(results, "gridContinuation", remaining_limit, request_func, parse_func)
++            get_continuations(
++                results,
++                "gridContinuation",
++                remaining_limit,
++                ContinuationHandlers(request_func, parse_func),
++            )
+         )
+ 
+     return albums
+@@ -78,7 +83,12 @@ def parse_library_podcasts(response: JsonDict, request_func: RequestFuncType, li
+     if "continuations" in results:
+         remaining_limit = None if limit is None else (limit - len(podcasts))
+         podcasts.extend(
+-            get_continuations(results, "gridContinuation", remaining_limit, request_func, parse_func)
++            get_continuations(
++                results,
++                "gridContinuation",
++                remaining_limit,
++                ContinuationHandlers(request_func, parse_func),
++            )
+         )
+ 
+     return podcasts
+@@ -94,7 +104,12 @@ def parse_library_artists(response: JsonDict, request_func: RequestFuncType, lim
+         parse_func: ParseFuncType = lambda contents: parse_artists(contents)
+         remaining_limit = None if limit is None else (limit - len(artists))
+         artists.extend(
+-            get_continuations(results, "musicShelfContinuation", remaining_limit, request_func, parse_func)
++            get_continuations(
++                results,
++                "musicShelfContinuation",
++                remaining_limit,
++                ContinuationHandlers(request_func, parse_func),
++            )
+         )
+ 
+     return artists

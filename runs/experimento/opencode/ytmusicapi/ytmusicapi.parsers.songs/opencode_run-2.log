@@ -1,0 +1,246 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead ytmusicapi/parsers/songs.py
+[0m
+[0m# [0mTodos
+[ ] Add default case to parse_song_runs match statement (line 92)
+[ ] Extract inner loop logic from parse_song_menu_data into helper to fix long method (52 lines)
+[ ] Add default case to parse_song_menu_data match statement (line 157)
+[ ] Verify behavior is preserved
+[0m
+[0m# [0mTodos
+[•] Add default case to parse_song_runs match statement (line 92)
+[ ] Extract inner loop logic from parse_song_menu_data into helper to fix long method (52 lines)
+[ ] Add default case to parse_song_menu_data match statement (line 157)
+[ ] Verify behavior is preserved
+[0m
+Adding default case to `parse_song_runs` and extracting helper from `parse_song_menu_data`:
+[0m← [0mEdit ytmusicapi/parsers/songs.py
+Index: /tmp/py-smell-26gjfcjt/worktree/ytmusicapi/parsers/songs.py
+===================================================================
+--- /tmp/py-smell-26gjfcjt/worktree/ytmusicapi/parsers/songs.py
++++ /tmp/py-smell-26gjfcjt/worktree/ytmusicapi/parsers/songs.py
+@@ -101,8 +101,10 @@
+             parsed["duration"] = data
+             parsed["duration_seconds"] = parse_duration(data)
+         case "year":
+             parsed["year"] = data
++        case _:
++            pass
+ 
+ return parsed
+ 
+ 
+
+[0m
+[0m# [0mTodos
+[✓] Add default case to parse_song_runs match statement (line 92)
+[•] Extract inner loop logic from parse_song_menu_data into helper to fix long method (52 lines)
+[ ] Add default case to parse_song_menu_data match statement (line 157)
+[ ] Verify behavior is preserved
+[0m
+[0m← [0mEdit ytmusicapi/parsers/songs.py
+Index: /tmp/py-smell-26gjfcjt/worktree/ytmusicapi/parsers/songs.py
+===================================================================
+--- /tmp/py-smell-26gjfcjt/worktree/ytmusicapi/parsers/songs.py
++++ /tmp/py-smell-26gjfcjt/worktree/ytmusicapi/parsers/songs.py
+@@ -113,8 +113,53 @@
+     browse_id = nav(flex_item, TEXT_RUN + NAVIGATION_BROWSE_ID, True)
+     return None if not flex_item else {"name": get_item_text(data, index), "id": browse_id}
+ 
+ 
++def _process_menu_item(song_data: JsonDict, menu_item: JsonDict) -> None:
++    def feedback_token(endpoint_type: str, menu_item: JsonDict = menu_item) -> str | None:
++        return nav(menu_item, [endpoint_type, *FEEDBACK_TOKEN], True)
++
++    song_data["inLibrary"] = song_data.get("inLibrary", False)
++    song_data["pinnedToListenAgain"] = song_data.get("pinnedToListenAgain", False)
++
++    current_icon_type = nav(menu_item, ["defaultIcon", "iconType"], True) or nav(
++        menu_item, ["icon", "iconType"], True
++    )
++
++    # YTM signals the current state with isToggled instead of swapping the default/toggled icons
++    is_toggled = bool(menu_item.get("isToggled"))
++
++    match current_icon_type:
++        case "KEEP":  # pin to listen again
++            song_data["pinnedToListenAgain"] = is_toggled
++            song_data["listenAgainFeedbackTokens"] = {
++                "pin": feedback_token("defaultServiceEndpoint"),
++                "unpin": feedback_token("toggledServiceEndpoint"),
++            }
++        case "KEEP_OFF":  # unpin from listen again
++            song_data["pinnedToListenAgain"] = True
++            song_data["listenAgainFeedbackTokens"] = {
++                "pin": feedback_token("toggledServiceEndpoint"),
++                "unpin": feedback_token("defaultServiceEndpoint"),
++            }
++        case "BOOKMARK_BORDER":  # add to library
++            song_data["inLibrary"] = is_toggled
++            song_data["feedbackTokens"] = {
++                "add": feedback_token("defaultServiceEndpoint"),
++                "remove": feedback_token("toggledServiceEndpoint"),
++            }
++        case "BOOKMARK":  # remove from library
++            song_data["inLibrary"] = True
++            song_data["feedbackTokens"] = {
++                "add": feedback_token("toggledServiceEndpoint"),
++                "remove": feedback_token("defaultServiceEndpoint"),
++            }
++        case "REMOVE_FROM_HISTORY":
++            song_data["feedbackToken"] = feedback_token("serviceEndpoint")
++        case _:
++            pass
++
++
+ def parse_song_menu_data(data: JsonDict) -> JsonDict:
+     """
+     :return: Dictionary with data from the provided song's context menu.
+ 
+@@ -142,49 +187,10 @@
+         menu_item = nav(item, [TOGGLE_MENU], True) or nav(item, ["menuServiceItemRenderer"], True)
+         if menu_item is None:
+             continue
+ 
+-        song_data["inLibrary"] = song_data.get("inLibrary", False)
+-        song_data["pinnedToListenAgain"] = song_data.get("pinnedToListenAgain", False)
++        _process_menu_item(song_data, menu_item)
+ 
+-        current_icon_type = nav(menu_item, ["defaultIcon", "iconType"], True) or nav(
+-            menu_item, ["icon", "iconType"], True
+-        )
+-
+-        def feedback_token(endpoint_type: str, menu_item: JsonDict = menu_item) -> str | None:
+-            return nav(menu_item, [endpoint_type, *FEEDBACK_TOKEN], True)
+-
+-        # YTM signals the current state with isToggled instead of swapping the default/toggled icons
+-        is_toggled = bool(menu_item.get("isToggled"))
+-
+-        match current_icon_type:
+-            case "KEEP":  # pin to listen again
+-                song_data["pinnedToListenAgain"] = is_toggled
+-                song_data["listenAgainFeedbackTokens"] = {
+-                    "pin": feedback_token("defaultServiceEndpoint"),
+-                    "unpin": feedback_token("toggledServiceEndpoint"),
+-                }
+-            case "KEEP_OFF":  # unpin from listen again
+-                song_data["pinnedToListenAgain"] = True
+-                song_data["listenAgainFeedbackTokens"] = {
+-                    "pin": feedback_token("toggledServiceEndpoint"),
+-                    "unpin": feedback_token("defaultServiceEndpoint"),
+-                }
+-            case "BOOKMARK_BORDER":  # add to library
+-                song_data["inLibrary"] = is_toggled
+-                song_data["feedbackTokens"] = {
+-                    "add": feedback_token("defaultServiceEndpoint"),
+-                    "remove": feedback_token("toggledServiceEndpoint"),
+-                }
+-            case "BOOKMARK":  # remove from library
+-                song_data["inLibrary"] = True
+-                song_data["feedbackTokens"] = {
+-                    "add": feedback_token("toggledServiceEndpoint"),
+-                    "remove": feedback_token("defaultServiceEndpoint"),
+-                }
+-            case "REMOVE_FROM_HISTORY":
+-                song_data["feedbackToken"] = feedback_token("serviceEndpoint")
+-
+     return song_data
+ 
+ 
+ def parse_like_status(service: JsonDict) -> str:
+
+[0m
+[0m# [0mTodos
+[✓] Add default case to parse_song_runs match statement (line 92)
+[✓] Extract inner loop logic from parse_song_menu_data into helper to fix long method (52 lines)
+[✓] Add default case to parse_song_menu_data match statement (line 157)
+[•] Verify behavior is preserved
+[0m
+[0m→ [0mRead ytmusicapi/parsers/songs.py
+[0m
+[0m$ [0mfind /tmp/py-smell-26gjfcjt/worktree -name "*.py" -path "*/test*" | head -20
+/tmp/py-smell-26gjfcjt/worktree/tests/conftest.py
+/tmp/py-smell-26gjfcjt/worktree/tests/fixtures.py
+/tmp/py-smell-26gjfcjt/worktree/tests/__init__.py
+/tmp/py-smell-26gjfcjt/worktree/tests/setup/__init__.py
+/tmp/py-smell-26gjfcjt/worktree/tests/setup/setup_account.py
+/tmp/py-smell-26gjfcjt/worktree/tests/auth/test_oauth.py
+/tmp/py-smell-26gjfcjt/worktree/tests/auth/__init__.py
+/tmp/py-smell-26gjfcjt/worktree/tests/auth/test_browser.py
+/tmp/py-smell-26gjfcjt/worktree/tests/mixins/test_uploads.py
+/tmp/py-smell-26gjfcjt/worktree/tests/mixins/test_explore.py
+/tmp/py-smell-26gjfcjt/worktree/tests/mixins/test_browsing.py
+/tmp/py-smell-26gjfcjt/worktree/tests/mixins/__init__.py
+/tmp/py-smell-26gjfcjt/worktree/tests/mixins/test_search.py
+/tmp/py-smell-26gjfcjt/worktree/tests/mixins/test_library.py
+/tmp/py-smell-26gjfcjt/worktree/tests/mixins/test_charts.py
+/tmp/py-smell-26gjfcjt/worktree/tests/mixins/test_podcasts.py
+/tmp/py-smell-26gjfcjt/worktree/tests/mixins/test_playlists.py
+/tmp/py-smell-26gjfcjt/worktree/tests/mixins/test_watch.py
+/tmp/py-smell-26gjfcjt/worktree/tests/parsers/test_songs.py
+/tmp/py-smell-26gjfcjt/worktree/tests/parsers/test_browsing.py
+[0m
+[0m$ [0mcd /tmp/py-smell-26gjfcjt/worktree && python -m pytest tests/parsers/test_songs.py -v 2>&1 | tail -40
+ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]
+python -m pytest: error: unrecognized arguments: --cov --retries --retry-delay
+  inifile: /tmp/py-smell-26gjfcjt/worktree/pyproject.toml
+  rootdir: /tmp/py-smell-26gjfcjt/worktree
+[0m
+[0m$ [0mcd /tmp/py-smell-26gjfcjt/worktree && python -m pytest tests/parsers/test_songs.py -v -o "addopts=" 2>&1 | tail -40
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 34 items
+
+tests/parsers/test_songs.py::TestParseSongRuns::test_skip_type_spec_before_artist PASSED [  2%]
+tests/parsers/test_songs.py::TestParseSongRuns::test_skip_type_spec_when_song_has_no_artist PASSED [  5%]
+tests/parsers/test_songs.py::TestParseSongRuns::test_linked_leading_artist_is_not_stripped PASSED [  8%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[1.7B views-1.7B] PASSED [ 11%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[1,234,567 views-1,234,567] PASSED [ 14%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[340 views-340] PASSED [ 17%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[1,7\xa0Mrd. Aufrufe-1,7\xa0Mrd.] PASSED [ 20%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[125.459 Aufrufe-125.459] PASSED [ 23%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[109\xa0\u0442\u044b\u0441. \u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440\u043e\u0432-109\xa0\u0442\u044b\u0441.] PASSED [ 26%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[1,7\xa0Md de vues-1,7\xa0Md] PASSED [ 29%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[88\xa0k\xa0vues-88\xa0k] PASSED [ 32%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[2\xa0M de visualizaciones-2\xa0M] PASSED [ 35%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[6,1\xa0Mln di visualizzazioni-6,1\xa0Mln] PASSED [ 38%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[3406\u4e07\u56de\u8996\u8074-3406\u4e07\u56de\u8996\u8074] PASSED [ 41%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[747\u4e07\u6b21\u89c2\u770b-747\u4e07\u6b21\u89c2\u770b] PASSED [ 44%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[1.7\xa0\u0645\u0644\u064a\u0627\u0631-1.7\xa0\u0645\u0644\u064a\u0627\u0631] PASSED [ 47%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[74\xa0\u0932\u093e\u0916-74\xa0\u0932\u093e\u0916] PASSED [ 50%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views_with_leading_word[\uc870\ud68c\uc218 17\uc5b5\ud68c-17\uc5b5\ud68c] PASSED [ 52%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views_with_leading_word[\uc870\ud68c\uc218 340\ud68c-340\ud68c] PASSED [ 55%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views_with_leading_word[\u89c0\u770b\u6b21\u6578\uff1a17\u5104\u6b21-17\u5104\u6b21] PASSED [ 58%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views_with_leading_word[\u64ad\u653e\u6b21\u6578\uff1a4505-4505] PASSED [ 61%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views_with_leading_word[\u64ad\u653e\u6b21\u6570\uff1a3908\u4e07-3908\u4e07] PASSED [ 64%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views_with_leading_word[\u518d\u751f\u56de\u6570 4.3\u5104 \u56de-4.3\u5104] PASSED [ 67%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views_with_leading_word[\u202b3.5\xa0\u0627\u0631\u0628 \u0628\u0627\u0631 \u0686\u0644\u0627\u0626\u06d2 \u06af\u0626\u06d2-3.5\xa0\u0627\u0631\u0628] PASSED [ 70%]
+tests/parsers/test_songs.py::TestParseSongRun::test_unlinked_artist[2Pac] PASSED [ 73%]
+tests/parsers/test_songs.py::TestParseSongRun::test_unlinked_artist[21] PASSED [ 76%]
+tests/parsers/test_songs.py::TestParseSongRun::test_unlinked_artist[6ix9ine] PASSED [ 79%]
+tests/parsers/test_songs.py::TestParseSongRun::test_unlinked_artist[AKB48] PASSED [ 82%]
+tests/parsers/test_songs.py::TestParseSongRun::test_unlinked_artist[\u4e43\u6728\u574246] PASSED [ 85%]
+tests/parsers/test_songs.py::TestParseSongRun::test_unlinked_artist[22/7] PASSED [ 88%]
+tests/parsers/test_songs.py::TestParseSongRun::test_unlinked_artist[The Wolfpack & Reel Wolf] PASSED [ 91%]
+tests/parsers/test_songs.py::TestParseSongRun::test_duration_and_year[3:48-duration] PASSED [ 94%]
+tests/parsers/test_songs.py::TestParseSongRun::test_duration_and_year[1:23:45-duration] PASSED [ 97%]
+tests/parsers/test_songs.py::TestParseSongRun::test_duration_and_year[2020-year] PASSED [100%]
+
+============================== 34 passed in 0.04s ==============================
+[0m
+[0m# [0mTodos
+[✓] Add default case to parse_song_runs match statement (line 92)
+[✓] Extract inner loop logic from parse_song_menu_data into helper to fix long method (52 lines)
+[✓] Add default case to parse_song_menu_data match statement (line 157)
+[✓] Verify behavior is preserved
+[0m
+All 34 tests pass. The file is clean.
+All three code smells have been fixed:
+
+1. **Missing default in `parse_song_runs`** (line 105): Added `case _: pass` to the `match` statement.
+2. **Long method `parse_song_menu_data`** (was 52 lines, now 31 lines): Extracted the per-item logic into `_process_menu_item` helper.
+3. **Missing default in `parse_song_menu_data`** (line 158): Added `case _: pass` to the `match` statement in `_process_menu_item`.
+
+All 34 existing tests pass.

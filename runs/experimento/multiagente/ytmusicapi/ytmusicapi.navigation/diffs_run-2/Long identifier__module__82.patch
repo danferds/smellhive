@@ -1,0 +1,54 @@
+diff --git a/ytmusicapi/mixins/playlists.py b/ytmusicapi/mixins/playlists.py
+index 75a740c..41502dd 100644
+--- a/ytmusicapi/mixins/playlists.py
++++ b/ytmusicapi/mixins/playlists.py
+@@ -157,7 +157,7 @@ class PlaylistsMixin(MixinProtocol):
+         header_data = nav(response, [*TWO_COLUMN_RENDERER, *TAB_CONTENT, *SECTION_LIST_ITEM])
+         section_list = nav(response, [*TWO_COLUMN_RENDERER, "secondaryContents", *SECTION])
+         playlist: JsonDict = {}
+-        playlist["owned"] = EDITABLE_PLAYLIST_DETAIL_HEADER[0] in header_data
++        playlist["owned"] = EDITABLE_PLAYLIST_HEADER[0] in header_data
+         if not playlist["owned"]:
+             header = nav(header_data, RESPONSIVE_HEADER)
+             playlist["id"] = nav(
+@@ -167,9 +167,9 @@ class PlaylistsMixin(MixinProtocol):
+             )
+             playlist["privacy"] = "PUBLIC"
+         else:
+-            playlist["id"] = nav(header_data, [*EDITABLE_PLAYLIST_DETAIL_HEADER, *PLAYLIST_ID])
+-            header = nav(header_data, [*EDITABLE_PLAYLIST_DETAIL_HEADER, *HEADER, *RESPONSIVE_HEADER])
+-            playlist["privacy"] = header_data[EDITABLE_PLAYLIST_DETAIL_HEADER[0]]["editHeader"][
++            playlist["id"] = nav(header_data, [*EDITABLE_PLAYLIST_HEADER, *PLAYLIST_ID])
++            header = nav(header_data, [*EDITABLE_PLAYLIST_HEADER, *HEADER, *RESPONSIVE_HEADER])
++            playlist["privacy"] = header_data[EDITABLE_PLAYLIST_HEADER[0]]["editHeader"][
+                 "musicPlaylistEditHeaderRenderer"
+             ]["privacy"]
+ 
+diff --git a/ytmusicapi/navigation.py b/ytmusicapi/navigation.py
+index 1a7769d..d920982 100644
+--- a/ytmusicapi/navigation.py
++++ b/ytmusicapi/navigation.py
+@@ -79,8 +79,8 @@ MENU_PLAYLIST_ID = [*MENU_ITEMS, 0, MNIR, *NAVIGATION_WATCH_PLAYLIST_ID]
+ MULTI_SELECT = ["musicMultiSelectMenuItemRenderer"]
+ HEADER = ["header"]
+ HEADER_DETAIL = [*HEADER, "musicDetailHeaderRenderer"]
+-EDITABLE_PLAYLIST_DETAIL_HEADER = ["musicEditablePlaylistDetailHeaderRenderer"]
+-HEADER_EDITABLE_DETAIL = [*HEADER, *EDITABLE_PLAYLIST_DETAIL_HEADER]
++EDITABLE_PLAYLIST_HEADER = ["musicEditablePlaylistDetailHeaderRenderer"]
++HEADER_EDITABLE_DETAIL = [*HEADER, *EDITABLE_PLAYLIST_HEADER]
+ HEADER_SIDE = [*HEADER, "musicSideAlignedItemRenderer"]
+ HEADER_MUSIC_VISUAL = [*HEADER, "musicVisualHeaderRenderer"]
+ DESCRIPTION_SHELF = ["musicDescriptionShelfRenderer"]
+diff --git a/ytmusicapi/parsers/playlists.py b/ytmusicapi/parsers/playlists.py
+index 8f9d5a7..58b1046 100644
+--- a/ytmusicapi/parsers/playlists.py
++++ b/ytmusicapi/parsers/playlists.py
+@@ -11,7 +11,7 @@ from .songs import *
+ 
+ def parse_playlist_header(response: JsonDict) -> JsonDict:
+     playlist: JsonDict = {}
+-    editable_header = nav(response, [*HEADER, *EDITABLE_PLAYLIST_DETAIL_HEADER], True)
++    editable_header = nav(response, [*HEADER, *EDITABLE_PLAYLIST_HEADER], True)
+     playlist["owned"] = editable_header is not None
+     playlist["privacy"] = "PUBLIC"
+     if editable_header is not None:  # owned playlist

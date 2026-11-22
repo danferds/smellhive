@@ -1,0 +1,44 @@
+diff --git a/ytmusicapi/continuations.py b/ytmusicapi/continuations.py
+index 916fdb2..8cda2b6 100644
+--- a/ytmusicapi/continuations.py
++++ b/ytmusicapi/continuations.py
+@@ -81,7 +81,7 @@ def get_reloadable_continuations(
+     parse_func: ParseFuncType,
+ ) -> JsonList:
+     """Reloadable continuations are a special case that only exists on the playlists page (suggestions)."""
+-    additionalParams = get_reloadable_continuation_params(results)
++    additionalParams = get_reloadable_cont_params(results)
+     return get_continuations(
+         results, continuation_type, limit, ContinuationHandlers(request_func, parse_func), ContinuationConfig(additionalParams=additionalParams)
+     )
+@@ -159,7 +159,7 @@ def get_continuation_params(results: JsonDict, ctoken_path: str = "") -> str:
+     return get_continuation_string(ctoken)
+ 
+ 
+-def get_reloadable_continuation_params(results: JsonDict) -> str:
++def get_reloadable_cont_params(results: JsonDict) -> str:
+     ctoken = nav(results, ["continuations", 0, "reloadContinuationData", "continuation"])
+     return get_continuation_string(ctoken)
+ 
+diff --git a/ytmusicapi/mixins/browsing.py b/ytmusicapi/mixins/browsing.py
+index cbb45d0..33b55ec 100644
+--- a/ytmusicapi/mixins/browsing.py
++++ b/ytmusicapi/mixins/browsing.py
+@@ -5,7 +5,7 @@ from typing import Any, Literal, overload
+ from ytmusicapi.continuations import (
+     ContinuationHandlers,
+     get_continuations,
+-    get_reloadable_continuation_params,
++    get_reloadable_cont_params,
+ )
+ from ytmusicapi.helpers import YTM_DOMAIN, parse_description_runs, sum_total_duration
+ from ytmusicapi.models.lyrics import LyricLine, Lyrics, TimedLyrics
+@@ -365,7 +365,7 @@ class BrowsingMixin(MixinProtocol):
+             )
+             # if a valid order was provided, request continuation and replace original response
+             if continuation:
+-                additionalParams = get_reloadable_continuation_params(
++                additionalParams = get_reloadable_cont_params(
+                     {"continuations": [continuation["continuation"]]}
+                 )
+                 response = request_func(additionalParams)

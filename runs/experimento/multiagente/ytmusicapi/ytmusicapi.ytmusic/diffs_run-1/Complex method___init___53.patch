@@ -1,0 +1,59 @@
+diff --git a/ytmusicapi/ytmusic.py b/ytmusicapi/ytmusic.py
+index 2153189..49c4c9b 100644
+--- a/ytmusicapi/ytmusic.py
++++ b/ytmusicapi/ytmusic.py
+@@ -116,6 +116,25 @@ class YTMusicBase:
+         # value from https://github.com/yt-dlp/yt-dlp/blob/2023.09.24/yt_dlp/extractor/youtube.py#L502
+         self.cookies = {"SOCS": "CAI"}
+ 
++        self._init_auth(auth, oauth_credentials)
++
++        self._init_localization(location, language)
++
++        if user:
++            self.context["context"]["user"]["onBehalfOfUser"] = user
++
++        # sapisid, origin, and params all set once during init
++        self.params = YTM_PARAMS
++        if self.auth_type == AuthType.BROWSER:
++            self.params += YTM_PARAMS_KEY
++            try:
++                cookie = self.base_headers["cookie"]
++                self.sapisid = sapisid_from_cookie(cookie)
++                self.origin: str = self.base_headers.get("origin", str(self.base_headers.get("x-origin")))
++            except KeyError:
++                raise YTMusicUserError("Your cookie is missing the required value __Secure-3PAPISID")
++
++    def _init_auth(self, auth: str | JsonDict | None, oauth_credentials: OAuthCredentials | None) -> None:
+         self._auth_headers: CaseInsensitiveDict[str] = CaseInsensitiveDict[str]()
+         self.auth_type = AuthType.UNAUTHORIZED
+         if auth is not None:
+@@ -139,6 +158,7 @@ class YTMusicBase:
+                     **token_kwargs,  # type: ignore[arg-type]
+                 )
+ 
++    def _init_localization(self, location: str, language: str) -> None:
+         # prepare context
+         self.context = initialize_context()
+ 
+@@ -163,20 +183,6 @@ class YTMusicBase:
+         self.lang = gettext.translation("base", localedir=locale_dir, languages=[language])
+         self.parser = Parser(self.lang)
+ 
+-        if user:
+-            self.context["context"]["user"]["onBehalfOfUser"] = user
+-
+-        # sapisid, origin, and params all set once during init
+-        self.params = YTM_PARAMS
+-        if self.auth_type == AuthType.BROWSER:
+-            self.params += YTM_PARAMS_KEY
+-            try:
+-                cookie = self.base_headers["cookie"]
+-                self.sapisid = sapisid_from_cookie(cookie)
+-                self.origin: str = self.base_headers.get("origin", str(self.base_headers.get("x-origin")))
+-            except KeyError:
+-                raise YTMusicUserError("Your cookie is missing the required value __Secure-3PAPISID")
+-
+     @cached_property
+     def base_headers(self) -> CaseInsensitiveDict[str]:
+         headers = (

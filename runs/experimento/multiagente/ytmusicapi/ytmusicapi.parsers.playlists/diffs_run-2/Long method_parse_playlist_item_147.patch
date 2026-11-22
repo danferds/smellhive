@@ -1,0 +1,59 @@
+diff --git a/ytmusicapi/parsers/playlists.py b/ytmusicapi/parsers/playlists.py
+index 7c236ab..dcda219 100644
+--- a/ytmusicapi/parsers/playlists.py
++++ b/ytmusicapi/parsers/playlists.py
+@@ -350,6 +350,26 @@ def _add_duration_info(song, duration):
+         song["duration_seconds"] = parse_duration(duration)
+ 
+ 
++def _parse_media_metadata(data):
++    thumbnails = nav(data, THUMBNAILS, True)
++    isExplicit = nav(data, BADGE_LABEL, True) is not None
++    videoType = nav(
++        data,
++        [*MENU_ITEMS, 0, MNIR, "navigationEndpoint", *NAVIGATION_VIDEO_TYPE],
++        True,
++    )
++    voting_status = nav(data, ENGAGEMENT_BAR, none_if_absent=True)
++    community_vote_status = (
++        None
++        if voting_status is None
++        else {
++            "netVoteValue": voting_status["votes"],
++            "status": VoteStatus(voting_status["status"]),
++        }
++    )
++    return thumbnails, isExplicit, videoType, community_vote_status
++
++
+ def parse_playlist_item(
+     data: JsonDict,
+     is_album: bool = False,
+@@ -379,26 +399,7 @@ def parse_playlist_item(
+     duration = get_item_text(data, duration_index) if duration_index else None
+     duration = _parse_fixed_column_duration(data, duration)
+ 
+-    thumbnails = nav(data, THUMBNAILS, True)
+-
+-    isExplicit = nav(data, BADGE_LABEL, True) is not None
+-
+-    videoType = nav(
+-        data,
+-        [*MENU_ITEMS, 0, MNIR, "navigationEndpoint", *NAVIGATION_VIDEO_TYPE],
+-        True,
+-    )
+-
+-    voting_status = nav(data, ENGAGEMENT_BAR, none_if_absent=True)
+-
+-    community_vote_status = (
+-        None
+-        if voting_status is None
+-        else {
+-            "netVoteValue": voting_status["votes"],
+-            "status": VoteStatus(voting_status["status"]),
+-        }
+-    )
++    thumbnails, isExplicit, videoType, community_vote_status = _parse_media_metadata(data)
+ 
+     song = {
+         "videoId": videoId,

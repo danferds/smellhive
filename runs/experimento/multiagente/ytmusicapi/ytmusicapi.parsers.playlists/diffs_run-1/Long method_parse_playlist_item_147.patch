@@ -1,0 +1,65 @@
+diff --git a/ytmusicapi/parsers/playlists.py b/ytmusicapi/parsers/playlists.py
+index 90691c7..cfa26de 100644
+--- a/ytmusicapi/parsers/playlists.py
++++ b/ytmusicapi/parsers/playlists.py
+@@ -275,45 +275,41 @@ def _add_duration_and_ids(song, duration, setVideoId, creditsBrowseId):
+     return song
+ 
+ 
+-def parse_playlist_item(
+-    data: JsonDict,
+-    is_album: bool = False,
+-    is_collaborative: bool = False,
+-) -> JsonDict | None:
++def _parse_initial_state(data):
+     state = {"videoId": None, "setVideoId": None, "creditsBrowseId": None}
+     like = None
+-
+-    # if the item has a menu, find its setVideoId
+     if "menu" in data:
+         for item in nav(data, MENU_ITEMS):
+             _parse_menu_item_inner(item, state)
+-
+     song_menu_data = {"inLibrary": None, "pinnedToListenAgain": None} | parse_song_menu_data(data)
+-
+-    # if item is not playable, the videoId was retrieved above
+     state["videoId"], like = _parse_play_button(data, state["videoId"])
+-
+     isAvailable = _parse_is_available(data)
++    return state, like, song_menu_data, isAvailable
+ 
+-    # For unavailable items and for album track lists indexes are preset,
+-    # because meaning of the flex column cannot be reliably found using navigationEndpoint
+-    use_preset_columns = True if isAvailable is False or is_album is True else None
+ 
++def _setup_column_state(isAvailable, is_album, is_collaborative, data):
++    use_preset_columns = True if isAvailable is False or is_album is True else None
+     col_state = {
+         "title_index": 0 if use_preset_columns else None,
+         "artist_index": 1 if use_preset_columns else None,
+         "duration_index": None,
+-        # collaborative playlists have duration in flexColumns (between artist and album)
+         "album_index": 3 if is_collaborative else 2 if use_preset_columns else None,
+         "user_channel_indexes": [],
+         "unrecognized_index": None,
+     }
+-
+     _run_flex_columns_loop(data, col_state)
+-
+-    # Extra check for rare songs, where artist is non-clickable and does not have navigationEndpoint
+-    # Extra check for non-song videos, last channel is treated as artist
+     _post_process_artist(col_state)
++    return col_state
++
++
++def parse_playlist_item(
++    data: JsonDict,
++    is_album: bool = False,
++    is_collaborative: bool = False,
++) -> JsonDict | None:
++    state, like, song_menu_data, isAvailable = _parse_initial_state(data)
++
++    col_state = _setup_column_state(isAvailable, is_album, is_collaborative, data)
+ 
+     title = get_item_text(data, col_state["title_index"]) if col_state["title_index"] is not None else None
+     if title == "Song deleted":

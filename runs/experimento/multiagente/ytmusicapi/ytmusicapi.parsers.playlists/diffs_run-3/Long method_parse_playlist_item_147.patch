@@ -1,0 +1,62 @@
+diff --git a/ytmusicapi/parsers/playlists.py b/ytmusicapi/parsers/playlists.py
+index d84dccd..56d677b 100644
+--- a/ytmusicapi/parsers/playlists.py
++++ b/ytmusicapi/parsers/playlists.py
+@@ -316,25 +316,7 @@ def _add_optional_fields(song, duration, setVideoId, creditsBrowseId):
+         song["creditsBrowseId"] = creditsBrowseId
+ 
+ 
+-def parse_playlist_item(
+-    data: JsonDict,
+-    is_album: bool = False,
+-    is_collaborative: bool = False,
+-) -> JsonDict | None:
+-    videoId, setVideoId = _extract_menu_video_info(data)
+-    creditsBrowseId = _extract_menu_credits_info(data)
+-    like = None
+-
+-    song_menu_data = {"inLibrary": None, "pinnedToListenAgain": None} | parse_song_menu_data(data)
+-
+-    videoId_from_pb, like = _extract_play_button_info(data)
+-    if videoId_from_pb is not None:
+-        videoId = videoId_from_pb
+-
+-    isAvailable = _check_is_available(data)
+-
+-    title_index, artist_index, album_index = _init_column_indexes(isAvailable, is_album, is_collaborative)
+-
++def _process_flex_columns(data, title_index, artist_index, album_index):
+     indexes = {
+         "title_index": title_index,
+         "artist_index": artist_index,
+@@ -356,6 +338,30 @@ def parse_playlist_item(
+ 
+         _process_with_nav(navigation_endpoint, index, indexes)
+ 
++    return indexes
++
++
++def parse_playlist_item(
++    data: JsonDict,
++    is_album: bool = False,
++    is_collaborative: bool = False,
++) -> JsonDict | None:
++    videoId, setVideoId = _extract_menu_video_info(data)
++    creditsBrowseId = _extract_menu_credits_info(data)
++    like = None
++
++    song_menu_data = {"inLibrary": None, "pinnedToListenAgain": None} | parse_song_menu_data(data)
++
++    videoId_from_pb, like = _extract_play_button_info(data)
++    if videoId_from_pb is not None:
++        videoId = videoId_from_pb
++
++    isAvailable = _check_is_available(data)
++
++    title_index, artist_index, album_index = _init_column_indexes(isAvailable, is_album, is_collaborative)
++
++    indexes = _process_flex_columns(data, title_index, artist_index, album_index)
++
+     artist_index = _fix_artist_index(indexes["artist_index"], indexes["unrecognized_index"], indexes["user_channel_indexes"])
+     title_index = indexes["title_index"]
+     album_index = indexes["album_index"]

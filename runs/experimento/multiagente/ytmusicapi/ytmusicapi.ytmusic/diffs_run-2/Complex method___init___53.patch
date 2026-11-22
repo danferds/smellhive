@@ -1,0 +1,139 @@
+diff --git a/ytmusicapi/ytmusic.py b/ytmusicapi/ytmusic.py
+index 239389e..d4fb673 100644
+--- a/ytmusicapi/ytmusic.py
++++ b/ytmusicapi/ytmusic.py
+@@ -64,52 +64,7 @@ class Localization:
+ 
+ 
+ class YTMusicBase:
+-    def __init__(
+-        self,
+-        auth: str | JsonDict | None = None,
+-        user: str | None = None,
+-        request_config: RequestConfig | None = None,
+-        localization: Localization | None = None,
+-        oauth_credentials: OAuthCredentials | None = None,
+-    ):
+-        """
+-        Create a new instance to interact with YouTube Music.
+-
+-        :param auth: Optional. Provide a string, path to file, or oauth token dict.
+-          Authentication credentials are needed to manage your library.
+-          See :py:func:`setup` for how to fill in the correct credentials.
+-          Default: A default header is used without authentication.
+-        :param user: Optional. Specify a user ID string to use in requests.
+-          This is needed if you want to send requests on behalf of a brand account.
+-          Otherwise the default account is used. You can retrieve the user ID
+-          by going to https://myaccount.google.com/brandaccounts and selecting your brand account.
+-          The user ID will be in the URL: https://myaccount.google.com/b/user_id/
+-        :param request_config: Optional. A RequestConfig containing a Requests session
+-          and/or proxies configuration.
+-          Default sessions have a request timeout of 30s, which produces a requests.exceptions.ReadTimeout.
+-          The timeout can be changed by passing your own Session object::
+-
+-            s = requests.Session()
+-            s.request = functools.partial(s.request, timeout=3)
+-            ytm = YTMusic(request_config=RequestConfig(session=s))
+-
+-        :param localization: Optional. A Localization containing language and location.
+-          English will be used by default. Available languages can be checked in
+-          the ytmusicapi/locales directory.
+-          No location will be set by default. This means it is determined by the server.
+-          Available languages can be checked in the FAQ.
+-        :param oauth_credentials: Optional. Used to specify a different oauth client to be
+-          used for authentication flow.
+-        """
+-        _request_config = request_config or RequestConfig()
+-        _localization = localization or Localization()
+-        #: request session for connection pooling
+-        self._session = self._prepare_session(_request_config.session)
+-        self.proxies: dict[str, str] | None = _request_config.proxies  #: params for session modification
+-        # see google cookie docs: https://policies.google.com/technologies/cookies
+-        # value from https://github.com/yt-dlp/yt-dlp/blob/2023.09.24/yt_dlp/extractor/youtube.py#L502
+-        self.cookies = {"SOCS": "CAI"}
+-
++    def _init_auth(self, auth, oauth_credentials):
+         self._auth_headers: CaseInsensitiveDict[str] = CaseInsensitiveDict[str]()
+         self.auth_type = AuthType.UNAUTHORIZED
+         if auth is not None:
+@@ -133,9 +88,7 @@ class YTMusicBase:
+                     **token_kwargs,  # type: ignore[arg-type]
+                 )
+ 
+-        # prepare context
+-        self.context = initialize_context()
+-
++    def _init_localization(self, _localization):
+         if _localization.location:
+             if _localization.location not in SUPPORTED_LOCATIONS:
+                 raise YTMusicUserError("Location not supported. Check the FAQ for supported locations.")
+@@ -157,6 +110,7 @@ class YTMusicBase:
+         self.lang = gettext.translation("base", localedir=locale_dir, languages=[_localization.language])
+         self.parser = Parser(self.lang)
+ 
++    def _init_user_and_browser(self, user):
+         if user:
+             self.context["context"]["user"]["onBehalfOfUser"] = user
+ 
+@@ -171,6 +125,61 @@ class YTMusicBase:
+             except KeyError:
+                 raise YTMusicUserError("Your cookie is missing the required value __Secure-3PAPISID")
+ 
++    def __init__(
++        self,
++        auth: str | JsonDict | None = None,
++        user: str | None = None,
++        request_config: RequestConfig | None = None,
++        localization: Localization | None = None,
++        oauth_credentials: OAuthCredentials | None = None,
++    ):
++        """
++        Create a new instance to interact with YouTube Music.
++
++        :param auth: Optional. Provide a string, path to file, or oauth token dict.
++          Authentication credentials are needed to manage your library.
++          See :py:func:`setup` for how to fill in the correct credentials.
++          Default: A default header is used without authentication.
++        :param user: Optional. Specify a user ID string to use in requests.
++          This is needed if you want to send requests on behalf of a brand account.
++          Otherwise the default account is used. You can retrieve the user ID
++          by going to https://myaccount.google.com/brandaccounts and selecting your brand account.
++          The user ID will be in the URL: https://myaccount.google.com/b/user_id/
++        :param request_config: Optional. A RequestConfig containing a Requests session
++          and/or proxies configuration.
++          Default sessions have a request timeout of 30s, which produces a requests.exceptions.ReadTimeout.
++          The timeout can be changed by passing your own Session object::
++
++            s = requests.Session()
++            s.request = functools.partial(s.request, timeout=3)
++            ytm = YTMusic(request_config=RequestConfig(session=s))
++
++        :param localization: Optional. A Localization containing language and location.
++          English will be used by default. Available languages can be checked in
++          the ytmusicapi/locales directory.
++          No location will be set by default. This means it is determined by the server.
++          Available languages can be checked in the FAQ.
++        :param oauth_credentials: Optional. Used to specify a different oauth client to be
++          used for authentication flow.
++        """
++        _request_config = request_config or RequestConfig()
++        _localization = localization or Localization()
++        #: request session for connection pooling
++        self._session = self._prepare_session(_request_config.session)
++        self.proxies: dict[str, str] | None = _request_config.proxies  #: params for session modification
++        # see google cookie docs: https://policies.google.com/technologies/cookies
++        # value from https://github.com/yt-dlp/yt-dlp/blob/2023.09.24/yt_dlp/extractor/youtube.py#L502
++        self.cookies = {"SOCS": "CAI"}
++
++        self._init_auth(auth, oauth_credentials)
++
++        # prepare context
++        self.context = initialize_context()
++
++        self._init_localization(_localization)
++
++        self._init_user_and_browser(user)
++
+     @cached_property
+     def base_headers(self) -> CaseInsensitiveDict[str]:
+         headers = (

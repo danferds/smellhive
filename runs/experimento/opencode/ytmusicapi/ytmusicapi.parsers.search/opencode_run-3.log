@@ -1,0 +1,110 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead ytmusicapi/parsers/search.py
+I'll address both code smells: extract the magic number `2` to a named constant and the long string to a module-level constant.
+[0m
+[0m← [0mEdit ytmusicapi/parsers/search.py
+Index: /tmp/py-smell-rws4gtpd/worktree/ytmusicapi/parsers/search.py
+===================================================================
+--- /tmp/py-smell-rws4gtpd/worktree/ytmusicapi/parsers/search.py
++++ /tmp/py-smell-rws4gtpd/worktree/ytmusicapi/parsers/search.py
+@@ -5,8 +5,11 @@
+ from .albums import parse_album_playlistid_if_exists
+ from .artists import parse_artists_runs
+ from .songs import *
+ 
++AUTHOR_OFFSET = 2
++GREY_OUT_POLICY = "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
++
+ ALL_RESULT_TYPES = [
+     "album",
+     "artist",
+     "playlist",
+
+[0m
+[0m← [0mEdit ytmusicapi/parsers/search.py
+Index: /tmp/py-smell-rws4gtpd/worktree/ytmusicapi/parsers/search.py
+===================================================================
+--- /tmp/py-smell-rws4gtpd/worktree/ytmusicapi/parsers/search.py
++++ /tmp/py-smell-rws4gtpd/worktree/ytmusicapi/parsers/search.py
+@@ -130,9 +130,9 @@
+ 
+ elif result_type == "playlist":
+     flex_item = nav(get_flex_column_item(data, 1), TEXT_RUNS)
+     has_author = len(flex_item) == default_offset + 3
+-    item_info_text = (get_item_text(data, 1, has_author * 2) or "").split(" ")
++    item_info_text = (get_item_text(data, 1, has_author * AUTHOR_OFFSET) or "").split(" ")
+ 
+     search_result["itemCount"] = (
+         item_info_text[0] if len(item_info_text) >= 2 and item_info_text[1] == "songs" else None
+     )
+
+[0m
+[0m← [0mEdit ytmusicapi/parsers/search.py
+Index: /tmp/py-smell-rws4gtpd/worktree/ytmusicapi/parsers/search.py
+===================================================================
+--- /tmp/py-smell-rws4gtpd/worktree/ytmusicapi/parsers/search.py
++++ /tmp/py-smell-rws4gtpd/worktree/ytmusicapi/parsers/search.py
+@@ -187,11 +187,9 @@
+ 
+     if result_type in ["song", "video"]:
+         isAvailable = True
+         if "musicItemRendererDisplayPolicy" in data:
+-            isAvailable = (
+-                data["musicItemRendererDisplayPolicy"] != "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
+-            )
++isAvailable = data["musicItemRendererDisplayPolicy"] != GREY_OUT_POLICY
+         search_result["isAvailable"] = isAvailable
+ 
+     if result_type in ["song", "video", "album"]:
+         search_result["duration"] = None
+
+[0m
+Let me verify the changes:
+[0m→ [0mRead ytmusicapi/parsers/search.py[90m [offset=1, limit=15][0m
+[0m→ [0mRead ytmusicapi/parsers/search.py[90m [offset=129, limit=10][0m
+[0m→ [0mRead ytmusicapi/parsers/search.py[90m [offset=186, limit=10][0m
+[0m✗ [0mEdit ytmusicapi/parsers/search.py failed
+[91m[1mError: [0mNo changes to apply: oldString and newString are identical.
+The indentation was lost on line 191. Let me fix it:
+[0m→ [0mRead ytmusicapi/parsers/search.py[90m [offset=188, limit=8][0m
+[0m✗ [0mEdit ytmusicapi/parsers/search.py failed
+[91m[1mError: [0mNo changes to apply: oldString and newString are identical.
+[0m
+[0m$ [0msed -n '188,192p' /tmp/py-smell-rws4gtpd/worktree/ytmusicapi/parsers/search.py | cat -A
+if result_type in ["song", "video"]:$
+        isAvailable = True$
+        if "musicItemRendererDisplayPolicy" in data:$
+isAvailable = data["musicItemRendererDisplayPolicy"] != GREY_OUT_POLICY$
+        search_result["isAvailable"] = isAvailable$
+[0m
+[0m← [0mEdit ytmusicapi/parsers/search.py
+Index: /tmp/py-smell-rws4gtpd/worktree/ytmusicapi/parsers/search.py
+===================================================================
+--- /tmp/py-smell-rws4gtpd/worktree/ytmusicapi/parsers/search.py
++++ /tmp/py-smell-rws4gtpd/worktree/ytmusicapi/parsers/search.py
+@@ -187,9 +187,9 @@
+ 
+     if result_type in ["song", "video"]:
+         isAvailable = True
+         if "musicItemRendererDisplayPolicy" in data:
+-isAvailable = data["musicItemRendererDisplayPolicy"] != GREY_OUT_POLICY
++            isAvailable = data["musicItemRendererDisplayPolicy"] != GREY_OUT_POLICY
+         search_result["isAvailable"] = isAvailable
+ 
+     if result_type in ["song", "video", "album"]:
+         search_result["duration"] = None
+
+[0m
+[0m→ [0mRead ytmusicapi/parsers/search.py[90m [limit=8, offset=188][0m
+Both code smells are fixed. Let me verify the file is syntactically valid:
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('ytmusicapi/parsers/search.py').read()); print('OK')"
+OK
+[0m
+Syntax is valid. Here's a summary of the changes:
+
+1. **Magic number** (line 131 → 134): Extracted `2` to module-level constant `AUTHOR_OFFSET = 2`, replacing `has_author * 2` with `has_author * AUTHOR_OFFSET`.
+
+2. **Long statement** (line 188 → 191): Extracted `"MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"` to module-level constant `GREY_OUT_POLICY`, reducing the line from 103 chars to well under 100.

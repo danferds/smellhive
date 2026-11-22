@@ -1,0 +1,34 @@
+diff --git a/ytmusicapi/ytmusic.py b/ytmusicapi/ytmusic.py
+index 73e60c9..d691067 100644
+--- a/ytmusicapi/ytmusic.py
++++ b/ytmusicapi/ytmusic.py
+@@ -103,6 +103,13 @@ class YTMusicBase:
+ 
+         self._auth_headers: CaseInsensitiveDict[str] = CaseInsensitiveDict[str]()
+         self.auth_type = AuthType.UNAUTHORIZED
++        self._setup_auth(auth, oauth_credentials)
++
++        self._setup_locale(location, language)
++
++        self._setup_user_and_browser(user)
++
++    def _setup_auth(self, auth, oauth_credentials):
+         if auth is not None:
+             self._auth_headers, auth_path = parse_auth_str(auth)
+             self.auth_type = determine_auth_type(self._auth_headers)
+@@ -124,6 +131,7 @@ class YTMusicBase:
+                     **token_kwargs,  # type: ignore[arg-type]
+                 )
+ 
++    def _setup_locale(self, location, language):
+         # prepare context
+         self.context = initialize_context()
+ 
+@@ -148,6 +156,7 @@ class YTMusicBase:
+         self.lang = gettext.translation("base", localedir=locale_dir, languages=[language])
+         self.parser = Parser(self.lang)
+ 
++    def _setup_user_and_browser(self, user):
+         if user:
+             self.context["context"]["user"]["onBehalfOfUser"] = user
+ 

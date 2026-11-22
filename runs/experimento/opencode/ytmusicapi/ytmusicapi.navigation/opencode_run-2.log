@@ -1,0 +1,83 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead ytmusicapi/navigation.py[90m [offset=78, limit=10][0m
+[0m✱ [0mGrep "EDITABLE_PLAYLIST_DETAIL_HEADER"[90m in . · 7 matches[0m
+[0m
+[0m← [0mEdit ytmusicapi/navigation.py
+Index: /tmp/py-smell-4kf8w330/worktree/ytmusicapi/navigation.py
+===================================================================
+--- /tmp/py-smell-4kf8w330/worktree/ytmusicapi/navigation.py
++++ /tmp/py-smell-4kf8w330/worktree/ytmusicapi/navigation.py
+@@ -78,10 +78,10 @@
+ MENU_PLAYLIST_ID = [*MENU_ITEMS, 0, MNIR, *NAVIGATION_WATCH_PLAYLIST_ID]
+ MULTI_SELECT = ["musicMultiSelectMenuItemRenderer"]
+ HEADER = ["header"]
+ HEADER_DETAIL = [*HEADER, "musicDetailHeaderRenderer"]
+-EDITABLE_PLAYLIST_DETAIL_HEADER = ["musicEditablePlaylistDetailHeaderRenderer"]
+-HEADER_EDITABLE_DETAIL = [*HEADER, *EDITABLE_PLAYLIST_DETAIL_HEADER]
++EDITABLE_PL_DETAIL_HEADER = ["musicEditablePlaylistDetailHeaderRenderer"]
++HEADER_EDITABLE_DETAIL = [*HEADER, *EDITABLE_PL_DETAIL_HEADER]
+ HEADER_SIDE = [*HEADER, "musicSideAlignedItemRenderer"]
+ HEADER_MUSIC_VISUAL = [*HEADER, "musicVisualHeaderRenderer"]
+ DESCRIPTION_SHELF = ["musicDescriptionShelfRenderer"]
+ DESCRIPTION = ["description", *RUN_TEXT]
+
+[0m
+[0m✱ [0mGrep "EDITABLE_PLAYLIST_DETAIL_HEADER"[90m in . · 5 matches[0m
+[0m→ [0mRead ytmusicapi/parsers/playlists.py[90m [offset=1, limit=20][0m
+[0m→ [0mRead ytmusicapi/mixins/playlists.py[90m [offset=1, limit=20][0m
+[0m
+[0m← [0mEdit ytmusicapi/mixins/playlists.py
+Index: /tmp/py-smell-4kf8w330/worktree/ytmusicapi/mixins/playlists.py
+===================================================================
+--- /tmp/py-smell-4kf8w330/worktree/ytmusicapi/mixins/playlists.py
++++ /tmp/py-smell-4kf8w330/worktree/ytmusicapi/mixins/playlists.py
+@@ -156,9 +156,9 @@
+ 
+ header_data = nav(response, [*TWO_COLUMN_RENDERER, *TAB_CONTENT, *SECTION_LIST_ITEM])
+ section_list = nav(response, [*TWO_COLUMN_RENDERER, "secondaryContents", *SECTION])
+ playlist: JsonDict = {}
+-playlist["owned"] = EDITABLE_PLAYLIST_DETAIL_HEADER[0] in header_data
++playlist["owned"] = EDITABLE_PL_DETAIL_HEADER[0] in header_data
+ if not playlist["owned"]:
+     header = nav(header_data, RESPONSIVE_HEADER)
+     playlist["id"] = nav(
+         header,
+@@ -166,11 +166,11 @@
+         True,
+     )
+     playlist["privacy"] = "PUBLIC"
+ else:
+-    playlist["id"] = nav(header_data, [*EDITABLE_PLAYLIST_DETAIL_HEADER, *PLAYLIST_ID])
+-    header = nav(header_data, [*EDITABLE_PLAYLIST_DETAIL_HEADER, *HEADER, *RESPONSIVE_HEADER])
+-    playlist["privacy"] = header_data[EDITABLE_PLAYLIST_DETAIL_HEADER[0]]["editHeader"][
++    playlist["id"] = nav(header_data, [*EDITABLE_PL_DETAIL_HEADER, *PLAYLIST_ID])
++    header = nav(header_data, [*EDITABLE_PL_DETAIL_HEADER, *HEADER, *RESPONSIVE_HEADER])
++    playlist["privacy"] = header_data[EDITABLE_PL_DETAIL_HEADER[0]]["editHeader"][
+         "musicPlaylistEditHeaderRenderer"
+     ]["privacy"]
+ 
+ description_shelf = nav(header, ["description", *DESCRIPTION_SHELF], True)
+
+[0m
+[0m← [0mEdit ytmusicapi/parsers/playlists.py
+Index: /tmp/py-smell-4kf8w330/worktree/ytmusicapi/parsers/playlists.py
+===================================================================
+--- /tmp/py-smell-4kf8w330/worktree/ytmusicapi/parsers/playlists.py
++++ /tmp/py-smell-4kf8w330/worktree/ytmusicapi/parsers/playlists.py
+@@ -10,9 +10,9 @@
+ 
+ 
+ def parse_playlist_header(response: JsonDict) -> JsonDict:
+     playlist: JsonDict = {}
+-    editable_header = nav(response, [*HEADER, *EDITABLE_PLAYLIST_DETAIL_HEADER], True)
++    editable_header = nav(response, [*HEADER, *EDITABLE_PL_DETAIL_HEADER], True)
+     playlist["owned"] = editable_header is not None
+     playlist["privacy"] = "PUBLIC"
+     if editable_header is not None:  # owned playlist
+         header = nav(editable_header, HEADER_DETAIL)
+
+[0m
+[0m✱ [0mGrep "EDITABLE_PLAYLIST_DETAIL_HEADER"[90m in . · 0 matches[0m
+All references to `EDITABLE_PLAYLIST_DETAIL_HEADER` have been renamed to `EDITABLE_PL_DETAIL_HEADER` (27 chars, under the 30-char limit) across all 3 files. No remaining references to the old identifier.

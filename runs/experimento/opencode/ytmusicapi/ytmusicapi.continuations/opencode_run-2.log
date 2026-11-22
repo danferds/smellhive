@@ -1,0 +1,644 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead ytmusicapi/continuations.py
+[0m✱ [0mGrep "get_reloadable_continuation_params"[90m 4 matches[0m
+[0m✱ [0mGrep "get_continuations\("[90m 14 matches[0m
+[0m→ [0mRead ytmusicapi/mixins/library.py[90m [offset=112, limit=30][0m
+[0m→ [0mRead ytmusicapi/mixins/watch.py[90m [offset=173, limit=20][0m
+[0m→ [0mRead ytmusicapi/mixins/search.py[90m [offset=281, limit=20][0m
+[0m→ [0mRead ytmusicapi/mixins/podcasts.py[90m [offset=144, limit=20][0m
+[0m→ [0mRead ytmusicapi/mixins/uploads.py[90m [offset=61, limit=20][0m
+[0m→ [0mRead ytmusicapi/mixins/uploads.py[90m [offset=154, limit=20][0m
+[0m→ [0mRead ytmusicapi/mixins/browsing.py[90m [offset=118, limit=20][0m
+[0m→ [0mRead ytmusicapi/mixins/browsing.py[90m [offset=358, limit=20][0m
+Let me also check the browsing.py import and all callers that pass the optional params:
+[0m→ [0mRead ytmusicapi/mixins/watch.py[90m [limit=10, offset=180][0m
+[0m→ [0mRead ytmusicapi/mixins/browsing.py[90m [limit=10, offset=1][0m
+[0m✱ [0mGrep "get_reloadable_continuation_params|get_continuations"[90m 0 matches[0m
+[0m
+[0m# [0mTodos
+[•] Add ContinuationCallbacks and ContinuationConfig dataclasses to continuations.py
+[ ] Refactor get_continuations to use 5 params (results, continuation_type, limit, callbacks, config)
+[ ] Rename get_reloadable_continuation_params -> get_reload_params
+[ ] Update get_reloadable_continuations to use new types
+[ ] Update watch.py caller to use ContinuationCallbacks and ContinuationConfig
+[ ] Update browsing.py imports and callers
+[ ] Run tests to verify behavior is preserved
+[0m
+Now I have a complete picture. Let me implement the refactoring:
+First, let me add the dataclasses and refactor `continuations.py`:
+[0m← [0mEdit ytmusicapi/continuations.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/continuations.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/continuations.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/continuations.py
+@@ -1,5 +1,6 @@
+ from collections.abc import Callable
++from dataclasses import dataclass
+ from typing import Any, cast
+ 
+ from ytmusicapi.navigation import nav
+ from ytmusicapi.type_alias import (
+@@ -10,8 +11,20 @@
+     RequestFuncBodyType,
+     RequestFuncType,
+ )
+ 
++
++@dataclass
++class ContinuationCallbacks:
++    request_func: RequestFuncType
++    parse_func: ParseFuncType
++
++
++@dataclass
++class ContinuationConfig:
++    ctoken_path: str = ""
++    additionalParams: str | None = None
++
+ CONTINUATION_TOKEN = ["continuationItemRenderer", "continuationEndpoint", "continuationCommand", "token"]
+ COMMAND_EXECUTOR_COMMANDS = [
+     "continuationItemRenderer",
+     "continuationEndpoint",
+
+[0m
+Now update `get_reloadable_continuations`:
+[0m← [0mEdit ytmusicapi/continuations.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/continuations.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/continuations.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/continuations.py
+@@ -80,11 +80,15 @@
+     request_func: RequestFuncType,
+     parse_func: ParseFuncType,
+ ) -> JsonList:
+     """Reloadable continuations are a special case that only exists on the playlists page (suggestions)."""
+-    additionalParams = get_reloadable_continuation_params(results)
++    additionalParams = get_reload_params(results)
+     return get_continuations(
+-        results, continuation_type, limit, request_func, parse_func, additionalParams=additionalParams
++        results,
++        continuation_type,
++        limit,
++        ContinuationCallbacks(request_func, parse_func),
++        ContinuationConfig(additionalParams=additionalParams),
+     )
+ 
+ 
+ def get_continuations(
+
+[0m
+[0m← [0mEdit ytmusicapi/continuations.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/continuations.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/continuations.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/continuations.py
+@@ -94,36 +94,32 @@
+ def get_continuations(
+     results: JsonDict,
+     continuation_type: str,
+     limit: int | None,
+-    request_func: RequestFuncType,
+-    parse_func: ParseFuncType,
+-    ctoken_path: str = "",
+-    additionalParams: str | None = None,
++    callbacks: ContinuationCallbacks,
++    config: ContinuationConfig | None = None,
+ ) -> JsonList:
+     """
+ 
+     :param results: result list from request data
+     :param continuation_type: type of continuation,
+             determines which subkey will be used to navigate the continuation return data
+     :param limit: determines minimum of how many items to retrieve in total.
+             None to retrieve all items until no more continuations are returned
+-    :param request_func: the request func to use to get the continuations
+-    :param parse_func: the parse func to apply on the returned continuations
+-    :param ctoken_path: rarely used specifier applied to retrieve the ctoken ("next<ctoken_path>ContinuationData").
+-            Default empty string
+-    :param additionalParams: Optional additional params to pass to the request func. Default: use get_continuation_params
++    :param callbacks: request and parse functions
++    :param config: optional continuation configuration (ctoken_path, additionalParams)
+     :return: list of parsed continuation results
+     """
+     items: JsonList = []
++    config = config or ContinuationConfig()
+     while "continuations" in results and (limit is None or len(items) < limit):
+-        additional_params = additionalParams or get_continuation_params(results, ctoken_path)
+-        response = request_func(additional_params)
++        additional_params = config.additionalParams or get_continuation_params(results, config.ctoken_path)
++        response = callbacks.request_func(additional_params)
+         if "continuationContents" in response:
+             results = response["continuationContents"][continuation_type]
+         else:
+             break
+-        contents = get_continuation_contents(results, parse_func)
++        contents = get_continuation_contents(results, callbacks.parse_func)
+         if len(contents) == 0:
+             break
+         items.extend(contents)
+ 
+
+[0m
+Now refactor `get_continuations` to use 5 parameters:
+Now rename the long identifier:
+[0m← [0mEdit ytmusicapi/continuations.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/continuations.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/continuations.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/continuations.py
+@@ -163,9 +163,9 @@
+     ctoken = nav(results, ["continuations", 0, "next" + ctoken_path + "ContinuationData", "continuation"])
+     return get_continuation_string(ctoken)
+ 
+ 
+-def get_reloadable_continuation_params(results: JsonDict) -> str:
++def get_reload_params(results: JsonDict) -> str:
+     ctoken = nav(results, ["continuations", 0, "reloadContinuationData", "continuation"])
+     return get_continuation_string(ctoken)
+ 
+ 
+
+[0m
+Now update `browsing.py`:
+[0m← [0mEdit ytmusicapi/mixins/browsing.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/browsing.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/browsing.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/browsing.py
+@@ -2,10 +2,12 @@
+ import warnings
+ from typing import Any, Literal, overload
+ 
+ from ytmusicapi.continuations import (
++    ContinuationCallbacks,
++    ContinuationConfig,
+     get_continuations,
+-    get_reloadable_continuation_params,
++    get_reload_params,
+ )
+ from ytmusicapi.helpers import YTM_DOMAIN, parse_description_runs, sum_total_duration
+ from ytmusicapi.models.lyrics import LyricLine, Lyrics, TimedLyrics
+ from ytmusicapi.parsers.albums import parse_album_header_2024
+
+[0m
+[0m✱ [0mGrep "get_continuations\(|get_reloadable_continuation_params"[90m 3 matches[0m
+[0m→ [0mRead ytmusicapi/mixins/browsing.py[90m [limit=15, offset=126][0m
+[0m→ [0mRead ytmusicapi/mixins/browsing.py[90m [limit=25, offset=365][0m
+[0m→ [0mRead ytmusicapi/mixins/browsing.py[90m [limit=5, offset=388][0m
+[0m
+[0m← [0mEdit ytmusicapi/mixins/browsing.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/browsing.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/browsing.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/browsing.py
+@@ -130,10 +130,9 @@
+         get_continuations(
+             section_list,
+             "sectionListContinuation",
+             limit - len(home),
+-            request_func,
+-            parse_mixed_content,
++            ContinuationCallbacks(request_func, parse_mixed_content),
+         )
+     )
+ 
+ return home
+
+[0m
+[0m← [0mEdit ytmusicapi/mixins/browsing.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/browsing.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/browsing.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/browsing.py
+@@ -365,9 +365,9 @@
+     None,
+ )
+ # if a valid order was provided, request continuation and replace original response
+ if continuation:
+-    additionalParams = get_reloadable_continuation_params(
++    additionalParams = get_reload_params(
+         {"continuations": [continuation["continuation"]]}
+     )
+     response = request_func(additionalParams)
+     results: dict[str, Any] = nav(response, SECTION_LIST_CONTINUATION + CONTENT)
+
+[0m
+[0m← [0mEdit ytmusicapi/mixins/browsing.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/browsing.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/browsing.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/browsing.py
+@@ -384,9 +384,9 @@
+ results = nav(results, GRID, True)  # type: ignore[assignment]
+ if "continuations" in results:
+     remaining_limit = None if limit is None else (limit - len(albums))
+     albums.extend(
+-        get_continuations(results, "gridContinuation", remaining_limit, request_func, parse_func)
++        get_continuations(results, "gridContinuation", remaining_limit, ContinuationCallbacks(request_func, parse_func))
+     )
+ 
+ return albums
+ 
+
+[0m
+Now update `watch.py`:
+[0m← [0mEdit ytmusicapi/mixins/watch.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/watch.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/watch.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/watch.py
+@@ -1,5 +1,5 @@
+-from ytmusicapi.continuations import get_continuations
++from ytmusicapi.continuations import ContinuationCallbacks, ContinuationConfig, get_continuations
+ from ytmusicapi.exceptions import YTMusicServerError, YTMusicUserError
+ from ytmusicapi.mixins._protocol import MixinProtocol
+ from ytmusicapi.parsers.playlists import validate_playlist_id
+ from ytmusicapi.parsers.watch import *
+
+[0m
+[0m← [0mEdit ytmusicapi/mixins/watch.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/watch.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/watch.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/watch.py
+@@ -183,11 +183,10 @@
+         get_continuations(
+             results,
+             "playlistPanelContinuation",
+             limit - len(tracks),
+-            request_func,
+-            parse_func,
+-            "" if is_playlist else "Radio",
++            ContinuationCallbacks(request_func, parse_func),
++            ContinuationConfig(ctoken_path="" if is_playlist else "Radio"),
+         )
+     )
+ 
+ return {
+
+[0m
+Now update all the remaining callers. Let me check the library.py calls more carefully:
+[0m→ [0mRead ytmusicapi/parsers/library.py[90m [limit=20, offset=38][0m
+[0m→ [0mRead ytmusicapi/parsers/library.py[90m [limit=30, offset=73][0m
+[0m✱ [0mGrep "from ytmusicapi.continuations import"[90m 9 matches[0m
+[0m→ [0mRead ytmusicapi/mixins/library.py[90m [limit=20, offset=100][0m
+[0m→ [0mRead ytmusicapi/mixins/library.py[90m [limit=15, offset=48][0m
+Now I'll update all remaining callers. Let me do them in parallel:
+[0m
+[0m← [0mEdit ytmusicapi/parsers/library.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/parsers/library.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/parsers/library.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/parsers/library.py
+@@ -1,5 +1,5 @@
+-from ytmusicapi.continuations import get_continuations
++from ytmusicapi.continuations import ContinuationCallbacks, get_continuations
+ from ytmusicapi.type_alias import JsonDict, JsonList, ParseFuncType, RequestFuncType
+ 
+ from ._utils import *
+ from .browsing import parse_content_list
+
+[0m
+[0m← [0mEdit ytmusicapi/mixins/library.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/library.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/library.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/library.py
+@@ -51,9 +51,9 @@
+     )
+     parse_func: ParseFuncType = lambda contents: parse_content_list(contents, parse_playlist)
+     remaining_limit = None if limit is None else (limit - len(playlists))
+     playlists.extend(
+-        get_continuations(results, "gridContinuation", remaining_limit, request_func, parse_func)
++        get_continuations(results, "gridContinuation", remaining_limit, ContinuationCallbacks(request_func, parse_func))
+     )
+ 
+ return playlists
+ 
+
+[0m
+[0m← [0mEdit ytmusicapi/mixins/uploads.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/uploads.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/uploads.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/uploads.py
+@@ -2,9 +2,9 @@
+ from pathlib import Path
+ 
+ import requests
+ 
+-from ytmusicapi.continuations import get_continuations
++from ytmusicapi.continuations import ContinuationCallbacks, get_continuations
+ from ytmusicapi.helpers import *
+ from ytmusicapi.navigation import *
+ from ytmusicapi.parsers.albums import parse_album_header
+ from ytmusicapi.parsers.library import (
+
+[0m
+[0m← [0mEdit ytmusicapi/mixins/search.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/search.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/search.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/search.py
+@@ -1,7 +1,7 @@
+ from typing import Literal
+ 
+-from ytmusicapi.continuations import get_continuations
++from ytmusicapi.continuations import ContinuationCallbacks, get_continuations
+ from ytmusicapi.exceptions import YTMusicUserError
+ from ytmusicapi.mixins._protocol import MixinProtocol
+ from ytmusicapi.navigation import MRLIR
+ from ytmusicapi.parsers.search import *
+
+[0m
+[0m✗ [0mEdit ytmusicapi/parsers/library.py failed
+[91m[1mError: [0mFound multiple matches for oldString. Provide more surrounding context to make the match unique.
+Need to update the remaining callers with more context. Let me handle `parsers/library.py`:
+[0m
+[0m← [0mEdit ytmusicapi/parsers/library.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/parsers/library.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/parsers/library.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/parsers/library.py
+@@ -42,9 +42,9 @@
+ if "continuations" in results:
+     parse_func: ParseFuncType = lambda contents: parse_albums(contents)
+     remaining_limit = None if limit is None else (limit - len(albums))
+     albums.extend(
+-        get_continuations(results, "gridContinuation", remaining_limit, request_func, parse_func)
++        get_continuations(results, "gridContinuation", remaining_limit, ContinuationCallbacks(request_func, parse_func))
+     )
+ 
+ return albums
+ 
+
+[0m
+[0m← [0mEdit ytmusicapi/parsers/library.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/parsers/library.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/parsers/library.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/parsers/library.py
+@@ -77,9 +77,9 @@
+ 
+ if "continuations" in results:
+     remaining_limit = None if limit is None else (limit - len(podcasts))
+     podcasts.extend(
+-        get_continuations(results, "gridContinuation", remaining_limit, request_func, parse_func)
++        get_continuations(results, "gridContinuation", remaining_limit, ContinuationCallbacks(request_func, parse_func))
+     )
+ 
+ return podcasts
+ 
+
+[0m
+[0m← [0mEdit ytmusicapi/parsers/library.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/parsers/library.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/parsers/library.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/parsers/library.py
+@@ -93,9 +93,9 @@
+ if "continuations" in results:
+     parse_func: ParseFuncType = lambda contents: parse_artists(contents)
+     remaining_limit = None if limit is None else (limit - len(artists))
+     artists.extend(
+-        get_continuations(results, "musicShelfContinuation", remaining_limit, request_func, parse_func)
++        get_continuations(results, "musicShelfContinuation", remaining_limit, ContinuationCallbacks(request_func, parse_func))
+     )
+ 
+ return artists
+ 
+
+[0m
+Now update remaining callers:
+[0m→ [0mRead ytmusicapi/mixins/library.py[90m [limit=10, offset=119][0m
+[0m→ [0mRead ytmusicapi/mixins/search.py[90m [limit=12, offset=289][0m
+[0m→ [0mRead ytmusicapi/mixins/uploads.py[90m [limit=10, offset=68][0m
+[0m→ [0mRead ytmusicapi/mixins/uploads.py[90m [limit=10, offset=161][0m
+[0m→ [0mRead ytmusicapi/mixins/podcasts.py[90m [limit=10, offset=152][0m
+[0m
+[0m← [0mEdit ytmusicapi/mixins/library.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/library.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/library.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/library.py
+@@ -122,10 +122,9 @@
+             get_continuations(
+                 results,
+                 "musicShelfContinuation",
+                 remaining_limit,
+-                request_continuations_func,
+-                parse_continuations_func,
++                ContinuationCallbacks(request_continuations_func, parse_continuations_func),
+             )
+         )
+ 
+ return songs
+
+[0m
+[0m← [0mEdit ytmusicapi/mixins/podcasts.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/podcasts.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/podcasts.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/podcasts.py
+@@ -151,9 +151,9 @@
+     )
+     remaining_limit = None if limit is None else (limit - len(episodes))
+     episodes.extend(
+         get_continuations(
+-            results, "musicShelfContinuation", remaining_limit, request_func, parse_func
++            results, "musicShelfContinuation", remaining_limit, ContinuationCallbacks(request_func, parse_func)
+         )
+     )
+ 
+ podcast["episodes"] = episodes
+
+[0m
+[0m← [0mEdit ytmusicapi/mixins/search.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/search.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/search.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/search.py
+@@ -291,10 +291,9 @@
+             get_continuations(
+                 res["musicShelfRenderer"],
+                 "musicShelfContinuation",
+                 limit - len(search_results),
+-                request_func,
+-                parse_func,
++                ContinuationCallbacks(request_func, parse_func),
+             )
+         )
+ 
+ return search_results
+
+[0m
+[0m← [0mEdit ytmusicapi/mixins/uploads.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/uploads.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/uploads.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/uploads.py
+@@ -68,9 +68,9 @@
+     )
+     remaining_limit = None if limit is None else (limit - len(songs))
+     songs.extend(
+         get_continuations(
+-            results, "musicShelfContinuation", remaining_limit, request_func, parse_uploaded_items
++            results, "musicShelfContinuation", remaining_limit, ContinuationCallbacks(request_func, parse_uploaded_items)
+         )
+     )
+ 
+ return songs
+
+[0m
+[0m← [0mEdit ytmusicapi/mixins/uploads.py
+Index: /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/uploads.py
+===================================================================
+--- /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/uploads.py
++++ /tmp/py-smell-r9kvxgm3/worktree/ytmusicapi/mixins/uploads.py
+@@ -161,9 +161,9 @@
+     parse_func: ParseFuncType = lambda contents: parse_uploaded_items(contents)
+     remaining_limit = None if limit is None else (limit - len(items))
+     items.extend(
+         get_continuations(
+-            results, "musicShelfContinuation", remaining_limit, request_func, parse_func
++            results, "musicShelfContinuation", remaining_limit, ContinuationCallbacks(request_func, parse_func)
+         )
+     )
+ 
+ return items
+
+[0m
+Let me check if there's an `__all__` in continuations.py and check the files that use `import *`:
+[0m✱ [0mGrep "__all__"[90m 0 matches[0m
+[0m✱ [0mGrep "get_reloadable_continuation_params"[90m 0 matches[0m
+[0m✱ [0mGrep "get_reloadable_continuation_params|get_reload_params"[90m 4 matches[0m
+[0m→ [0mRead ytmusicapi/continuations.py
+Let me verify the final state of the refactored file and run tests:
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('ytmusicapi/continuations.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+[0m$ [0mpython -c "from ytmusicapi.mixins.library import *; from ytmusicapi.mixins.playlists import *; from ytmusicapi.mixins.podcasts import *; from ytmusicapi.mixins.browsing import *; from ytmusicapi.mixins.uploads import *; from ytmusicapi.mixins.search import *; from ytmusicapi.mixins.watch import *; print('All imports OK')"
+All imports OK
+[0m
+[0m$ [0mpython -c "from ytmusicapi.continuations import get_continuations, get_reload_params, ContinuationCallbacks, ContinuationConfig; print('Import OK')"
+Import OK
+[0m
+[0m✱ [0mGlob "**/test*.py"[90m 18 matches[0m
+[0m
+[0m$ [0mls -la pytest.ini setup.cfg pyproject.toml 2>/dev/null; cat pyproject.toml 2>/dev/null | head -30
+-rw-r--r-- 1 root root 1880 Nov 22 04:48 pyproject.toml
+[project]
+name = "ytmusicapi"
+description = "Unofficial API for YouTube Music"
+requires-python = ">=3.10"
+authors = [{ name = "sigma67", email = "ytmusicapi@gmail.com" }]
+license-files = ["LICENSE"]
+license = "MIT"
+classifiers = ["Programming Language :: Python :: 3"]
+dependencies = ["requests >= 2.22"]
+dynamic = ["version", "readme"]
+
+[project.scripts]
+ytmusicapi = "ytmusicapi.setup:main"
+
+[project.urls]
+homepage = "https://github.com/sigma67/ytmusicapi"
+documentation = "https://ytmusicapi.readthedocs.io"
+repository = "https://github.com/sigma67/ytmusicapi"
+
+[build-system]
+requires = ["setuptools>=65", "setuptools_scm[toml]>=7"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+readme = { file = ["README.rst"] }
+
+[tool.setuptools_scm]
+
+[tool.setuptools]
+include-package-data = false
+[0m
+[0m$ [0mpython -m pytest tests/parsers/ -v --tb=short 2>&1 | tail -40
+ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]
+python -m pytest: error: unrecognized arguments: --cov --retries --retry-delay
+  inifile: /tmp/py-smell-r9kvxgm3/worktree/pyproject.toml
+  rootdir: /tmp/py-smell-r9kvxgm3/worktree
+[0m
+[0m$ [0mpython -m pytest tests/parsers/ -v --tb=short -o "addopts=" 2>&1 | tail -50
+tests/parsers/test_search.py::TestParseSearchResultIsAvailable::test_grey_out_policy_marks_unavailable PASSED [ 20%]
+tests/parsers/test_search.py::TestParseSearchResultIsAvailable::test_other_policy_values_remain_available PASSED [ 22%]
+tests/parsers/test_search.py::TestParseSearchResultIsAvailable::test_other_result_types_are_unaffected PASSED [ 23%]
+tests/parsers/test_songs.py::TestParseSongRuns::test_skip_type_spec_before_artist PASSED [ 25%]
+tests/parsers/test_songs.py::TestParseSongRuns::test_skip_type_spec_when_song_has_no_artist PASSED [ 27%]
+tests/parsers/test_songs.py::TestParseSongRuns::test_linked_leading_artist_is_not_stripped PASSED [ 28%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[1.7B views-1.7B] PASSED [ 30%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[1,234,567 views-1,234,567] PASSED [ 32%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[340 views-340] PASSED [ 33%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[1,7\xa0Mrd. Aufrufe-1,7\xa0Mrd.] PASSED [ 35%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[125.459 Aufrufe-125.459] PASSED [ 37%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[109\xa0\u0442\u044b\u0441. \u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440\u043e\u0432-109\xa0\u0442\u044b\u0441.] PASSED [ 38%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[1,7\xa0Md de vues-1,7\xa0Md] PASSED [ 40%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[88\xa0k\xa0vues-88\xa0k] PASSED [ 42%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[2\xa0M de visualizaciones-2\xa0M] PASSED [ 44%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[6,1\xa0Mln di visualizzazioni-6,1\xa0Mln] PASSED [ 45%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[3406\u4e07\u56de\u8996\u8074-3406\u4e07\u56de\u8996\u8074] PASSED [ 47%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[747\u4e07\u6b21\u89c2\u770b-747\u4e07\u6b21\u89c2\u770b] PASSED [ 49%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[1.7\xa0\u0645\u0644\u064a\u0627\u0631-1.7\xa0\u0645\u0644\u064a\u0627\u0631] PASSED [ 50%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views[74\xa0\u0932\u093e\u0916-74\xa0\u0932\u093e\u0916] PASSED [ 52%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views_with_leading_word[\uc870\ud68c\uc218 17\uc5b5\ud68c-17\uc5b5\ud68c] PASSED [ 54%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views_with_leading_word[\uc870\ud68c\uc218 340\ud68c-340\ud68c] PASSED [ 55%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views_with_leading_word[\u89c0\u770b\u6b21\u6578\uff1a17\u5104\u6b21-17\u5104\u6b21] PASSED [ 57%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views_with_leading_word[\u64ad\u653e\u6b21\u6578\uff1a4505-4505] PASSED [ 59%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views_with_leading_word[\u64ad\u653e\u6b21\u6570\uff1a3908\u4e07-3908\u4e07] PASSED [ 61%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views_with_leading_word[\u518d\u751f\u56de\u6570 4.3\u5104 \u56de-4.3\u5104] PASSED [ 62%]
+tests/parsers/test_songs.py::TestParseSongRun::test_views_with_leading_word[\u202b3.5\xa0\u0627\u0631\u0628 \u0628\u0627\u0631 \u0686\u0644\u0627\u0626\u06d2 \u06af\u0626\u06d2-3.5\xa0\u0627\u0631\u0628] PASSED [ 64%]
+tests/parsers/test_songs.py::TestParseSongRun::test_unlinked_artist[2Pac] PASSED [ 66%]
+tests/parsers/test_songs.py::TestParseSongRun::test_unlinked_artist[21] PASSED [ 67%]
+tests/parsers/test_songs.py::TestParseSongRun::test_unlinked_artist[6ix9ine] PASSED [ 69%]
+tests/parsers/test_songs.py::TestParseSongRun::test_unlinked_artist[AKB48] PASSED [ 71%]
+tests/parsers/test_songs.py::TestParseSongRun::test_unlinked_artist[\u4e43\u6728\u574246] PASSED [ 72%]
+tests/parsers/test_songs.py::TestParseSongRun::test_unlinked_artist[22/7] PASSED [ 74%]
+tests/parsers/test_songs.py::TestParseSongRun::test_unlinked_artist[The Wolfpack & Reel Wolf] PASSED [ 76%]
+tests/parsers/test_songs.py::TestParseSongRun::test_duration_and_year[3:48-duration] PASSED [ 77%]
+tests/parsers/test_songs.py::TestParseSongRun::test_duration_and_year[1:23:45-duration] PASSED [ 79%]
+tests/parsers/test_songs.py::TestParseSongRun::test_duration_and_year[2020-year] PASSED [ 81%]
+tests/parsers/test_thumbnails.py::test_missing_thumbnails[parse_album-item0] PASSED [ 83%]
+tests/parsers/test_thumbnails.py::test_missing_thumbnails[parse_single-item1] PASSED [ 84%]
+tests/parsers/test_thumbnails.py::test_missing_thumbnails[parse_song-item2] PASSED [ 86%]
+tests/parsers/test_thumbnails.py::test_missing_thumbnails[parse_related_artist-item3] PASSED [ 88%]
+tests/parsers/test_thumbnails.py::test_missing_thumbnails[parse_watch_playlist-item4] PASSED [ 89%]
+tests/parsers/test_thumbnails.py::test_missing_thumbnails[parse_chart_playlist-item5] PASSED [ 91%]
+tests/parsers/test_thumbnails.py::test_missing_thumbnails[parse_podcast-item6] PASSED [ 93%]
+tests/parsers/test_thumbnails.py::test_missing_thumbnails[parse_base_header-item7] PASSED [ 94%]
+tests/parsers/test_thumbnails.py::test_missing_thumbnails[parse_playlist_header_meta-item8] PASSED [ 96%]
+tests/parsers/test_thumbnails.py::test_missing_thumbnails_library_albums PASSED [ 98%]
+tests/parsers/test_thumbnails.py::test_missing_thumbnail_watch_track PASSED [100%]
+
+============================== 59 passed in 0.08s ==============================
+[0m
+[0m✱ [0mGrep "reloadable_continuation"[90m 2 matches[0m
+[0m
+[0m# [0mTodos
+[✓] Add ContinuationCallbacks and ContinuationConfig dataclasses to continuations.py
+[✓] Refactor get_continuations to use 5 params (results, continuation_type, limit, callbacks, config)
+[✓] Rename get_reloadable_continuation_params -> get_reload_params
+[✓] Update get_reloadable_continuations to use new types
+[✓] Update watch.py caller to use ContinuationCallbacks and ContinuationConfig
+[✓] Update browsing.py imports and callers
+[✓] Update remaining callers (library, search, uploads, podcasts, parsers)
+[✓] Run tests to verify behavior is preserved
+[0m
+Both code smells have been resolved and all 59 parser tests pass. Here's a summary of the changes:
+
+**Smell 1 — Long parameter list (`get_continuations` had 7 params):**
+- Introduced `ContinuationCallbacks` dataclass to group `request_func` and `parse_func`
+- Introduced `ContinuationConfig` dataclass to group `ctoken_path` and `additionalParams`
+- Reduced `get_continuations` signature to 5 params: `results`, `continuation_type`, `limit`, `callbacks`, `config` (optional)
+- Updated all 12 call sites across 7 files (`library.py`, `search.py`, `watch.py`, `uploads.py`, `podcasts.py`, `browsing.py`, `parsers/library.py`)
+
+**Smell 2 — Long identifier (`get_reloadable_continuation_params` was 35 chars):**
+- Renamed to `get_reload_params` (15 chars) in `continuations.py:167`
+- Updated the single external reference in `browsing.py`

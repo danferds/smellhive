@@ -1,0 +1,209 @@
+diff --git a/tests/conftest.py b/tests/conftest.py
+index 526d5fa..b696abd 100644
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -5,6 +5,7 @@ import pytest
+ 
+ from tests.fixtures import *
+ from ytmusicapi import YTMusic
++from ytmusicapi.ytmusic import Localization, RequestConfig
+ 
+ #: serial xdist groups, longest first (see tests/README.rst)
+ LANE_ORDER = ["playlist", "uploads", "search_history", "history"]
+@@ -70,7 +71,7 @@ def fixture_yt() -> YTMusic:
+ @pytest.fixture(name="yt_auth")
+ def fixture_yt_auth(browser_filepath) -> YTMusic:
+     """a non-brand account that is able to create uploads"""
+-    return YTMusic(browser_filepath, location="GB")
++    return YTMusic(browser_filepath, localization=Localization(location="GB"))
+ 
+ 
+ @pytest.fixture(name="yt_oauth")
+diff --git a/tests/mixins/test_playlists.py b/tests/mixins/test_playlists.py
+index 548c57f..3442225 100644
+--- a/tests/mixins/test_playlists.py
++++ b/tests/mixins/test_playlists.py
+@@ -8,6 +8,7 @@ import pytest
+ 
+ from ytmusicapi import YTMusic
+ from ytmusicapi.constants import SUPPORTED_LANGUAGES
++from ytmusicapi.ytmusic import Localization
+ from ytmusicapi.enums import ResponseStatus
+ from ytmusicapi.exceptions import YTMusicGatedError, YTMusicServerError, YTMusicUserError
+ from ytmusicapi.models.content.enums import PlaylistSortOrder, PlaylistVoteEditOptions, VoteStatus
+@@ -138,7 +139,7 @@ class TestPlaylists:
+     # xdist workers would each collect a different parametrization
+     @pytest.mark.parametrize("language", sorted(SUPPORTED_LANGUAGES))
+     def test_get_playlist_languages(self, language):
+-        yt = YTMusic(language=language)
++        yt = YTMusic(localization=Localization(language=language))
+         result = yt.get_playlist("PLj4BSJLnVpNyIjbCWXWNAmybc97FXLlTk")
+         assert result["trackCount"] == 255
+ 
+diff --git a/tests/mixins/test_search.py b/tests/mixins/test_search.py
+index 81012aa..e0c9f61 100644
+--- a/tests/mixins/test_search.py
++++ b/tests/mixins/test_search.py
+@@ -5,6 +5,7 @@ import pytest
+ 
+ from ytmusicapi import YTMusic
+ from ytmusicapi.exceptions import YTMusicUserError
++from ytmusicapi.ytmusic import Localization
+ from ytmusicapi.parsers.search import ALL_RESULT_TYPES, API_RESULT_TYPES
+ 
+ STANFORD_PODCAST_SEARCH_QUERY = 'intitle:"109. Simplify!" before:2024-01-01 after:2023-01-01'
+@@ -67,7 +68,7 @@ class TestSearch:
+         assert len(results) > 0
+ 
+     def test_search_localized(self):
+-        yt_local = YTMusic(language="it")
++        yt_local = YTMusic(localization=Localization(language="it"))
+         results = yt_local.search("ABBA")
+         assert all(result["resultType"] in ALL_RESULT_TYPES for result in results)
+         assert len([x for x in results if x["resultType"] == "album"]) <= 10  # album is default fallback
+diff --git a/tests/test_ytmusic.py b/tests/test_ytmusic.py
+index 51ce16b..e92904f 100644
+--- a/tests/test_ytmusic.py
++++ b/tests/test_ytmusic.py
+@@ -5,10 +5,11 @@ import requests
+ 
+ from ytmusicapi import YTMusic
+ from ytmusicapi.exceptions import YTMusicUserError
++from ytmusicapi.ytmusic import RequestConfig
+ 
+ 
+ def test_ytmusic_context():
+-    with YTMusic(requests_session=False) as yt:
++    with YTMusic(request_config=RequestConfig(session=False)) as yt:
+         assert isinstance(yt, YTMusic)
+ 
+ 
+@@ -20,7 +21,7 @@ def test_ytmusic_auth_error():
+ def test_ytmusic_session():
+     test_session = requests.Session()
+     test_session.request = partial(test_session.request, timeout=60)
+-    ytmusic = YTMusic(requests_session=test_session)
++    ytmusic = YTMusic(request_config=RequestConfig(session=test_session))
+     assert ytmusic._session == test_session
+ 
+     ytmusic = YTMusic()
+diff --git a/ytmusicapi/ytmusic.py b/ytmusicapi/ytmusic.py
+index 73e60c9..239389e 100644
+--- a/ytmusicapi/ytmusic.py
++++ b/ytmusicapi/ytmusic.py
+@@ -1,5 +1,7 @@
+ from __future__ import annotations
+ 
++from dataclasses import dataclass
++
+ import gettext
+ import json
+ import locale
+@@ -49,15 +51,25 @@ from .exceptions import YTMusicServerError, YTMusicUserError
+ from .type_alias import JsonDict
+ 
+ 
++@dataclass(frozen=True)
++class RequestConfig:
++    session: requests.Session | None = None
++    proxies: dict[str, str] | None = None
++
++
++@dataclass(frozen=True)
++class Localization:
++    language: str = "en"
++    location: str = ""
++
++
+ class YTMusicBase:
+     def __init__(
+         self,
+         auth: str | JsonDict | None = None,
+         user: str | None = None,
+-        requests_session: requests.Session | None = None,
+-        proxies: dict[str, str] | None = None,
+-        language: str = "en",
+-        location: str = "",
++        request_config: RequestConfig | None = None,
++        localization: Localization | None = None,
+         oauth_credentials: OAuthCredentials | None = None,
+     ):
+         """
+@@ -72,31 +84,28 @@ class YTMusicBase:
+           Otherwise the default account is used. You can retrieve the user ID
+           by going to https://myaccount.google.com/brandaccounts and selecting your brand account.
+           The user ID will be in the URL: https://myaccount.google.com/b/user_id/
+-        :param requests_session: A Requests session object or None to create one.
++        :param request_config: Optional. A RequestConfig containing a Requests session
++          and/or proxies configuration.
+           Default sessions have a request timeout of 30s, which produces a requests.exceptions.ReadTimeout.
+           The timeout can be changed by passing your own Session object::
+ 
+             s = requests.Session()
+             s.request = functools.partial(s.request, timeout=3)
+-            ytm = YTMusic(requests_session=s)
+-
+-        :param proxies: Optional. Proxy configuration in requests_ format_.
+-
+-            .. _requests: https://requests.readthedocs.io/
+-            .. _format: https://requests.readthedocs.io/en/master/user/advanced/#proxies
++            ytm = YTMusic(request_config=RequestConfig(session=s))
+ 
+-        :param language: Optional. Can be used to change the language of returned data.
+-            English will be used by default. Available languages can be checked in
+-            the ytmusicapi/locales directory.
+-        :param location: Optional. Can be used to change the location of the user.
+-            No location will be set by default. This means it is determined by the server.
+-            Available languages can be checked in the FAQ.
++        :param localization: Optional. A Localization containing language and location.
++          English will be used by default. Available languages can be checked in
++          the ytmusicapi/locales directory.
++          No location will be set by default. This means it is determined by the server.
++          Available languages can be checked in the FAQ.
+         :param oauth_credentials: Optional. Used to specify a different oauth client to be
+-            used for authentication flow.
++          used for authentication flow.
+         """
++        _request_config = request_config or RequestConfig()
++        _localization = localization or Localization()
+         #: request session for connection pooling
+-        self._session = self._prepare_session(requests_session)
+-        self.proxies: dict[str, str] | None = proxies  #: params for session modification
++        self._session = self._prepare_session(_request_config.session)
++        self.proxies: dict[str, str] | None = _request_config.proxies  #: params for session modification
+         # see google cookie docs: https://policies.google.com/technologies/cookies
+         # value from https://github.com/yt-dlp/yt-dlp/blob/2023.09.24/yt_dlp/extractor/youtube.py#L502
+         self.cookies = {"SOCS": "CAI"}
+@@ -127,17 +136,17 @@ class YTMusicBase:
+         # prepare context
+         self.context = initialize_context()
+ 
+-        if location:
+-            if location not in SUPPORTED_LOCATIONS:
++        if _localization.location:
++            if _localization.location not in SUPPORTED_LOCATIONS:
+                 raise YTMusicUserError("Location not supported. Check the FAQ for supported locations.")
+-            self.context["context"]["client"]["gl"] = location
++            self.context["context"]["client"]["gl"] = _localization.location
+ 
+-        if language not in SUPPORTED_LANGUAGES:
++        if _localization.language not in SUPPORTED_LANGUAGES:
+             raise YTMusicUserError(
+                 "Language not supported. Supported languages are " + (", ".join(SUPPORTED_LANGUAGES)) + "."
+             )
+-        self.context["context"]["client"]["hl"] = language
+-        self.language = language
++        self.context["context"]["client"]["hl"] = _localization.language
++        self.language = _localization.language
+         try:
+             locale.setlocale(locale.LC_ALL, self.language)
+         except locale.Error:
+@@ -145,7 +154,7 @@ class YTMusicBase:
+                 locale.setlocale(locale.LC_ALL, "en_US.UTF-8")
+ 
+         locale_dir = Path(__file__).parent.resolve() / "locales"
+-        self.lang = gettext.translation("base", localedir=locale_dir, languages=[language])
++        self.lang = gettext.translation("base", localedir=locale_dir, languages=[_localization.language])
+         self.parser = Parser(self.lang)
+ 
+         if user:

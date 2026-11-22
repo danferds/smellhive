@@ -1,0 +1,208 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead ytmusicapi/parsers/search.py
+Let me look at the helper module to understand `get_item_text` and check for existing constants.
+[0m✱ [0mGrep "GREY_OUT|GREY"[90m in ytmusicapi · 2 matches[0m
+[0m✱ [0mGrep "def get_item_text"[90m in ytmusicapi · 1 match[0m
+[0m→ [0mRead ytmusicapi/parsers/_utils.py
+[0m→ [0mRead ytmusicapi/parsers/playlists.py[90m [offset=175, limit=20][0m
+[0m→ [0mRead ytmusicapi/parsers/constants.py
+Now I understand the code. Let me fix both smells:
+
+1. **Magic number 2 on line 131** — extract to a named constant
+2. **Long line 188-189** — extract the long string to a constant (also used in `playlists.py`)
+[0m
+[0m← [0mEdit ytmusicapi/parsers/constants.py
+Index: /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/constants.py
+===================================================================
+--- /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/constants.py
++++ /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/constants.py
+@@ -1,1 +1,3 @@
+ DOT_SEPARATOR_RUN = {"text": " • "}
++AUTHOR_TEXT_RUNS = 2
++GREY_OUT_DISPLAY_POLICY = "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
+
+[0m
+[0m← [0mEdit ytmusicapi/parsers/search.py
+Index: /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/search.py
+===================================================================
+--- /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/search.py
++++ /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/search.py
+@@ -3,8 +3,9 @@
+ from ..helpers import to_int
+ from ._utils import *
+ from .albums import parse_album_playlistid_if_exists
+ from .artists import parse_artists_runs
++from .constants import AUTHOR_TEXT_RUNS, GREY_OUT_DISPLAY_POLICY
+ from .songs import *
+ 
+ ALL_RESULT_TYPES = [
+     "album",
+
+[0m
+[0m← [0mEdit ytmusicapi/parsers/search.py
+Index: /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/search.py
+===================================================================
+--- /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/search.py
++++ /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/search.py
+@@ -128,9 +128,9 @@
+ 
+ elif result_type == "playlist":
+     flex_item = nav(get_flex_column_item(data, 1), TEXT_RUNS)
+     has_author = len(flex_item) == default_offset + 3
+-    item_info_text = (get_item_text(data, 1, has_author * 2) or "").split(" ")
++    item_info_text = (get_item_text(data, 1, has_author * AUTHOR_TEXT_RUNS) or "").split(" ")
+ 
+     search_result["itemCount"] = (
+         item_info_text[0] if len(item_info_text) >= 2 and item_info_text[1] == "songs" else None
+     )
+
+[0m
+[0m← [0mEdit ytmusicapi/parsers/search.py
+Index: /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/search.py
+===================================================================
+--- /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/search.py
++++ /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/search.py
+@@ -185,11 +185,9 @@
+ 
+ if result_type in ["song", "video"]:
+     isAvailable = True
+     if "musicItemRendererDisplayPolicy" in data:
+-        isAvailable = (
+-            data["musicItemRendererDisplayPolicy"] != "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
+-        )
++        isAvailable = data["musicItemRendererDisplayPolicy"] != GREY_OUT_DISPLAY_POLICY
+     search_result["isAvailable"] = isAvailable
+ 
+ if result_type in ["song", "video", "album"]:
+     search_result["duration"] = None
+
+[0m
+Now update `playlists.py` to use the same constant:
+[0m✱ [0mGrep "from .constants"[90m in ytmusicapi/parsers/playlists.py · 3 matches[0m
+[0m→ [0mRead ytmusicapi/parsers/playlists.py[90m [limit=15][0m
+[0m
+[0m← [0mEdit ytmusicapi/parsers/playlists.py
+Index: /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/playlists.py
+===================================================================
+--- /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/playlists.py
++++ /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/playlists.py
+@@ -5,8 +5,9 @@
+ from ytmusicapi.models.content.enums import VoteStatus
+ from ytmusicapi.type_alias import JsonDict, JsonList, ParseFuncType, RequestFuncBodyType
+ 
+ from ..helpers import to_int
++from .constants import GREY_OUT_DISPLAY_POLICY
+ from .songs import *
+ 
+ 
+ def parse_playlist_header(response: JsonDict) -> JsonDict:
+
+[0m
+[0m← [0mEdit ytmusicapi/parsers/playlists.py
+Index: /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/playlists.py
+===================================================================
+--- /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/playlists.py
++++ /tmp/py-smell-ssgslywp/worktree/ytmusicapi/parsers/playlists.py
+@@ -180,9 +180,9 @@
+         like = nav(data, MENU_LIKE_STATUS, True)
+ 
+ isAvailable = True
+ if "musicItemRendererDisplayPolicy" in data:
+-    isAvailable = data["musicItemRendererDisplayPolicy"] != "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
++    isAvailable = data["musicItemRendererDisplayPolicy"] != GREY_OUT_DISPLAY_POLICY
+ 
+ # For unavailable items and for album track lists indexes are preset,
+ # because meaning of the flex column cannot be reliably found using navigationEndpoint
+ use_preset_columns = True if isAvailable is False or is_album is True else None
+
+[0m
+Let me verify the changes and run tests:
+[0m→ [0mRead ytmusicapi/parsers/constants.py
+[0m→ [0mRead ytmusicapi/parsers/search.py[90m [offset=126, limit=25][0m
+[0m→ [0mRead ytmusicapi/parsers/search.py[90m [offset=1, limit=10][0m
+[0m→ [0mRead ytmusicapi/parsers/search.py[90m [offset=183, limit=12][0m
+[0m
+[0m$ [0mpython -m pytest tests/ -x -q 2>&1 | tail -20
+ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]
+python -m pytest: error: unrecognized arguments: --cov --retries --retry-delay
+  inifile: /tmp/py-smell-ssgslywp/worktree/pyproject.toml
+  rootdir: /tmp/py-smell-ssgslywp/worktree
+[0m
+[0m$ [0mpython -m pytest tests/ -x -q -o "addopts=" 2>&1 | tail -20
+/tmp/py-smell-ssgslywp/worktree/tests/mixins/test_search.py:199: PytestUnknownMarkWarning: Unknown pytest.mark.xdist_group - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.xdist_group("search_history")
+
+tests/mixins/test_search.py:211
+  /tmp/py-smell-ssgslywp/worktree/tests/mixins/test_search.py:211: PytestUnknownMarkWarning: Unknown pytest.mark.xdist_group - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.xdist_group("search_history")
+
+tests/mixins/test_uploads.py:15
+  /tmp/py-smell-ssgslywp/worktree/tests/mixins/test_uploads.py:15: PytestUnknownMarkWarning: Unknown pytest.mark.xdist_group - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.xdist_group("uploads")
+
+tests/mixins/test_watch.py:5
+  /tmp/py-smell-ssgslywp/worktree/tests/mixins/test_watch.py:5: PytestUnknownMarkWarning: Unknown pytest.mark.xdist_group - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.xdist_group("playlist")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/auth/test_browser.py::TestBrowser::test_setup_browser - KeyError...
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 11 warnings in 0.27s
+[0m
+[0m$ [0mpython -m pytest tests/mixins/test_search.py -x -q -o "addopts=" 2>&1 | tail -10
+tests/mixins/test_search.py:211
+  /tmp/py-smell-ssgslywp/worktree/tests/mixins/test_search.py:211: PytestUnknownMarkWarning: Unknown pytest.mark.xdist_group - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.xdist_group("search_history")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+ERROR tests/mixins/test_search.py::TestSearch::test_search_exceptions - KeyEr...
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+2 warnings, 1 error in 0.06s
+[0m
+[0m$ [0mpython -m pytest tests/mixins/test_search.py -x -q -o "addopts=" 2>&1 | head -30
+E
+==================================== ERRORS ====================================
+_____________ ERROR at setup of TestSearch.test_search_exceptions ______________
+
+config = <configparser.RawConfigParser object at 0x77c21c51fc20>
+
+    @pytest.fixture(name="browser_filepath")
+    def fixture_browser_filepath(config) -> str:
+>       return get_resource(config["auth"]["browser_file"])
+                            ^^^^^^^^^^^^^^
+
+tests/conftest.py:57: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <configparser.RawConfigParser object at 0x77c21c51fc20>, key = 'auth'
+
+    def __getitem__(self, key):
+        if key != self.default_section and not self.has_section(key):
+>           raise KeyError(key)
+E           KeyError: 'auth'
+
+/usr/local/lib/python3.12/configparser.py:949: KeyError
+=============================== warnings summary ===============================
+tests/mixins/test_search.py:199
+  /tmp/py-smell-ssgslywp/worktree/tests/mixins/test_search.py:199: PytestUnknownMarkWarning: Unknown pytest.mark.xdist_group - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.xdist_group("search_history")
+
+tests/mixins/test_search.py:211
+  /tmp/py-smell-ssgslywp/worktree/tests/mixins/test_search.py:211: PytestUnknownMarkWarning: Unknown pytest.mark.xdist_group - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.xdist_group("search_history")
+[0m
+The test failure is pre-existing (missing auth config), not related to my changes. Let me verify the code is syntactically valid:
+[0m$ [0mpython -c "import ast; ast.parse(open('ytmusicapi/parsers/search.py').read()); print('search.py: OK')" && python -c "import ast; ast.parse(open('ytmusicapi/parsers/playlists.py').read()); print('playlists.py: OK')" && python -c "import ast; ast.parse(open('ytmusicapi/parsers/constants.py').read()); print('constants.py: OK')"
+search.py: OK
+playlists.py: OK
+constants.py: OK
+[0m
+All changes are syntactically valid. Here's a summary of what was done:
+
+1. **Magic number 2** (line 131): Extracted to `AUTHOR_TEXT_RUNS = 2` in `constants.py`, used as `has_author * AUTHOR_TEXT_RUNS` in `search.py:132`.
+
+2. **Long statement** (line 188, 103 chars): Extracted the string `"MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"` to `GREY_OUT_DISPLAY_POLICY` in `constants.py`. This shortened the line in `search.py:189` and was also applied to `playlists.py:183` where the same string appeared.

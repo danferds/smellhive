@@ -1,0 +1,44 @@
+diff --git a/ytmusicapi/continuations.py b/ytmusicapi/continuations.py
+index 43fa948..99da778 100644
+--- a/ytmusicapi/continuations.py
++++ b/ytmusicapi/continuations.py
+@@ -68,7 +68,7 @@ def get_reloadable_continuations(
+     parse_func: ParseFuncType,
+ ) -> JsonList:
+     """Reloadable continuations are a special case that only exists on the playlists page (suggestions)."""
+-    additionalParams = get_reloadable_continuation_params(results)
++    additionalParams = get_reload_cont_params(results)
+     return get_continuations(
+         results, continuation_type, limit, request_func, parse_func, additionalParams=additionalParams
+     )
+@@ -151,7 +151,7 @@ def get_continuation_params(results: JsonDict, ctoken_path: str = "") -> str:
+     return get_continuation_string(ctoken)
+ 
+ 
+-def get_reloadable_continuation_params(results: JsonDict) -> str:
++def get_reload_cont_params(results: JsonDict) -> str:
+     ctoken = nav(results, ["continuations", 0, "reloadContinuationData", "continuation"])
+     return get_continuation_string(ctoken)
+ 
+diff --git a/ytmusicapi/mixins/browsing.py b/ytmusicapi/mixins/browsing.py
+index 34dc6df..1e86944 100644
+--- a/ytmusicapi/mixins/browsing.py
++++ b/ytmusicapi/mixins/browsing.py
+@@ -4,7 +4,7 @@ from typing import Any, Literal, overload
+ 
+ from ytmusicapi.continuations import (
+     get_continuations,
+-    get_reloadable_continuation_params,
++    get_reload_cont_params,
+ )
+ from ytmusicapi.helpers import YTM_DOMAIN, parse_description_runs, sum_total_duration
+ from ytmusicapi.models.lyrics import LyricLine, Lyrics, TimedLyrics
+@@ -365,7 +365,7 @@ class BrowsingMixin(MixinProtocol):
+             )
+             # if a valid order was provided, request continuation and replace original response
+             if continuation:
+-                additionalParams = get_reloadable_continuation_params(
++                additionalParams = get_reload_cont_params(
+                     {"continuations": [continuation["continuation"]]}
+                 )
+                 response = request_func(additionalParams)

@@ -1,0 +1,89 @@
+diff --git a/ytmusicapi/parsers/songs.py b/ytmusicapi/parsers/songs.py
+index 459f257..825ce40 100644
+--- a/ytmusicapi/parsers/songs.py
++++ b/ytmusicapi/parsers/songs.py
+@@ -114,6 +114,41 @@ def parse_song_album(data: JsonDict, index: int) -> JsonDict | None:
+     return None if not flex_item else {"name": get_item_text(data, index), "id": browse_id}
+ 
+ 
++def _process_menu_icon_type(song_data: JsonDict, current_icon_type: str, is_toggled: bool, menu_item: JsonDict) -> None:
++    def feedback_token(endpoint_type: str) -> str | None:
++        return nav(menu_item, [endpoint_type, *FEEDBACK_TOKEN], True)
++
++    match current_icon_type:
++        case "KEEP":  # pin to listen again
++            song_data["pinnedToListenAgain"] = is_toggled
++            song_data["listenAgainFeedbackTokens"] = {
++                "pin": feedback_token("defaultServiceEndpoint"),
++                "unpin": feedback_token("toggledServiceEndpoint"),
++            }
++        case "KEEP_OFF":  # unpin from listen again
++            song_data["pinnedToListenAgain"] = True
++            song_data["listenAgainFeedbackTokens"] = {
++                "pin": feedback_token("toggledServiceEndpoint"),
++                "unpin": feedback_token("defaultServiceEndpoint"),
++            }
++        case "BOOKMARK_BORDER":  # add to library
++            song_data["inLibrary"] = is_toggled
++            song_data["feedbackTokens"] = {
++                "add": feedback_token("defaultServiceEndpoint"),
++                "remove": feedback_token("toggledServiceEndpoint"),
++            }
++        case "BOOKMARK":  # remove from library
++            song_data["inLibrary"] = True
++            song_data["feedbackTokens"] = {
++                "add": feedback_token("toggledServiceEndpoint"),
++                "remove": feedback_token("defaultServiceEndpoint"),
++            }
++        case "REMOVE_FROM_HISTORY":
++            song_data["feedbackToken"] = feedback_token("serviceEndpoint")
++        case _:
++            pass
++
++
+ def parse_song_menu_data(data: JsonDict) -> JsonDict:
+     """
+     :return: Dictionary with data from the provided song's context menu.
+@@ -150,41 +185,10 @@ def parse_song_menu_data(data: JsonDict) -> JsonDict:
+             menu_item, ["icon", "iconType"], True
+         )
+ 
+-        def feedback_token(endpoint_type: str, menu_item: JsonDict = menu_item) -> str | None:
+-            return nav(menu_item, [endpoint_type, *FEEDBACK_TOKEN], True)
+-
+         # YTM signals the current state with isToggled instead of swapping the default/toggled icons
+         is_toggled = bool(menu_item.get("isToggled"))
+ 
+-        match current_icon_type:
+-            case "KEEP":  # pin to listen again
+-                song_data["pinnedToListenAgain"] = is_toggled
+-                song_data["listenAgainFeedbackTokens"] = {
+-                    "pin": feedback_token("defaultServiceEndpoint"),
+-                    "unpin": feedback_token("toggledServiceEndpoint"),
+-                }
+-            case "KEEP_OFF":  # unpin from listen again
+-                song_data["pinnedToListenAgain"] = True
+-                song_data["listenAgainFeedbackTokens"] = {
+-                    "pin": feedback_token("toggledServiceEndpoint"),
+-                    "unpin": feedback_token("defaultServiceEndpoint"),
+-                }
+-            case "BOOKMARK_BORDER":  # add to library
+-                song_data["inLibrary"] = is_toggled
+-                song_data["feedbackTokens"] = {
+-                    "add": feedback_token("defaultServiceEndpoint"),
+-                    "remove": feedback_token("toggledServiceEndpoint"),
+-                }
+-            case "BOOKMARK":  # remove from library
+-                song_data["inLibrary"] = True
+-                song_data["feedbackTokens"] = {
+-                    "add": feedback_token("toggledServiceEndpoint"),
+-                    "remove": feedback_token("defaultServiceEndpoint"),
+-                }
+-            case "REMOVE_FROM_HISTORY":
+-                song_data["feedbackToken"] = feedback_token("serviceEndpoint")
+-            case _:
+-                pass
++        _process_menu_icon_type(song_data, current_icon_type, is_toggled, menu_item)
+ 
+     return song_data
+ 

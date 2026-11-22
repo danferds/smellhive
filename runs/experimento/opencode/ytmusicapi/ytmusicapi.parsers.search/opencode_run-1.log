@@ -1,0 +1,68 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead ytmusicapi/parsers/search.py
+[0m
+[0m← [0mEdit ytmusicapi/parsers/search.py
+Index: /tmp/py-smell-po4zt9g5/worktree/ytmusicapi/parsers/search.py
+===================================================================
+--- /tmp/py-smell-po4zt9g5/worktree/ytmusicapi/parsers/search.py
++++ /tmp/py-smell-po4zt9g5/worktree/ytmusicapi/parsers/search.py
+@@ -17,8 +17,9 @@
+     "podcast",
+     "episode",
+ ]
+ API_RESULT_TYPES = ["single", "ep", *ALL_RESULT_TYPES]
++RUN_FIELD_WIDTH = 2
+ 
+ 
+ def get_search_result_type(result_type_local: str, result_types_local: list[str]) -> str | None:
+     if not result_type_local:
+
+[0m
+[0m← [0mEdit ytmusicapi/parsers/search.py
+Index: /tmp/py-smell-po4zt9g5/worktree/ytmusicapi/parsers/search.py
+===================================================================
+--- /tmp/py-smell-po4zt9g5/worktree/ytmusicapi/parsers/search.py
++++ /tmp/py-smell-po4zt9g5/worktree/ytmusicapi/parsers/search.py
+@@ -128,9 +128,9 @@
+ 
+ elif result_type == "playlist":
+     flex_item = nav(get_flex_column_item(data, 1), TEXT_RUNS)
+     has_author = len(flex_item) == default_offset + 3
+-    item_info_text = (get_item_text(data, 1, has_author * 2) or "").split(" ")
++    item_info_text = (get_item_text(data, 1, has_author * RUN_FIELD_WIDTH) or "").split(" ")
+ 
+     search_result["itemCount"] = (
+         item_info_text[0] if len(item_info_text) >= 2 and item_info_text[1] == "songs" else None
+     )
+
+[0m
+[0m← [0mEdit ytmusicapi/parsers/search.py
+Index: /tmp/py-smell-po4zt9g5/worktree/ytmusicapi/parsers/search.py
+===================================================================
+--- /tmp/py-smell-po4zt9g5/worktree/ytmusicapi/parsers/search.py
++++ /tmp/py-smell-po4zt9g5/worktree/ytmusicapi/parsers/search.py
+@@ -185,11 +185,10 @@
+ 
+ if result_type in ["song", "video"]:
+     isAvailable = True
+     if "musicItemRendererDisplayPolicy" in data:
+-        isAvailable = (
+-            data["musicItemRendererDisplayPolicy"] != "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
+-        )
++        grey_out = "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
++        isAvailable = data["musicItemRendererDisplayPolicy"] != grey_out
+     search_result["isAvailable"] = isAvailable
+ 
+ if result_type in ["song", "video", "album"]:
+     search_result["duration"] = None
+
+[0m
+[0m→ [0mRead ytmusicapi/parsers/search.py[90m [offset=20, limit=5][0m
+[0m→ [0mRead ytmusicapi/parsers/search.py[90m [offset=130, limit=15][0m
+[0m→ [0mRead ytmusicapi/parsers/search.py[90m [offset=186, limit=10][0m
+Both code smells are fixed:
+
+1. **Line 131** (now 132): Replaced magic number `2` with the module-level constant `RUN_FIELD_WIDTH = 2`
+2. **Line 188** (now 189-190): Extracted the long string `"MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"` into a local variable `grey_out`, bringing all lines under 100 characters
