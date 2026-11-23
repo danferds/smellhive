@@ -1,0 +1,81 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs.py[90m [offset=230, limit=30][0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs.py[90m [limit=30][0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs.py[90m [offset=30, limit=30][0m
+Now I'll refactor the complex conditional by extracting a helper function.
+[0m
+[0m← [0mEdit src/fabric_cli/commands/fs/fab_fs.py
+Index: /tmp/py-smell-__sbski_/worktree/src/fabric_cli/commands/fs/fab_fs.py
+===================================================================
+--- /tmp/py-smell-__sbski_/worktree/src/fabric_cli/commands/fs/fab_fs.py
++++ /tmp/py-smell-__sbski_/worktree/src/fabric_cli/commands/fs/fab_fs.py
+@@ -237,18 +237,9 @@
+         args.path = combined_paths[i:]
+         to_context = handle_context.get_command_context(
+             args.path, raise_error=False, supports_local_path=True
+         )
+-        # Check that all paths are of type OneLakeItem
+-        if all(
+-            isinstance(context, OneLakeItem)
+-            or isinstance(context, Item)
+-            or isinstance(context, LocalPath)
+-            for context in (from_context, to_context)
+-        ) or (
+-            isinstance(from_context, Workspace)
+-            and isinstance(to_context, Workspace)
+-        ):
++        if _is_valid_context_pair(from_context, to_context):
+             return from_context, to_context
+     except FabricCLIError:
+         continue
+ # If no valid path is found, raise an error
+
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs.py[90m [offset=195, limit=15][0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs.py[90m [limit=20, offset=210][0m
+[0m
+[0m← [0mEdit src/fabric_cli/commands/fs/fab_fs.py
+Index: /tmp/py-smell-__sbski_/worktree/src/fabric_cli/commands/fs/fab_fs.py
+===================================================================
+--- /tmp/py-smell-__sbski_/worktree/src/fabric_cli/commands/fs/fab_fs.py
++++ /tmp/py-smell-__sbski_/worktree/src/fabric_cli/commands/fs/fab_fs.py
+@@ -211,8 +211,18 @@
+     fs_unassign.exec_command(args, from_context, to_context)
+ 
+ 
+ # Utils
++def _is_valid_context_pair(from_context, to_context) -> bool:
++    return all(
++        isinstance(context, (OneLakeItem, Item, LocalPath))
++        for context in (from_context, to_context)
++    ) or (
++        isinstance(from_context, Workspace)
++        and isinstance(to_context, Workspace)
++    )
++
++
+ def extract_from_to_paths(
+     args: Namespace,
+ ):
+     if len(args.from_path) == len(args.to_path) == 1:
+
+[0m
+Let me verify the final state:
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs.py[90m [limit=60, offset=214][0m
+[0m
+[0m$ [0mpython3 -m pytest tests/ -x -q --no-header 2>&1 | tail -20
+ImportError while loading conftest '/tmp/py-smell-__sbski_/worktree/tests/test_commands/conftest.py'.
+tests/test_commands/conftest.py:13: in <module>
+    import vcr  # type: ignore
+    ^^^^^^^^^^
+E   ModuleNotFoundError: No module named 'vcr'
+[0m
+[0m$ [0mpython3 -m black --check src/fabric_cli/commands/fs/fab_fs.py 2>&1
+/app/.venv/bin/python3: No module named black
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('src/fabric_cli/commands/fs/fab_fs.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Done. The refactoring extracted the complex conditional from `extract_from_to_paths` into a new `_is_valid_context_pair` helper function. The conditional at line 242 originally had 4 conditions chained with `or`/`and`/`all` — it's now a single function call. I also simplified the three separate `isinstance` calls into a single `isinstance(context, (OneLakeItem, Item, LocalPath))` tuple check.

@@ -1,0 +1,140 @@
+diff --git a/src/fabric_cli/client/fab_api_client.py b/src/fabric_cli/client/fab_api_client.py
+index 0e896e2..4c0ffdc 100644
+--- a/src/fabric_cli/client/fab_api_client.py
++++ b/src/fabric_cli/client/fab_api_client.py
+@@ -7,6 +7,7 @@ import platform
+ import re
+ import time
+ from argparse import Namespace
++from dataclasses import dataclass
+ from typing import Optional
+ from urllib.parse import urlparse
+ 
+@@ -36,6 +37,13 @@ FABRIC_WORKSPACE_URI_PATTERN = rf"workspaces/{GUID_PATTERN_STR}"
+ _shared_session = None
+ 
+ 
++@dataclass(frozen=True)
++class RequestOptions:
++    timeout_sec: int = 240
++    continuation_token: Optional[str] = None
++    hostname: Optional[str] = None
++
++
+ def _get_session() -> requests.Session:
+     """Return a shared requests session with retry and connection pooling."""
+     global _shared_session
+@@ -53,10 +61,10 @@ def do_request(
+     json=None,
+     data=None,
+     files=None,
+-    timeout_sec=240,
+-    continuation_token=None,
+-    hostname=None,
++    request_options: Optional[RequestOptions] = None,
+ ) -> ApiResponse:
++    if request_options is None:
++        request_options = RequestOptions()
+     json_file = getattr(args, "json_file", None)
+     audience_value = getattr(args, "audience", None)
+     headers_value = getattr(args, "headers", None)
+@@ -93,12 +101,12 @@ def do_request(
+         url = _transform_workspace_url_for_private_link_if_needed(
+             url=fab_constant.API_ENDPOINT_FABRIC,
+             uri=uri,
+-            hostname=hostname,
++            hostname=request_options.hostname,
+         )
+         url += f"/{fab_constant.API_VERSION_FABRIC}"
+ 
+-    if continuation_token:
+-        request_params["continuationToken"] = continuation_token
++    if request_options.continuation_token:
++        request_params["continuationToken"] = request_options.continuation_token
+ 
+     # Build url
+     url = f"https://{url}/{uri.lstrip('/')}"
+@@ -144,7 +152,7 @@ def do_request(
+ 
+         request_params = {
+             "headers": headers,
+-            "timeout": timeout_sec,
++            "timeout": request_options.timeout_sec,
+         }
+ 
+         if files is not None:
+@@ -157,7 +165,7 @@ def do_request(
+         for attempt in range(retries_count + 1):
+ 
+             fab_logger.log_debug_http_request(
+-                method, url, headers, timeout_sec, attempt, json, data, files
++                method, url, headers, request_options.timeout_sec, attempt, json, data, files
+             )
+             start_time = time.time()
+             response = session.request(method=method, url=url, **request_params)
+@@ -239,7 +247,7 @@ def do_request(
+                     return _handle_successful_response(args, api_response)
+                 case _:
+                     if fab_constant.API_ENDPOINT_FABRIC in url or (
+-                        hostname and hostname in url
++                        request_options.hostname and request_options.hostname in url
+                     ):
+                         raise FabricAPIError(response.text)
+                     elif fab_constant.API_ENDPOINT_ONELAKE in url:
+@@ -295,7 +303,7 @@ def _handle_successful_response(args: Namespace, response: ApiResponse) -> ApiRe
+                 # )
+ 
+     if _continuation_token:
+-        _response = do_request(args, continuation_token=_continuation_token)
++        _response = do_request(args, request_options=RequestOptions(continuation_token=_continuation_token))
+     if _continuation_token and _response.status_code == 200:
+         response.status_code = 200
+         response.append_text(_response.text)
+@@ -434,7 +442,7 @@ def _poll_operation(
+     time.sleep(initial_interval)
+ 
+     while True:
+-        response = do_request(args, hostname=hostname)
++        response = do_request(args, request_options=RequestOptions(hostname=hostname))
+ 
+         if response.status_code == 200:
+             if check_status:
+@@ -504,7 +512,7 @@ def _fetch_operation_result(
+             )
+             args.uri = f"{uri}/result"
+             args.method = "get"
+-            return do_request(args, hostname=hostname)
++            return do_request(args, request_options=RequestOptions(hostname=hostname))
+         except FabricAPIError as e:
+             if e.status_code != "OperationHasNoResult":
+                 raise e
+diff --git a/tests/test_core/test_fab_api_client.py b/tests/test_core/test_fab_api_client.py
+index 2d40c79..05f3b75 100644
+--- a/tests/test_core/test_fab_api_client.py
++++ b/tests/test_core/test_fab_api_client.py
+@@ -11,6 +11,7 @@ from fabric_cli.client.fab_api_client import (
+     _get_host_app,
+     _transform_workspace_url_for_private_link_if_needed,
+     do_request,
++    RequestOptions,
+ )
+ from fabric_cli.core import fab_constant
+ from fabric_cli.core.fab_auth import FabAuth
+@@ -305,7 +306,7 @@ def test_do_request_fabric_api_error_raised_on_failed_response(mock_get_token):
+ 
+     with patch("requests.Session.request", return_value=DummyResponse()):
+         with pytest.raises(FabricAPIError) as excinfo:
+-            do_request(dummy_args, hostname="custom.hostname.com")
++            do_request(dummy_args, request_options=RequestOptions(hostname="custom.hostname.com"))
+         assert "Some Error Message" == excinfo.value.message
+         assert "ErrorCode" == excinfo.value.status_code
+ 
+@@ -338,7 +339,7 @@ def test_do_request_429_without_retry_after_header_retries_with_default_interval
+         patch("requests.Session.request", side_effect=[throttled, success]),
+         patch("fabric_cli.client.fab_api_client.time.sleep") as mock_sleep,
+     ):
+-        response = do_request(dummy_args, hostname="custom.hostname.com")
++        response = do_request(dummy_args, request_options=RequestOptions(hostname="custom.hostname.com"))
+ 
+     assert response.status_code == 200
+     # Retried using the default polling interval (10s) rather than raising.

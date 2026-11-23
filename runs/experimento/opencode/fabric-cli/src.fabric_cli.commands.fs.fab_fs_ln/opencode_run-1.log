@@ -1,0 +1,39 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_ln.py
+The conditional on line 47 is a verbose XOR check. I'll simplify it using the Pythonic idiom `(a is None) == (b is None)` which reduces the 3+ conditions to a single comparison.
+[0m
+[0m← [0mEdit src/fabric_cli/commands/fs/fab_fs_ln.py
+Index: /tmp/py-smell-gltsdxpv/worktree/src/fabric_cli/commands/fs/fab_fs_ln.py
+===================================================================
+--- /tmp/py-smell-gltsdxpv/worktree/src/fabric_cli/commands/fs/fab_fs_ln.py
++++ /tmp/py-smell-gltsdxpv/worktree/src/fabric_cli/commands/fs/fab_fs_ln.py
+@@ -43,11 +43,9 @@
+     )
+ 
+ full_path, _ = os.path.splitext(context.local_path)
+ 
+-if (args.target is not None and args.input is not None) or (
+-    args.target is None and args.input is None
+-):
++if (args.target is None) == (args.input is None):
+     raise FabricCLIError(
+         "Invalid arguments. Exactly one of --target or --input is required",
+         fab_constant.ERROR_INVALID_INPUT,
+     )
+
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_ln.py[90m [offset=44, limit=15][0m
+[0m
+[0m$ [0mpython3 -m pytest tests/ -k "ln" --no-header -q 2>&1 | tail -20
+ImportError while loading conftest '/tmp/py-smell-gltsdxpv/worktree/tests/test_commands/conftest.py'.
+tests/test_commands/conftest.py:13: in <module>
+    import vcr  # type: ignore
+    ^^^^^^^^^^
+E   ModuleNotFoundError: No module named 'vcr'
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('src/fabric_cli/commands/fs/fab_fs_ln.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Syntax valid. The refactored conditional on line 47 uses `(args.target is None) == (args.input is None)` — a standard Python idiom for checking "exactly one of two values is set" — replacing the original 4-clause compound conditional while preserving identical behavior.

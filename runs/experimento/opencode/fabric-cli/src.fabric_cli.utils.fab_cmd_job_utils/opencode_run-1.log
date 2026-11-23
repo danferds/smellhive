@@ -1,0 +1,101 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_job_utils.py[90m [offset=180, limit=40][0m
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_job_utils.py[90m [limit=40, offset=140][0m
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_job_utils.py[90m [offset=177, limit=80][0m
+[0m
+[0m# [0mTodos
+[ ] Add helper function _has_any_schedule_arg to check if any schedule-related arg is present
+[ ] Add helper function _has_required_schedule_args to check if all required schedule args are present
+[ ] Refactor lines 195-196 to use the new helper functions
+[0m
+[0m# [0mTodos
+[•] Add helper functions _has_any_schedule_arg and _has_required_schedule_args before _process_schedule_args
+[ ] Refactor lines 195-196 to use the new helper functions
+[0m
+[0m← [0mEdit src/fabric_cli/utils/fab_cmd_job_utils.py
+Index: /tmp/py-smell-31lhdfc5/worktree/src/fabric_cli/utils/fab_cmd_job_utils.py
+===================================================================
+--- /tmp/py-smell-31lhdfc5/worktree/src/fabric_cli/utils/fab_cmd_job_utils.py
++++ /tmp/py-smell-31lhdfc5/worktree/src/fabric_cli/utils/fab_cmd_job_utils.py
+@@ -173,8 +173,16 @@
+             )
+     return day_list
+ 
+ 
++def _has_any_schedule_arg(args: Namespace) -> bool:
++    return args.type or args.start or args.end or args.interval or args.days
++
++
++def _has_required_schedule_args(args: Namespace) -> bool:
++    return args.type and args.start and args.end and args.interval
++
++
+ def _process_schedule_args(args: Namespace) -> None:
+     if getattr(args, "configuration", None):
+         if (
+             args.enable
+
+[0m
+[0m# [0mTodos
+[✓] Add helper functions _has_any_schedule_arg and _has_required_schedule_args before _process_schedule_args
+[•] Refactor lines 195-196 to use the new helper functions
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_job_utils.py[90m [offset=195, limit=12][0m
+[0m
+[0m← [0mEdit src/fabric_cli/utils/fab_cmd_job_utils.py
+Index: /tmp/py-smell-31lhdfc5/worktree/src/fabric_cli/utils/fab_cmd_job_utils.py
+===================================================================
+--- /tmp/py-smell-31lhdfc5/worktree/src/fabric_cli/utils/fab_cmd_job_utils.py
++++ /tmp/py-smell-31lhdfc5/worktree/src/fabric_cli/utils/fab_cmd_job_utils.py
+@@ -199,10 +199,10 @@
+             "Cannot use input in combination with schedule parameters",
+             fab_constant.ERROR_NOT_RUNNABLE,
+         )
+     # Do nothing else, the configuration is already set
+-elif args.type or args.start or args.end or args.interval or args.days:
+-    if not (args.type and args.start and args.end and args.interval):
++elif _has_any_schedule_arg(args):
++    if not _has_required_schedule_args(args):
+         raise FabricCLIError(
+             "`type`, `interval`, `start`, and `end` are required parameters for schedule creation.",
+             fab_constant.ERROR_NOT_RUNNABLE,
+         )
+
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_job_utils.py[90m [limit=30, offset=177][0m
+[0m
+[0m# [0mTodos
+[✓] Add helper functions _has_any_schedule_arg and _has_required_schedule_args before _process_schedule_args
+[✓] Refactor lines 195-196 to use the new helper functions
+[•] Verify formatting and type checking pass
+[0m
+[0m$ [0mblack --check src/fabric_cli/utils/fab_cmd_job_utils.py
+All done! ✨ 🍰 ✨
+1 file would be left unchanged.
+[0m
+[0m$ [0mmypy src/fabric_cli/utils/fab_cmd_job_utils.py --ignore-missing-imports
+src/fabric_cli/core/fab_exceptions.py:85: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_exceptions.py:214: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_auth.py:52: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_auth.py:53: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:26: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:27: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:28: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 1 source file
+[0m
+[0m# [0mTodos
+[✓] Add helper functions _has_any_schedule_arg and _has_required_schedule_args before _process_schedule_args
+[✓] Refactor lines 195-196 to use the new helper functions
+[✓] Verify formatting and type checking pass
+[0m
+Both formatting and type checking pass cleanly.
+Done. Here's what was done:
+
+- Extracted the 5-condition check (`args.type or args.start or args.end or args.interval or args.days`) into `_has_any_schedule_arg`
+- Extracted the 4-condition check (`args.type and args.start and args.end and args.interval`) into `_has_required_schedule_args`
+- Replaced the inline conditionals at the original lines 195–196 with calls to these helper functions
+
+All behavior is preserved, `black` and `mypy` pass.

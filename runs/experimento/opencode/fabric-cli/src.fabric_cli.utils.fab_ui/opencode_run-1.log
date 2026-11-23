@@ -1,0 +1,78 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_ui.py
+[0m
+[0m← [0mEdit src/fabric_cli/utils/fab_ui.py
+Index: /tmp/py-smell-kfu9m9ls/worktree/src/fabric_cli/utils/fab_ui.py
+===================================================================
+--- /tmp/py-smell-kfu9m9ls/worktree/src/fabric_cli/utils/fab_ui.py
++++ /tmp/py-smell-kfu9m9ls/worktree/src/fabric_cli/utils/fab_ui.py
+@@ -47,13 +47,13 @@
+     return fab_lazy_load.questionary().confirm(text, style=get_common_style()).ask()
+ 
+ 
+ def prompt_select_items(question: str, choices: Sequence) -> Any:
+-    selected_items = (
+-        fab_lazy_load.questionary()
+-        .checkbox(question, choices=choices, pointer=">", style=get_common_style())
+-        .ask()
++    questionary = fab_lazy_load.questionary()
++    checkbox = questionary.checkbox(
++        question, choices=choices, pointer=">", style=get_common_style()
+     )
++    selected_items = checkbox.ask()
+ 
+     return selected_items
+ 
+ 
+
+[0m
+[0m← [0mEdit src/fabric_cli/utils/fab_ui.py
+Index: /tmp/py-smell-kfu9m9ls/worktree/src/fabric_cli/utils/fab_ui.py
+===================================================================
+--- /tmp/py-smell-kfu9m9ls/worktree/src/fabric_cli/utils/fab_ui.py
++++ /tmp/py-smell-kfu9m9ls/worktree/src/fabric_cli/utils/fab_ui.py
+@@ -642,9 +642,11 @@
+ if any(char.isupper() for char in key[1:]) and '_' not in key:
+     raise ValueError(
+         f"Invalid key format: '{key}'. Only underscore-separated words are allowed.")
+ 
+-pretty = key.replace('_', ' ').title().strip()
++replaced = key.replace('_', ' ')
++titled = replaced.title()
++pretty = titled.strip()
+ 
+ return _check_special_cases(pretty)
+ 
+ 
+
+[0m
+Let me verify both changes:
+[0m→ [0mRead src/fabric_cli/utils/fab_ui.py[90m [offset=50, limit=10][0m
+[0m→ [0mRead src/fabric_cli/utils/fab_ui.py[90m [offset=640, limit=15][0m
+[0m
+[0m$ [0mpython3 -m pytest tests/test_utils/test_fab_ui.py -x -q 2>&1 | tail -20
+F
+=================================== FAILURES ===================================
+____________________________ test_get_common_style _____________________________
+
+    def test_get_common_style():
+>       from questionary import Style
+E       ModuleNotFoundError: No module named 'questionary'
+
+tests/test_utils/test_fab_ui.py:43: ModuleNotFoundError
+=========================== short test summary info ============================
+FAILED tests/test_utils/test_fab_ui.py::test_get_common_style - ModuleNotFoun...
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed in 0.08s
+[0m
+The test failure is a pre-existing environment issue (missing `questionary` module), not related to the changes. Let me verify the syntax is valid:
+[0m$ [0mpython3 -c "import ast; ast.parse(open('src/fabric_cli/utils/fab_ui.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Both code smells have been resolved:
+
+1. **`prompt_select_items` (line 50-57)**: Broke the 4-chain `fab_lazy_load.questionary().checkbox(...).ask()` into three separate assignments — `questionary`, `checkbox`, and `selected_items`, each with at most 2 attribute accesses.
+
+2. **`_format_key_to_convert_to_title_case` (line 646-648)**: Broke the 4-chain `key.replace('_', ' ').title().strip()` into three separate variables — `replaced`, `titled`, and `pretty`.

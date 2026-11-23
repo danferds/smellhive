@@ -1,0 +1,37 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_mkdir.py
+[0m✱ [0mGrep "class VirtualItemType"[90m 1 match[0m
+[0m→ [0mRead src/fabric_cli/core/fab_types.py[90m [offset=212, limit=30][0m
+The issue is that `case _ as x:` captures the matched value into `x` rather than using a pure wildcard default `case _:`. DPy considers `case _ as x` not a proper default. The fix uses `case _:` and references the subject directly.
+[0m✗ [0mEdit src/fabric_cli/commands/fs/fab_fs_mkdir.py failed
+[91m[1mError: [0mFound multiple matches for oldString. Provide more surrounding context to make the match unique.
+[0m✗ [0mEdit src/fabric_cli/commands/fs/fab_fs_mkdir.py failed
+[91m[1mError: [0mCould not find oldString in the file. It must match exactly, including whitespace, indentation, and line endings.
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_mkdir.py[90m [offset=105][0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_mkdir.py[90m [offset=107][0m
+[0m✗ [0mEdit src/fabric_cli/commands/fs/fab_fs_mkdir.py failed
+[91m[1mError: [0mFound multiple matches for oldString. Provide more surrounding context to make the match unique.
+[0m
+[0m← [0mEdit src/fabric_cli/commands/fs/fab_fs_mkdir.py
+Index: /tmp/py-smell-u3z_6c7m/worktree/src/fabric_cli/commands/fs/fab_fs_mkdir.py
+===================================================================
+--- /tmp/py-smell-u3z_6c7m/worktree/src/fabric_cli/commands/fs/fab_fs_mkdir.py
++++ /tmp/py-smell-u3z_6c7m/worktree/src/fabric_cli/commands/fs/fab_fs_mkdir.py
+@@ -107,8 +107,9 @@
+ case VirtualItemType.MANAGED_PRIVATE_ENDPOINT:
+     mkdir_managedprivateendpoint.exec(virtual_item, args)
+ case VirtualItemType.EXTERNAL_DATA_SHARE:
+     mkdir_externaldatashare.exec(virtual_item, args)
+-case _ as x:
++case _:
+     raise FabricCLIError(
+-        f"{str(x)} not supported", fab_constant.ERROR_NOT_SUPPORTED
++        f"{str(virtual_item.item_type)} not supported",
++        fab_constant.ERROR_NOT_SUPPORTED,
+     )
+
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_mkdir.py
+Done. Changed `case _ as x:` to `case _:` and referenced `virtual_item.item_type` directly in the error message (line 111-115). Behavior is preserved since `x` was simply bound to `virtual_item.item_type`.

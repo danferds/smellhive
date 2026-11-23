@@ -1,0 +1,52 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_cp_utils.py
+[0m✱ [0mGlob "**/fab_constant*"[90m 1 match[0m
+[0m✱ [0mGrep "201|STATUS_CREATED|HTTP.*CREATED"[90m 0 matches[0m
+[0m→ [0mRead src/fabric_cli/core/fab_constant.py
+[0m
+[0m← [0mEdit src/fabric_cli/core/fab_constant.py
+Index: /tmp/py-smell-fcq9_p9c/worktree/src/fabric_cli/core/fab_constant.py
+===================================================================
+--- /tmp/py-smell-fcq9_p9c/worktree/src/fabric_cli/core/fab_constant.py
++++ /tmp/py-smell-fcq9_p9c/worktree/src/fabric_cli/core/fab_constant.py
+@@ -289,8 +289,11 @@
+ ERROR_SPN_AUTH_MISSING = "ServicePrincipalAuthMissing"
+ ERROR_JOB_FAILED = "JobFailed"
+ ERROR_IN_DEPLOYMENT = "DeploymentFailed"
+ 
++# HTTP status codes
++HTTP_STATUS_CREATED = 201
++
+ # Exit codes
+ EXIT_CODE_SUCCESS = 0
+ EXIT_CODE_ERROR = 1
+ EXIT_CODE_CANCELLED_OR_MISUSE_BUILTINS = 2
+
+[0m
+[0m← [0mEdit src/fabric_cli/utils/fab_cmd_cp_utils.py
+Index: /tmp/py-smell-fcq9_p9c/worktree/src/fabric_cli/utils/fab_cmd_cp_utils.py
+===================================================================
+--- /tmp/py-smell-fcq9_p9c/worktree/src/fabric_cli/utils/fab_cmd_cp_utils.py
++++ /tmp/py-smell-fcq9_p9c/worktree/src/fabric_cli/utils/fab_cmd_cp_utils.py
+@@ -40,9 +40,9 @@
+ def upload_file_onelake(
+     args: Namespace, file_content: bytes | OneLakeFileContent
+ ) -> None:
+     response = onelake_api.touch_file(args)
+-    if response.status_code == 201:
++    if response.status_code == fab_constant.HTTP_STATUS_CREATED:
+         content: bytes = b""
+         # Infer the content type from the file extension
+         if isinstance(file_content, bytes):
+             content = file_content
+
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_cp_utils.py[90m [offset=40, limit=6][0m
+[0m→ [0mRead src/fabric_cli/core/fab_constant.py[90m [offset=293, limit=5][0m
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('src/fabric_cli/utils/fab_cmd_cp_utils.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Done. Replaced the magic number `201` with the named constant `fab_constant.HTTP_STATUS_CREATED` defined in `src/fabric_cli/core/fab_constant.py:294`.

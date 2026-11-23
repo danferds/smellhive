@@ -1,0 +1,30 @@
+diff --git a/src/fabric_cli/utils/fab_storage.py b/src/fabric_cli/utils/fab_storage.py
+index 8176b23..4a3c270 100644
+--- a/src/fabric_cli/utils/fab_storage.py
++++ b/src/fabric_cli/utils/fab_storage.py
+@@ -1,6 +1,7 @@
+ # Copyright (c) Microsoft Corporation.
+ # Licensed under the MIT License.
+ 
++import contextlib
+ import json
+ import os
+ from argparse import Namespace
+@@ -125,15 +126,14 @@ def _write_to_sjd(
+ 
+ # Utils
+ def _validate_json(data: Any) -> tuple:
+-    try:
++    with contextlib.suppress(json.JSONDecodeError):
+         if isinstance(data, str):
+             return json.loads(data), True
+         elif isinstance(data, (dict, list)):
+             return data, True
+         else:
+             return data, False
+-    except json.JSONDecodeError:
+-        return data, False
++    return data, False
+ 
+ 
+ def get_export_path(output_path: str) -> dict:

@@ -1,0 +1,58 @@
+diff --git a/src/fabric_cli/core/fab_handle_context.py b/src/fabric_cli/core/fab_handle_context.py
+index 5f45d15..04c267a 100644
+--- a/src/fabric_cli/core/fab_handle_context.py
++++ b/src/fabric_cli/core/fab_handle_context.py
+@@ -478,6 +478,30 @@ def _handle_path_in_tenant(
+             )
+ 
+ 
++def _handle_vic_in_ws(
++    path_part,
++    path_parts,
++    workspace: Workspace,
++    context: deque[FabricElement],
++    raise_error,
++) -> FabricElement:
++    (vic_name, vic_type) = VirtualItemContainer.validate_name(path_part)
++    if vic_type not in [
++        VirtualItemContainerType.SPARK_POOL,
++        VirtualItemContainerType.MANAGED_IDENTITY,
++        VirtualItemContainerType.MANAGED_PRIVATE_ENDPOINT,
++        VirtualItemContainerType.EXTERNAL_DATA_SHARE,
++    ]:
++        raise FabricCLIError(
++            ErrorMessages.Common.type_not_supported(str(vic_type)),
++            fab_constant.ERROR_INVALID_OPERATION,
++        )
++    vic = VirtualItemContainer(vic_name, None, workspace)
++    context.append(vic)
++
++    return process_path_part(path_parts, context, raise_error)
++
++
+ def _handle_path_in_ws(
+     path_part,
+     path_parts,
+@@ -509,21 +533,7 @@ def _handle_path_in_ws(
+             context.append(item)
+             return process_path_part(path_parts, context, raise_error)
+         case FabricElementType.VIRTUAL_ITEM_CONTAINER:
+-            (vic_name, vic_type) = VirtualItemContainer.validate_name(path_part)
+-            if vic_type not in [
+-                VirtualItemContainerType.SPARK_POOL,
+-                VirtualItemContainerType.MANAGED_IDENTITY,
+-                VirtualItemContainerType.MANAGED_PRIVATE_ENDPOINT,
+-                VirtualItemContainerType.EXTERNAL_DATA_SHARE,
+-            ]:
+-                raise FabricCLIError(
+-                    ErrorMessages.Common.type_not_supported(str(vic_type)),
+-                    fab_constant.ERROR_INVALID_OPERATION,
+-                )
+-            vic = VirtualItemContainer(vic_name, None, workspace)
+-            context.append(vic)
+-
+-            return process_path_part(path_parts, context, raise_error)
++            return _handle_vic_in_ws(path_part, path_parts, workspace, context, raise_error)
+         case FabricElementType.FOLDER:
+             (folder_name, folder_type) = Folder.validate_name(path_part)
+             folder_full_name = f"{folder_name}.{folder_type}"

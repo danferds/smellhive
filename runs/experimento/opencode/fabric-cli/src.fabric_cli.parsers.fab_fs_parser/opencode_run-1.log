@@ -1,0 +1,100 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/parsers/fab_fs_parser.py[90m [offset=710, limit=20][0m
+[0m→ [0mRead src/fabric_cli/parsers/fab_fs_parser.py[90m [offset=715, limit=30][0m
+[0m
+[0m$ [0mawk 'length > 100 {print NR": "length" chars: "$0}' /tmp/py-smell-ewzcz_zx/worktree/src/fabric_cli/parsers/fab_fs_parser.py
+147: 111 chars:         help="Permanently deletes the resource. Cannot be recovered. Applies only to item deletions. Optional",
+180: 180 chars:         help="Force. Optional, Overrides confirmation prompts. Moves the item definition without the sensitivity label and overwrites an item if already exists in the destination",
+187: 184 chars:         help="Recursive. Optional, moves all items in the source path recursively, including subfolders and their contents. This option is only applicable for workspaces and folders.",
+221: 182 chars:         help="Force. Optional, Overrides confirmation prompts. Copies the item definition without the sensitivity label and overwrites an item if already exists in the destination.",
+228: 185 chars:         help="Recursive. Optional, copies all items in the source path recursively, including subfolders and their contents. This option is only applicable for workspaces and folders.",
+235: 157 chars:         help="Block on path collision. Optional, prevents copying when an item with the same name exists in a different folder within the target workspace.",
+339: 122 chars:         help="Force. Optional, Overrides confirmation prompts. Exports the item definition without the sensitivity label",
+379: 180 chars:         help="Force. Optional, Overrides confirmation prompts. Exports the item definition without the sensitivity label and confirms exporting items to non-empty output location",
+437: 119 chars:         help="Force. Optional, Overrides confirmation prompts. Gets the item definition without the sensitivity label",
+522: 102 chars:         help='parameters for deployment in JSON format (e.g., \'[{"p1":"v1","p2":"v2"}]\'). Optional',
+533: 114 chars:         help="Experimental. Deploy all items in a single bulk import API call instead of one at a time. Optional",
+589: 113 chars:         "$ ln Files/scut.Shortcut --type oneLake --target ../../_wsfabcli.Workspace/lakehouse.lakehouse/Files\n",
+591: 106 chars:         "$ ln Tables/ext_table.Shortcut --type adlsGen2 -i <inline_json_w_location_subpath_connectionid>",
+615: 104 chars:         help="Shortcut type (adlsGen2, amazonS3, dataverse, googleCloudStorage, oneLake, s3Compatible)",
+[0m
+[0m$ [0mgit log --oneline -5 -- src/fabric_cli/parsers/fab_fs_parser.py
+09e53e5 feat: support bulk-export command (#261)
+6e10991  feat: opt in bulk publish in deploy command  (#260)
+4cc2ddc feat: support hard delete (#205)
+feb3b08 perf: lazy imports and session reuse for 93% faster CLI startup (#190)
+c9f2e73 feat: Introduce `deploy` command (#180)
+[0m
+Let me look at how other similar functions in this file handle examples to follow the same pattern.
+[0m✱ [0mGrep "register_unassign_parser|register_assign_parser"[90m in src/fabric_cli/parsers · 2 matches[0m
+[0m→ [0mRead src/fabric_cli/parsers/fab_fs_parser.py[90m [limit=30, offset=685][0m
+[0m
+[0m$ [0mgit blame -L716,722 src/fabric_cli/parsers/fab_fs_parser.py
+ac4dc952 (ohadedry 2025-09-14 11:55:00 +0300 716) def register_unassign_parser(subparsers: _SubParsersAction) -> None:
+ac4dc952 (ohadedry 2025-09-14 11:55:00 +0300 717)     unassign_examples = [
+ac4dc952 (ohadedry 2025-09-14 11:55:00 +0300 718)         "# unassign a capacity from a workspace",
+ac4dc952 (ohadedry 2025-09-14 11:55:00 +0300 719)         "$ unassign .capacities/capac1.Capacity -W ws1.Workspace\n",
+ac4dc952 (ohadedry 2025-09-14 11:55:00 +0300 720)         "# unassign a domain from a workspace",
+ac4dc952 (ohadedry 2025-09-14 11:55:00 +0300 721)         "$ unassign .domains/domain1.Domain -W ws1.Workspace -f",
+ac4dc952 (ohadedry 2025-09-14 11:55:00 +0300 722)     ]
+[0m
+The DPy report flags the logical statement `unassign_examples = [...]` as 221 chars. I'll refactor it by defining the strings as separate variables first, so each assignment statement is under 100 chars.
+[0m← [0mEdit src/fabric_cli/parsers/fab_fs_parser.py
+Index: /tmp/py-smell-ewzcz_zx/worktree/src/fabric_cli/parsers/fab_fs_parser.py
+===================================================================
+--- /tmp/py-smell-ewzcz_zx/worktree/src/fabric_cli/parsers/fab_fs_parser.py
++++ /tmp/py-smell-ewzcz_zx/worktree/src/fabric_cli/parsers/fab_fs_parser.py
+@@ -713,13 +713,17 @@
+ 
+ 
+ # Command for 'unassign'
+ def register_unassign_parser(subparsers: _SubParsersAction) -> None:
++    cap_example = "# unassign a capacity from a workspace"
++    cap_cmd_example = "$ unassign .capacities/capac1.Capacity -W ws1.Workspace\n"
++    domain_example = "# unassign a domain from a workspace"
++    domain_cmd_example = "$ unassign .domains/domain1.Domain -W ws1.Workspace -f"
+     unassign_examples = [
+-        "# unassign a capacity from a workspace",
+-        "$ unassign .capacities/capac1.Capacity -W ws1.Workspace\n",
+-        "# unassign a domain from a workspace",
+-        "$ unassign .domains/domain1.Domain -W ws1.Workspace -f",
++        cap_example,
++        cap_cmd_example,
++        domain_example,
++        domain_cmd_example,
+     ]
+ 
+     unassign_parser = subparsers.add_parser(
+         "unassign",
+
+[0m
+[0m→ [0mRead src/fabric_cli/parsers/fab_fs_parser.py[90m [limit=20, offset=715][0m
+[0m
+[0m$ [0mawk 'length > 100 {print NR": "length" chars: "$0}' /tmp/py-smell-ewzcz_zx/worktree/src/fabric_cli/parsers/fab_fs_parser.py
+147: 111 chars:         help="Permanently deletes the resource. Cannot be recovered. Applies only to item deletions. Optional",
+180: 180 chars:         help="Force. Optional, Overrides confirmation prompts. Moves the item definition without the sensitivity label and overwrites an item if already exists in the destination",
+187: 184 chars:         help="Recursive. Optional, moves all items in the source path recursively, including subfolders and their contents. This option is only applicable for workspaces and folders.",
+221: 182 chars:         help="Force. Optional, Overrides confirmation prompts. Copies the item definition without the sensitivity label and overwrites an item if already exists in the destination.",
+228: 185 chars:         help="Recursive. Optional, copies all items in the source path recursively, including subfolders and their contents. This option is only applicable for workspaces and folders.",
+235: 157 chars:         help="Block on path collision. Optional, prevents copying when an item with the same name exists in a different folder within the target workspace.",
+339: 122 chars:         help="Force. Optional, Overrides confirmation prompts. Exports the item definition without the sensitivity label",
+379: 180 chars:         help="Force. Optional, Overrides confirmation prompts. Exports the item definition without the sensitivity label and confirms exporting items to non-empty output location",
+437: 119 chars:         help="Force. Optional, Overrides confirmation prompts. Gets the item definition without the sensitivity label",
+522: 102 chars:         help='parameters for deployment in JSON format (e.g., \'[{"p1":"v1","p2":"v2"}]\'). Optional',
+533: 114 chars:         help="Experimental. Deploy all items in a single bulk import API call instead of one at a time. Optional",
+589: 113 chars:         "$ ln Files/scut.Shortcut --type oneLake --target ../../_wsfabcli.Workspace/lakehouse.lakehouse/Files\n",
+591: 106 chars:         "$ ln Tables/ext_table.Shortcut --type adlsGen2 -i <inline_json_w_location_subpath_connectionid>",
+615: 104 chars:         help="Shortcut type (adlsGen2, amazonS3, dataverse, googleCloudStorage, oneLake, s3Compatible)",
+[0m
+No remaining long lines in the `register_unassign_parser` function. Let me verify the fix doesn't break anything.
+[0m$ [0mpython3 -c "from fabric_cli.parsers.fab_fs_parser import register_unassign_parser; print('Import OK')"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'fabric_cli'
+[0m
+[0m$ [0mpython3 -m py_compile src/fabric_cli/parsers/fab_fs_parser.py && echo "Syntax OK"
+Syntax OK
+[0m
+Done. The fix extracts the four example strings into separate variables (`cap_example`, `cap_cmd_example`, `domain_example`, `domain_cmd_example`) before composing the list, ensuring each individual assignment statement is well under the 100-char limit.

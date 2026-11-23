@@ -1,0 +1,62 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_storage.py
+The `except json.JSONDecodeError` block on line 135 catches an exception but effectively does nothing — it returns `(data, False)`, which is the same as the `else` branch. The fix is to narrow the `try` scope to only the `json.loads` call that can actually raise the exception.
+[0m
+[0m← [0mEdit src/fabric_cli/utils/fab_storage.py
+Index: /tmp/py-smell-ios463mk/worktree/src/fabric_cli/utils/fab_storage.py
+===================================================================
+--- /tmp/py-smell-ios463mk/worktree/src/fabric_cli/utils/fab_storage.py
++++ /tmp/py-smell-ios463mk/worktree/src/fabric_cli/utils/fab_storage.py
+@@ -124,16 +124,16 @@
+ 
+ 
+ # Utils
+ def _validate_json(data: Any) -> tuple:
+-    try:
+-        if isinstance(data, str):
++    if isinstance(data, str):
++        try:
+             return json.loads(data), True
+-        elif isinstance(data, (dict, list)):
+-            return data, True
+-        else:
++        except json.JSONDecodeError:
+             return data, False
+-    except json.JSONDecodeError:
++    elif isinstance(data, (dict, list)):
++        return data, True
++    else:
+         return data, False
+ 
+ 
+ def get_export_path(output_path: str) -> dict:
+
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_storage.py[90m [offset=127, limit=15][0m
+[0m
+[0m$ [0mpython3 -m pytest tests/ -k "storage" --no-header -q 2>&1 | tail -20
+ImportError while loading conftest '/tmp/py-smell-ios463mk/worktree/tests/test_commands/conftest.py'.
+tests/test_commands/conftest.py:17: in <module>
+    import fabric_cli.commands.fs.fab_fs_rm as fab_fs_rm
+src/fabric_cli/commands/fs/fab_fs_rm.py:7: in <module>
+    from fabric_cli.commands.fs.rm import fab_fs_rm_capacity as rm_capacity
+src/fabric_cli/commands/fs/rm/fab_fs_rm_capacity.py:7: in <module>
+    from fabric_cli.commands.fs import fab_fs as fs
+src/fabric_cli/commands/fs/fab_fs.py:17: in <module>
+    from fabric_cli.commands.fs import fab_fs_get as fs_get
+src/fabric_cli/commands/fs/fab_fs_get.py:6: in <module>
+    from fabric_cli.commands.fs.get import fab_fs_get_capacity as get_capacity
+src/fabric_cli/commands/fs/get/fab_fs_get_capacity.py:11: in <module>
+    from fabric_cli.utils import fab_cmd_get_utils as utils_get
+src/fabric_cli/utils/fab_cmd_get_utils.py:10: in <module>
+    from fabric_cli.utils import fab_jmespath as utils_jmespath
+src/fabric_cli/utils/fab_jmespath.py:7: in <module>
+    import jmespath
+E   ModuleNotFoundError: No module named 'jmespath'
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('src/fabric_cli/utils/fab_storage.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Done. The `try` scope in `_validate_json` at `src/fabric_cli/utils/fab_storage.py:127` was narrowed to wrap only the `json.loads(data)` call on line 130 (which is the only line that can raise `json.JSONDecodeError`), instead of wrapping the entire function body. This eliminates the empty catch block smell while preserving identical behavior.

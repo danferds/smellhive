@@ -1,0 +1,90 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/core/fab_types.py
+The code smell is empty `except Exception: pass` blocks in `FabricElementType.from_string`. The fix is to catch the specific exception type (`FabricCLIError`) instead of the broad `Exception`.
+[0m
+[0m← [0mEdit src/fabric_cli/core/fab_types.py
+Index: /tmp/py-smell-16q2w6cr/worktree/src/fabric_cli/core/fab_types.py
+===================================================================
+--- /tmp/py-smell-16q2w6cr/worktree/src/fabric_cli/core/fab_types.py
++++ /tmp/py-smell-16q2w6cr/worktree/src/fabric_cli/core/fab_types.py
+@@ -47,14 +47,14 @@
+ case x if x.startswith("."):
+     try:
+         VirtualWorkspaceType.from_string(x)
+         return FabricElementType.VIRTUAL_WORKSPACE
+-    except Exception:
++    except FabricCLIError:
+         pass
+     try:
+         VirtualItemContainerType.from_string(x)
+         return FabricElementType.VIRTUAL_ITEM_CONTAINER
+-    except Exception:
++    except FabricCLIError:
+         pass
+     raise FabricCLIError(
+         ErrorMessages.Common.invalid_element_type(elem_type_str),
+         fab_constant.ERROR_INVALID_ELEMENT_TYPE,
+
+[0m
+Now let me fix the same pattern in the `_` case branch for consistency:
+[0m← [0mEdit src/fabric_cli/core/fab_types.py
+Index: /tmp/py-smell-16q2w6cr/worktree/src/fabric_cli/core/fab_types.py
+===================================================================
+--- /tmp/py-smell-16q2w6cr/worktree/src/fabric_cli/core/fab_types.py
++++ /tmp/py-smell-16q2w6cr/worktree/src/fabric_cli/core/fab_types.py
+@@ -63,19 +63,19 @@
+ # Try to convert it to each item and return ItemType if successful
+ try:
+     ItemType.from_string(elem_type_str)
+     return FabricElementType.ITEM
+-except Exception:
++except FabricCLIError:
+     pass
+ try:
+     VirtualItemType.from_string(elem_type_str)
+     return FabricElementType.VIRTUAL_ITEM
+-except Exception:
++except FabricCLIError:
+     pass
+ try:
+     VirtualWorkspaceItemType.from_string(elem_type_str)
+     return FabricElementType.VIRTUAL_WORKSPACE_ITEM
+-except Exception:
++except FabricCLIError:
+     pass
+ raise FabricCLIError(
+     ErrorMessages.Common.invalid_element_type(elem_type_str),
+     fab_constant.ERROR_INVALID_ELEMENT_TYPE,
+
+[0m
+Let me verify the result:
+[0m→ [0mRead src/fabric_cli/core/fab_types.py[90m [offset=36, limit=50][0m
+All `except Exception: pass` blocks in `FabricElementType.from_string` are now `except FabricCLIError: pass`. This preserves behavior since `from_string` raises `FabricCLIError` on mismatch, but makes the catch explicit and narrow instead of a blanket `Exception` catch.
+[0m
+[0m$ [0mpython3 -m pytest tests/ -x -q --tb=short 2>&1 | tail -20
+ImportError while loading conftest '/tmp/py-smell-16q2w6cr/worktree/tests/test_commands/conftest.py'.
+tests/test_commands/conftest.py:17: in <module>
+    import fabric_cli.commands.fs.fab_fs_rm as fab_fs_rm
+src/fabric_cli/commands/fs/fab_fs_rm.py:7: in <module>
+    from fabric_cli.commands.fs.rm import fab_fs_rm_capacity as rm_capacity
+src/fabric_cli/commands/fs/rm/fab_fs_rm_capacity.py:7: in <module>
+    from fabric_cli.commands.fs import fab_fs as fs
+src/fabric_cli/commands/fs/fab_fs.py:17: in <module>
+    from fabric_cli.commands.fs import fab_fs_get as fs_get
+src/fabric_cli/commands/fs/fab_fs_get.py:6: in <module>
+    from fabric_cli.commands.fs.get import fab_fs_get_capacity as get_capacity
+src/fabric_cli/commands/fs/get/fab_fs_get_capacity.py:11: in <module>
+    from fabric_cli.utils import fab_cmd_get_utils as utils_get
+src/fabric_cli/utils/fab_cmd_get_utils.py:10: in <module>
+    from fabric_cli.utils import fab_jmespath as utils_jmespath
+src/fabric_cli/utils/fab_jmespath.py:7: in <module>
+    import jmespath
+E   ModuleNotFoundError: No module named 'jmespath'
+[0m
+The test failure is a pre-existing missing dependency (`jmespath`), unrelated to the change. Let me verify the module can at least be parsed correctly:
+[0m$ [0mpython3 -c "import ast; ast.parse(open('src/fabric_cli/core/fab_types.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Syntax is valid. The refactoring replaces all empty `except Exception: pass` blocks in `FabricElementType.from_string` with `except FabricCLIError: pass`, which is the specific exception raised by the `from_string` methods. This preserves behavior while eliminating the "empty catch block" smell.

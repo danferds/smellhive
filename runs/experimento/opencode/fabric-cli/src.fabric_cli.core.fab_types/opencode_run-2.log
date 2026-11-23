@@ -1,0 +1,32 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/core/fab_types.py
+The empty catch blocks at lines 51-52 and 56-57 silently swallow `Exception`. Since `VirtualWorkspaceType.from_string` and `VirtualItemContainerType.from_string` raise `FabricCLIError`, we should catch that specifically instead of the broad `Exception`.
+[0m
+[0m← [0mEdit src/fabric_cli/core/fab_types.py
+Index: /tmp/py-smell-j9p366o6/worktree/src/fabric_cli/core/fab_types.py
+===================================================================
+--- /tmp/py-smell-j9p366o6/worktree/src/fabric_cli/core/fab_types.py
++++ /tmp/py-smell-j9p366o6/worktree/src/fabric_cli/core/fab_types.py
+@@ -47,14 +47,14 @@
+ case x if x.startswith("."):
+     try:
+         VirtualWorkspaceType.from_string(x)
+         return FabricElementType.VIRTUAL_WORKSPACE
+-    except Exception:
++    except FabricCLIError:
+         pass
+     try:
+         VirtualItemContainerType.from_string(x)
+         return FabricElementType.VIRTUAL_ITEM_CONTAINER
+-    except Exception:
++    except FabricCLIError:
+         pass
+     raise FabricCLIError(
+         ErrorMessages.Common.invalid_element_type(elem_type_str),
+         fab_constant.ERROR_INVALID_ELEMENT_TYPE,
+
+[0m
+[0m→ [0mRead src/fabric_cli/core/fab_types.py[90m [offset=42, limit=40][0m
+Fixed. The empty `except Exception: pass` blocks at lines 51-52 and 56-57 now catch `FabricCLIError` specifically — the exact exception type raised by `VirtualWorkspaceType.from_string` and `VirtualItemContainerType.from_string` on failure. This eliminates the empty generic catch block smell while preserving behavior.

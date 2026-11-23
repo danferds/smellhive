@@ -1,0 +1,70 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/core/fab_parser_setup.py[90m [offset=105, limit=25][0m
+[0m
+[0m← [0mEdit src/fabric_cli/core/fab_parser_setup.py
+Index: /tmp/py-smell-ygmj8gls/worktree/src/fabric_cli/core/fab_parser_setup.py
+===================================================================
+--- /tmp/py-smell-ygmj8gls/worktree/src/fabric_cli/core/fab_parser_setup.py
++++ /tmp/py-smell-ygmj8gls/worktree/src/fabric_cli/core/fab_parser_setup.py
+@@ -110,16 +110,24 @@
+         return help_message + "\n"
+ 
+ 
+ class CustomArgumentParser(argparse.ArgumentParser):
++    @staticmethod
++    def _make_formatter(fab_examples, fab_aliases, fab_learnmore):
++        def formatter(prog):
++            return CustomHelpFormatter(
++                prog,
++                fab_examples=fab_examples,
++                fab_aliases=fab_aliases,
++                fab_learnmore=fab_learnmore,
++            )
++        return formatter
++
+     def __init__(
+         self, *args, fab_examples=None, fab_aliases=None, fab_learnmore=None, **kwargs
+     ):
+-        kwargs["formatter_class"] = lambda prog: CustomHelpFormatter(
+-            prog,
+-            fab_examples=fab_examples,
+-            fab_aliases=fab_aliases,
+-            fab_learnmore=fab_learnmore,
++        kwargs["formatter_class"] = self._make_formatter(
++            fab_examples, fab_aliases, fab_learnmore
+         )
+         super().__init__(*args, **kwargs)
+         # Add custom help and format flags
+         fab_global_params.add_global_flags(self)
+
+[0m
+[0m→ [0mRead src/fabric_cli/core/fab_parser_setup.py[90m [offset=113, limit=30][0m
+[0m
+[0m$ [0mpython3 -m pytest tests/ -x -q 2>&1 | tail -20
+ImportError while loading conftest '/tmp/py-smell-ygmj8gls/worktree/tests/test_commands/conftest.py'.
+tests/test_commands/conftest.py:17: in <module>
+    import fabric_cli.commands.fs.fab_fs_rm as fab_fs_rm
+src/fabric_cli/commands/fs/fab_fs_rm.py:7: in <module>
+    from fabric_cli.commands.fs.rm import fab_fs_rm_capacity as rm_capacity
+src/fabric_cli/commands/fs/rm/fab_fs_rm_capacity.py:7: in <module>
+    from fabric_cli.commands.fs import fab_fs as fs
+src/fabric_cli/commands/fs/fab_fs.py:17: in <module>
+    from fabric_cli.commands.fs import fab_fs_get as fs_get
+src/fabric_cli/commands/fs/fab_fs_get.py:6: in <module>
+    from fabric_cli.commands.fs.get import fab_fs_get_capacity as get_capacity
+src/fabric_cli/commands/fs/get/fab_fs_get_capacity.py:11: in <module>
+    from fabric_cli.utils import fab_cmd_get_utils as utils_get
+src/fabric_cli/utils/fab_cmd_get_utils.py:10: in <module>
+    from fabric_cli.utils import fab_jmespath as utils_jmespath
+src/fabric_cli/utils/fab_jmespath.py:7: in <module>
+    import jmespath
+E   ModuleNotFoundError: No module named 'jmespath'
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('src/fabric_cli/core/fab_parser_setup.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Syntax is valid. The test failure is a pre-existing missing dependency (`jmespath`), unrelated to this change.
+
+The refactoring extracts the long lambda into a `@staticmethod` named `_make_formatter`, which returns a closure. This eliminates the 121-character lambda while preserving identical behavior.

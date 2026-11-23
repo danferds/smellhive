@@ -1,0 +1,19 @@
+diff --git a/src/fabric_cli/commands/fs/fab_fs_deploy.py b/src/fabric_cli/commands/fs/fab_fs_deploy.py
+index 3445819..05dbbbe 100644
+--- a/src/fabric_cli/commands/fs/fab_fs_deploy.py
++++ b/src/fabric_cli/commands/fs/fab_fs_deploy.py
+@@ -9,6 +9,12 @@ from fabric_cli.utils import fab_ui
+ 
+ def exec_command(args: Namespace) -> None:
+     """deploy fabric items to a workspace using a configuration file and target environment - CICD flow."""
+-    target_env_msg = 'without a target environment' if args.target_env == 'N/A' else f"to target environment '{args.target_env}'"
+-    if args.force or fab_ui.prompt_confirm(f"Are you sure you want to deploy {target_env_msg} using the specified configuration file?"):
++    if args.target_env == 'N/A':
++        target_env_msg = 'without a target environment'
++    else:
++        target_env_msg = f"to target environment '{args.target_env}'"
++    prompt_prefix = "Are you sure you want to deploy"
++    prompt_suffix = "using the specified configuration file?"
++    prompt_msg = f"{prompt_prefix} {target_env_msg} {prompt_suffix}"
++    if args.force or fab_ui.prompt_confirm(prompt_msg):
+         deploy_with_config_file(args)

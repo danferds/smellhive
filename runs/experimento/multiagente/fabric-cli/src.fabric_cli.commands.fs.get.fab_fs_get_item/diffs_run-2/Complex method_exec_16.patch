@@ -1,0 +1,78 @@
+diff --git a/src/fabric_cli/commands/fs/get/fab_fs_get_item.py b/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+index 20a8eb2..61e4032 100644
+--- a/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
++++ b/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+@@ -13,6 +13,37 @@ from fabric_cli.utils import fab_cmd_get_utils as utils_get
+ from fabric_cli.utils import fab_item_util as item_utils
+ 
+ 
++def _add_schedules(item_def, item, args):
++    try:
++        args.item_id = item.id
++        args.jobType = item.job_type.value
++
++        if args.jobType is not None:
++            schedules = jobs_api.list_item_schedules(args)
++
++            if schedules.status_code == 200:
++                schedules_def = json.loads(schedules.text)
++                item_def["schedules"] = schedules_def["value"]
++    except Exception:
++        pass
++    return item_def
++
++
++def _add_type_specific_metadata(item_def, item, args):
++    if item.item_type == ItemType.ENVIRONMENT:
++        try:
++            item_def = utils_get.get_environment_metadata(item_def, args)
++        except Exception:
++            pass
++
++    if item.item_type == ItemType.MIRRORED_DATABASE:
++        try:
++            item_def = utils_get.get_mirroreddb_metadata(item_def, args)
++        except Exception:
++            pass
++    return item_def
++
++
+ def exec(
+     item: Item,
+     args: Namespace,
+@@ -40,32 +71,10 @@ def exec(
+         pass
+ 
+     # Schedules
+-    try:
+-        args.item_id = item.id
+-        args.jobType = item.job_type.value
+-
+-        if args.jobType is not None:
+-            schedules = jobs_api.list_item_schedules(args)
+-
+-            if schedules.status_code == 200:
+-                schedules_def = json.loads(schedules.text)
+-                item_def["schedules"] = schedules_def["value"]
+-    except Exception:
+-        pass
++    item_def = _add_schedules(item_def, item, args)
+ 
+-    # Environment
+-    if item.item_type == ItemType.ENVIRONMENT:
+-        try:
+-            item_def = utils_get.get_environment_metadata(item_def, args)
+-        except Exception:
+-            pass
+-
+-    # Mirrored Database
+-    if item.item_type == ItemType.MIRRORED_DATABASE:
+-        try:
+-            item_def = utils_get.get_mirroreddb_metadata(item_def, args)
+-        except Exception:
+-            pass
++    # Environment / Mirrored Database
++    item_def = _add_type_specific_metadata(item_def, item, args)
+ 
+     utils_get.query_and_export(item_def, args, item.full_name, verbose)
+ 

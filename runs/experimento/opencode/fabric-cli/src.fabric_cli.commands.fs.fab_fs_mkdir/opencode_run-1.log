@@ -1,0 +1,61 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_mkdir.py
+[0m✱ [0mGrep "class VirtualItemType"[90m 1 match[0m
+[0m→ [0mRead src/fabric_cli/core/fab_types.py[90m [offset=210, limit=30][0m
+Looking at the `_mkdir_virtual_item` function, it uses `case _ as x:` as the default, which DPy may not recognize as a proper wildcard default. The `_mkdir_virtual_ws_item` function at line 89 uses the same pattern but wasn't flagged. Let me change the default to a bare `case _:` to satisfy DPy.
+[0m
+[0m← [0mEdit src/fabric_cli/commands/fs/fab_fs_mkdir.py
+Index: /tmp/py-smell-sixhrgtm/worktree/src/fabric_cli/commands/fs/fab_fs_mkdir.py
+===================================================================
+--- /tmp/py-smell-sixhrgtm/worktree/src/fabric_cli/commands/fs/fab_fs_mkdir.py
++++ /tmp/py-smell-sixhrgtm/worktree/src/fabric_cli/commands/fs/fab_fs_mkdir.py
+@@ -85,11 +85,12 @@
+         case VirtualWorkspaceItemType.CONNECTION:
+             mkdir_connection.exec(virtual_ws_item, args)
+         case VirtualWorkspaceItemType.GATEWAY:
+             mkdir_gateway.exec(virtual_ws_item, args)
+-        case _ as x:
++        case _:
+             raise FabricCLIError(
+-                f"{str(x)} not supported", fab_constant.ERROR_NOT_SUPPORTED
++                f"{str(virtual_item.item_type)} not supported",
++                fab_constant.ERROR_NOT_SUPPORTED,
+             )
+ 
+ 
+ # Virtual Items
+
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_mkdir.py[90m [offset=95][0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_mkdir.py[90m [offset=108][0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_mkdir.py
+The edit only applied to the first match. Now I need to update the `_mkdir_virtual_item` function too:
+[0m
+[0m← [0mEdit src/fabric_cli/commands/fs/fab_fs_mkdir.py
+Index: /tmp/py-smell-sixhrgtm/worktree/src/fabric_cli/commands/fs/fab_fs_mkdir.py
+===================================================================
+--- /tmp/py-smell-sixhrgtm/worktree/src/fabric_cli/commands/fs/fab_fs_mkdir.py
++++ /tmp/py-smell-sixhrgtm/worktree/src/fabric_cli/commands/fs/fab_fs_mkdir.py
+@@ -108,8 +108,9 @@
+ case VirtualItemType.MANAGED_PRIVATE_ENDPOINT:
+     mkdir_managedprivateendpoint.exec(virtual_item, args)
+ case VirtualItemType.EXTERNAL_DATA_SHARE:
+     mkdir_externaldatashare.exec(virtual_item, args)
+-case _ as x:
++case _:
+     raise FabricCLIError(
+-        f"{str(x)} not supported", fab_constant.ERROR_NOT_SUPPORTED
++        f"{str(virtual_item.item_type)} not supported",
++        fab_constant.ERROR_NOT_SUPPORTED,
+     )
+
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_mkdir.py[90m [offset=95][0m
+Both functions now use `case _:` as the default case. Let me verify the code still passes checks:
+[0m
+[0m$ [0mcd /tmp/py-smell-sixhrgtm/worktree && python3 -m py_compile src/fabric_cli/commands/fs/fab_fs_mkdir.py && echo "OK"
+OK
+[0m
+Compiles cleanly. The fix replaces `case _ as x:` with `case _:` (bare wildcard) in both `_mkdir_virtual_item` and `_mkdir_virtual_ws_item`, and uses `str(virtual_item.item_type)` instead of `str(x)` in the error message. Behavior is preserved.

@@ -1,0 +1,130 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/core/fab_types.py
+The empty catch blocks on lines 51-52, 56-57, 67-68, 72-73, and 77-78 swallow all `Exception`s. Since the called `from_string` methods only raise `FabricCLIError`, we should narrow the catch to that specific exception.
+[0m
+[0m← [0mEdit src/fabric_cli/core/fab_types.py
+Index: /tmp/py-smell-zl8o9yil/worktree/src/fabric_cli/core/fab_types.py
+===================================================================
+--- /tmp/py-smell-zl8o9yil/worktree/src/fabric_cli/core/fab_types.py
++++ /tmp/py-smell-zl8o9yil/worktree/src/fabric_cli/core/fab_types.py
+@@ -47,14 +47,14 @@
+ case x if x.startswith("."):
+     try:
+         VirtualWorkspaceType.from_string(x)
+         return FabricElementType.VIRTUAL_WORKSPACE
+-    except Exception:
++    except FabricCLIError:
+         pass
+     try:
+         VirtualItemContainerType.from_string(x)
+         return FabricElementType.VIRTUAL_ITEM_CONTAINER
+-    except Exception:
++    except FabricCLIError:
+         pass
+     raise FabricCLIError(
+         ErrorMessages.Common.invalid_element_type(elem_type_str),
+         fab_constant.ERROR_INVALID_ELEMENT_TYPE,
+
+[0m
+[0m← [0mEdit src/fabric_cli/core/fab_types.py
+Index: /tmp/py-smell-zl8o9yil/worktree/src/fabric_cli/core/fab_types.py
+===================================================================
+--- /tmp/py-smell-zl8o9yil/worktree/src/fabric_cli/core/fab_types.py
++++ /tmp/py-smell-zl8o9yil/worktree/src/fabric_cli/core/fab_types.py
+@@ -63,19 +63,19 @@
+ # Try to convert it to each item and return ItemType if successful
+ try:
+     ItemType.from_string(elem_type_str)
+     return FabricElementType.ITEM
+-except Exception:
++except FabricCLIError:
+     pass
+ try:
+     VirtualItemType.from_string(elem_type_str)
+     return FabricElementType.VIRTUAL_ITEM
+-except Exception:
++except FabricCLIError:
+     pass
+ try:
+     VirtualWorkspaceItemType.from_string(elem_type_str)
+     return FabricElementType.VIRTUAL_WORKSPACE_ITEM
+-except Exception:
++except FabricCLIError:
+     pass
+ raise FabricCLIError(
+     ErrorMessages.Common.invalid_element_type(elem_type_str),
+     fab_constant.ERROR_INVALID_ELEMENT_TYPE,
+
+[0m
+[0m← [0mEdit src/fabric_cli/core/fab_types.py
+Index: /tmp/py-smell-zl8o9yil/worktree/src/fabric_cli/core/fab_types.py
+===================================================================
+--- /tmp/py-smell-zl8o9yil/worktree/src/fabric_cli/core/fab_types.py
++++ /tmp/py-smell-zl8o9yil/worktree/src/fabric_cli/core/fab_types.py
+@@ -60,9 +60,9 @@
+                     fab_constant.ERROR_INVALID_ELEMENT_TYPE,
+                 )
+             case _:
+                 # Try to convert it to each item and return ItemType if successful
+-                try:
++try:
+                     ItemType.from_string(elem_type_str)
+                     return FabricElementType.ITEM
+                 except FabricCLIError:
+                     pass
+
+[0m
+[0m→ [0mRead src/fabric_cli/core/fab_types.py[90m [offset=36, limit=50][0m
+[0m
+[0m← [0mEdit src/fabric_cli/core/fab_types.py
+Index: /tmp/py-smell-zl8o9yil/worktree/src/fabric_cli/core/fab_types.py
+===================================================================
+--- /tmp/py-smell-zl8o9yil/worktree/src/fabric_cli/core/fab_types.py
++++ /tmp/py-smell-zl8o9yil/worktree/src/fabric_cli/core/fab_types.py
+@@ -60,9 +60,9 @@
+                     fab_constant.ERROR_INVALID_ELEMENT_TYPE,
+                 )
+             case _:
+                 # Try to convert it to each item and return ItemType if successful
+-try:
++                try:
+                     ItemType.from_string(elem_type_str)
+                     return FabricElementType.ITEM
+                 except FabricCLIError:
+                     pass
+
+[0m
+[0m→ [0mRead src/fabric_cli/core/fab_types.py[90m [offset=36, limit=48][0m
+[0m
+[0m$ [0mpython3 -m pytest tests/test_core -k "fab_types or FabricElementType" -x --playback 2>&1 | tail -20
+ERROR: usage: python -m pytest [options] [file_or_dir] [file_or_dir] [...]
+python -m pytest: error: unrecognized arguments: --playback
+  inifile: /tmp/py-smell-zl8o9yil/worktree/pyproject.toml
+  rootdir: /tmp/py-smell-zl8o9yil/worktree
+[0m
+[0m$ [0mpython3 -m pytest tests/ -k "fab_types" -x --no-header 2>&1 | tail -20
+ImportError while loading conftest '/tmp/py-smell-zl8o9yil/worktree/tests/test_commands/conftest.py'.
+tests/test_commands/conftest.py:17: in <module>
+    import fabric_cli.commands.fs.fab_fs_rm as fab_fs_rm
+src/fabric_cli/commands/fs/fab_fs_rm.py:7: in <module>
+    from fabric_cli.commands.fs.rm import fab_fs_rm_capacity as rm_capacity
+src/fabric_cli/commands/fs/rm/fab_fs_rm_capacity.py:7: in <module>
+    from fabric_cli.commands.fs import fab_fs as fs
+src/fabric_cli/commands/fs/fab_fs.py:17: in <module>
+    from fabric_cli.commands.fs import fab_fs_get as fs_get
+src/fabric_cli/commands/fs/fab_fs_get.py:6: in <module>
+    from fabric_cli.commands.fs.get import fab_fs_get_capacity as get_capacity
+src/fabric_cli/commands/fs/get/fab_fs_get_capacity.py:11: in <module>
+    from fabric_cli.utils import fab_cmd_get_utils as utils_get
+src/fabric_cli/utils/fab_cmd_get_utils.py:10: in <module>
+    from fabric_cli.utils import fab_jmespath as utils_jmespath
+src/fabric_cli/utils/fab_jmespath.py:7: in <module>
+    import jmespath
+E   ModuleNotFoundError: No module named 'jmespath'
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('src/fabric_cli/core/fab_types.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+All 5 empty `except Exception: pass` blocks in `FabricElementType.from_string` have been replaced with `except FabricCLIError: pass`. This preserves the same control flow (try each `from_string` in sequence, silently skip if it doesn't match) while narrowing the caught exception to the specific error those methods raise. Syntax is valid.

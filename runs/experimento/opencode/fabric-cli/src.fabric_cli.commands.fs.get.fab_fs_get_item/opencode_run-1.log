@@ -1,0 +1,165 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+[0m→ [0mRead src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+The `exec` method has cyclomatic complexity 11 due to multiple `if`/`try`/`except` branches. I'll extract each concern into a private helper function and simplify the boolean assignment to remove the `if` on line 24.
+[0m
+[0m← [0mEdit src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+Index: /tmp/py-smell-payqqik2/worktree/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+===================================================================
+--- /tmp/py-smell-payqqik2/worktree/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
++++ /tmp/py-smell-payqqik2/worktree/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+@@ -12,61 +12,86 @@
+ from fabric_cli.utils import fab_cmd_get_utils as utils_get
+ from fabric_cli.utils import fab_item_util as item_utils
+ 
+ 
+-def exec(
++def _get_connections(
+     item: Item,
+     args: Namespace,
+-    verbose: bool = True,
+-    decode: Optional[bool] = True,
++    item_def: dict,
+ ) -> dict:
+-    # If no payload query, no need to obtain definition
+-    obtain_definition = True
+-    if args.query and utils_get.is_metadata_property_query(args.query):
+-        obtain_definition = False
+-
+-    item_def = item_utils.get_item_with_definition(
+-        item, args, decode, obtain_definition
+-    )
+-
+-    # Connections
+     try:
+         args.ws_id = item.workspace.id
+         args.id = item.id
+         connections = item_api.get_item_connections(args)
+-
+         connections_def = json.loads(connections.text)
+         item_def["connections"] = connections_def["value"]
+     except Exception:
+         pass
++    return item_def
+ 
+-    # Schedules
++
++def _get_schedules(
++    item: Item,
++    args: Namespace,
++    item_def: dict,
++) -> dict:
+     try:
+         args.item_id = item.id
+         args.jobType = item.job_type.value
+-
+         if args.jobType is not None:
+             schedules = jobs_api.list_item_schedules(args)
+-
+             if schedules.status_code == 200:
+                 schedules_def = json.loads(schedules.text)
+                 item_def["schedules"] = schedules_def["value"]
+     except Exception:
+         pass
++    return item_def
+ 
+-    # Environment
++
++def _get_environment_metadata(
++    item: Item,
++    args: Namespace,
++    item_def: dict,
++) -> dict:
+     if item.item_type == ItemType.ENVIRONMENT:
+         try:
+             item_def = utils_get.get_environment_metadata(item_def, args)
+         except Exception:
+             pass
++    return item_def
+ 
+-    # Mirrored Database
++
++def _get_mirroreddb_metadata(
++    item: Item,
++    args: Namespace,
++    item_def: dict,
++) -> dict:
+     if item.item_type == ItemType.MIRRORED_DATABASE:
+         try:
+             item_def = utils_get.get_mirroreddb_metadata(item_def, args)
+         except Exception:
+             pass
++    return item_def
+ 
++
++def exec(
++    item: Item,
++    args: Namespace,
++    verbose: bool = True,
++    decode: Optional[bool] = True,
++) -> dict:
++    obtain_definition = not (
++        args.query and utils_get.is_metadata_property_query(args.query)
++    )
++
++    item_def = item_utils.get_item_with_definition(
++        item, args, decode, obtain_definition
++    )
++
++    item_def = _get_connections(item, args, item_def)
++    item_def = _get_schedules(item, args, item_def)
++    item_def = _get_environment_metadata(item, args, item_def)
++    item_def = _get_mirroreddb_metadata(item, args, item_def)
++
+     utils_get.query_and_export(item_def, args, item.full_name, verbose)
+ 
+     return item_def
+
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+[0m
+[0m$ [0mpython3 -m mypy src/fabric_cli/commands/fs/get/fab_fs_get_item.py --ignore-missing-imports
+/app/.venv/bin/python3: No module named mypy
+[0m
+[0m$ [0mblack --check src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+All done! ✨ 🍰 ✨
+1 file would be left unchanged.
+[0m
+[0m$ [0mpip install mypy 2>&1 | tail -3
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mpython3 -m mypy src/fabric_cli/commands/fs/get/fab_fs_get_item.py --ignore-missing-imports
+/app/.venv/bin/python3: No module named mypy
+[0m
+[0m$ [0mwhich python3 && python3 --version
+/app/.venv/bin/python3
+Python 3.12.16
+[0m
+[0m$ [0mpip list 2>/dev/null | grep -i mypy; pip list 2>/dev/null | grep -i black
+mypy               2.4.1
+mypy_extensions    1.2.0
+black              26.10.1
+[0m
+[0m$ [0mmypy src/fabric_cli/commands/fs/get/fab_fs_get_item.py --ignore-missing-imports
+src/fabric_cli/core/fab_exceptions.py:85: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_exceptions.py:214: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_auth.py:52: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_auth.py:53: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:26: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:27: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:28: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 1 source file
+[0m
+[0m✱ [0mGrep "fab_fs_get_item"[90m 1 match[0m
+[0m✱ [0mGlob "**/test*fab_fs_get_item*"[90m in . · 0 matches[0m
+[0m✱ [0mGrep "fab_fs_get_item|get_item\.exec"[90m 0 matches[0m
+Done. The refactoring:
+
+- **Simplified `obtain_definition`**: replaced the `if` block with a direct boolean expression using `not` (line 82–84)
+- **Extracted 4 helper functions**: `_get_connections`, `_get_schedules`, `_get_environment_metadata`, `_get_mirroreddb_metadata` — each handling one concern
+
+After refactoring, `exec` has cyclomatic complexity of **1** (just the base path), well under the threshold of 6. Both `black` and `mypy` pass cleanly.

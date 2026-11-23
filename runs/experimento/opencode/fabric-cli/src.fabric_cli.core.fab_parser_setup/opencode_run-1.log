@@ -1,0 +1,43 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/core/fab_parser_setup.py
+[0m
+[0m← [0mEdit src/fabric_cli/core/fab_parser_setup.py
+Index: /tmp/py-smell-7iczgl3j/worktree/src/fabric_cli/core/fab_parser_setup.py
+===================================================================
+--- /tmp/py-smell-7iczgl3j/worktree/src/fabric_cli/core/fab_parser_setup.py
++++ /tmp/py-smell-7iczgl3j/worktree/src/fabric_cli/core/fab_parser_setup.py
+@@ -113,14 +113,17 @@
+ class CustomArgumentParser(argparse.ArgumentParser):
+     def __init__(
+         self, *args, fab_examples=None, fab_aliases=None, fab_learnmore=None, **kwargs
+     ):
+-        kwargs["formatter_class"] = lambda prog: CustomHelpFormatter(
+-            prog,
+-            fab_examples=fab_examples,
+-            fab_aliases=fab_aliases,
+-            fab_learnmore=fab_learnmore,
+-        )
++        def _formatter(prog):
++            return CustomHelpFormatter(
++                prog,
++                fab_examples=fab_examples,
++                fab_aliases=fab_aliases,
++                fab_learnmore=fab_learnmore,
++            )
++
++        kwargs["formatter_class"] = _formatter
+         super().__init__(*args, **kwargs)
+         # Add custom help and format flags
+         fab_global_params.add_global_flags(self)
+         self.fab_mode = fab_constant.FAB_MODE_COMMANDLINE
+
+[0m
+[0m→ [0mRead src/fabric_cli/core/fab_parser_setup.py[90m [offset=113, limit=25][0m
+The lambda on line 117 has been replaced with a local function `_formatter` inside `__init__`. The behavior is preserved — it closes over the same `fab_examples`, `fab_aliases`, and `fab_learnmore` variables and returns the same `CustomHelpFormatter` instance.
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('src/fabric_cli/core/fab_parser_setup.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Syntax is valid. The refactoring is complete.

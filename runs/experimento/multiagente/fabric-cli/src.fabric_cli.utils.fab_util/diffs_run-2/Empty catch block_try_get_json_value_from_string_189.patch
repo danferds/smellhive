@@ -1,0 +1,24 @@
+diff --git a/src/fabric_cli/utils/fab_util.py b/src/fabric_cli/utils/fab_util.py
+index ce2c976..d66eb72 100644
+--- a/src/fabric_cli/utils/fab_util.py
++++ b/src/fabric_cli/utils/fab_util.py
+@@ -22,6 +22,7 @@ import json
+ import platform
+ import re
+ import shutil
++from contextlib import suppress
+ from typing import Any
+ 
+ from fabric_cli.core import fab_constant, fab_state_config
+@@ -184,10 +185,8 @@ def try_get_json_value_from_string(value: str) -> Any:
+         Parsed JSON if valid, otherwise original string
+     """
+     if value.strip().startswith("[{") and value.strip().endswith("}]"):
+-        try:
++        with suppress(json.JSONDecodeError):
+             return json.loads(value)
+-        except json.JSONDecodeError:
+-            pass
+     return value.replace("'", "").replace('"', "")
+ 
+ 

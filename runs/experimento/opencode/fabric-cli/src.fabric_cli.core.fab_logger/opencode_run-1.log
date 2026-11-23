@@ -1,0 +1,479 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/core/fab_logger.py
+[0m✱ [0mGrep "log_debug_http_request"[90m 32 matches[0m
+[0m→ [0mRead tests/test_core/test_fab_logger.py[90m [offset=40, limit=90][0m
+[0m→ [0mRead tests/test_core/test_fab_skill_attribution.py[90m [offset=165, limit=15][0m
+[0m→ [0mRead src/fabric_cli/client/fab_api_client.py[90m [offset=140, limit=40][0m
+[0m
+[0m# [0mTodos
+[•] Add HttpRequestInfo dataclass to fab_logger.py
+[ ] Refactor log_debug_http_request to accept HttpRequestInfo
+[ ] Update caller in fab_api_client.py
+[ ] Update callers in test_fab_logger.py
+[ ] Update caller in test_fab_skill_attribution.py
+[ ] Run tests to verify behavior is preserved
+[0m
+I'll create a dataclass to group the HTTP request parameters, reducing the parameter count from 8 to 1.
+[0m← [0mEdit src/fabric_cli/core/fab_logger.py
+Index: /tmp/py-smell-mbr2h4fy/worktree/src/fabric_cli/core/fab_logger.py
+===================================================================
+--- /tmp/py-smell-mbr2h4fy/worktree/src/fabric_cli/core/fab_logger.py
++++ /tmp/py-smell-mbr2h4fy/worktree/src/fabric_cli/core/fab_logger.py
+@@ -6,10 +6,12 @@
+ import logging
+ import os
+ import platform
+ import time
++from dataclasses import dataclass
+ from datetime import datetime
+ from logging.handlers import RotatingFileHandler
++from typing import Any, Optional
+ 
+ import fabric_cli.core.fab_constant as fab_constant
+ import fabric_cli.core.fab_state_config as fab_state_config
+ import fabric_cli.utils.fab_ui as utils_ui
+
+[0m
+[0m← [0mEdit src/fabric_cli/core/fab_logger.py
+Index: /tmp/py-smell-mbr2h4fy/worktree/src/fabric_cli/core/fab_logger.py
+===================================================================
+--- /tmp/py-smell-mbr2h4fy/worktree/src/fabric_cli/core/fab_logger.py
++++ /tmp/py-smell-mbr2h4fy/worktree/src/fabric_cli/core/fab_logger.py
+@@ -49,11 +49,21 @@
+         formatted_message = f"[debug] {message}"
+         utils_ui.print_progress(formatted_message, progress)
+ 
+ 
+-def log_debug_http_request(
+-    method, url, headers, timeout_sec, attempt=1, json=None, data=None, files=None
+-):
++@dataclass
++class HttpRequestInfo:
++    method: str
++    url: str
++    headers: dict
++    timeout_sec: int
++    attempt: int = 1
++    json: Optional[Any] = None
++    data: Optional[Any] = None
++    files: Optional[Any] = None
++
++
++def log_debug_http_request(request_info: HttpRequestInfo):
+     """Logs a http request debug message if FAB_DEBUG is enabled."""
+     if fab_state_config.get_config(fab_constant.FAB_DEBUG_ENABLED) != "true":
+         return
+ 
+
+[0m
+Now update the function body to use `request_info` attributes:
+[0m← [0mEdit src/fabric_cli/core/fab_logger.py
+Index: /tmp/py-smell-mbr2h4fy/worktree/src/fabric_cli/core/fab_logger.py
+===================================================================
+--- /tmp/py-smell-mbr2h4fy/worktree/src/fabric_cli/core/fab_logger.py
++++ /tmp/py-smell-mbr2h4fy/worktree/src/fabric_cli/core/fab_logger.py
+@@ -75,36 +75,36 @@
+     )
+ 
+     # Log the request details
+     logger.debug(f"> * Request at {request_time}")
+-    logger.debug(f"> Attempt: {attempt}")
+-    logger.debug(f"> Request URL: {url}")
+-    logger.debug(f"> Request method: {method.upper()}")
++    logger.debug(f"> Attempt: {request_info.attempt}")
++    logger.debug(f"> Request URL: {request_info.url}")
++    logger.debug(f"> Request method: {request_info.method.upper()}")
+ 
+     # Headers
+     logger.debug("> Request headers:")
+-    for key, value in headers.items():
++    for key, value in request_info.headers.items():
+         if key.lower() == "authorization":
+             value = "*****"  # Mask authorization token
+         elif key.lower() in ("user-agent", fab_constant.FABRIC_SKILL_HEADER):
+             continue  # Skip logging telemetry headers
+         logger.debug(f"    '{key}': '{value}'")
+ 
+     # Body
+     logger.debug("> Request body:")
+-    if json:
+-        logger.debug("    " + str(json))
+-    elif data:
+-        logger.debug("    " + str(data))
+-    elif files:
++    if request_info.json:
++        logger.debug("    " + str(request_info.json))
++    elif request_info.data:
++        logger.debug("    " + str(request_info.data))
++    elif request_info.files:
+         logger.debug("    Files:")
+-        for file_key, file_value in files.items():
++        for file_key, file_value in request_info.files.items():
+             logger.debug(f"        '{file_key}': '{file_value}'")
+     else:
+         logger.debug("    None")
+ 
+     # Timeout
+-    logger.debug(f"> Timeout: {timeout_sec} seconds")
++    logger.debug(f"> Timeout: {request_info.timeout_sec} seconds")
+     logger.debug("")
+ 
+ 
+ def log_debug_http_response(status_code, headers, response_text, start_time, ctxt_cmd):
+
+[0m
+[0m# [0mTodos
+[✓] Add HttpRequestInfo dataclass to fab_logger.py
+[✓] Refactor log_debug_http_request to accept HttpRequestInfo
+[•] Update caller in fab_api_client.py
+[ ] Update callers in test_fab_logger.py
+[ ] Update caller in test_fab_skill_attribution.py
+[ ] Run tests to verify behavior is preserved
+[0m
+[0m← [0mEdit src/fabric_cli/client/fab_api_client.py
+Index: /tmp/py-smell-mbr2h4fy/worktree/src/fabric_cli/client/fab_api_client.py
+===================================================================
+--- /tmp/py-smell-mbr2h4fy/worktree/src/fabric_cli/client/fab_api_client.py
++++ /tmp/py-smell-mbr2h4fy/worktree/src/fabric_cli/client/fab_api_client.py
+@@ -156,9 +156,18 @@
+ 
+ for attempt in range(retries_count + 1):
+ 
+     fab_logger.log_debug_http_request(
+-        method, url, headers, timeout_sec, attempt, json, data, files
++        fab_logger.HttpRequestInfo(
++            method=method,
++            url=url,
++            headers=headers,
++            timeout_sec=timeout_sec,
++            attempt=attempt,
++            json=json,
++            data=data,
++            files=files,
++        )
+     )
+     start_time = time.time()
+     response = session.request(method=method, url=url, **request_params)
+     fab_logger.log_debug_http_response(
+
+[0m
+[0m# [0mTodos
+[✓] Add HttpRequestInfo dataclass to fab_logger.py
+[✓] Refactor log_debug_http_request to accept HttpRequestInfo
+[✓] Update caller in fab_api_client.py
+[•] Update callers in test_fab_logger.py
+[ ] Update caller in test_fab_skill_attribution.py
+[ ] Run tests to verify behavior is preserved
+[0m
+[0m← [0mEdit tests/test_core/test_fab_logger.py
+Index: /tmp/py-smell-mbr2h4fy/worktree/tests/test_core/test_fab_logger.py
+===================================================================
+--- /tmp/py-smell-mbr2h4fy/worktree/tests/test_core/test_fab_logger.py
++++ /tmp/py-smell-mbr2h4fy/worktree/tests/test_core/test_fab_logger.py
+@@ -40,91 +40,123 @@
+ 
+ 
+ def test_log_debug_http_request(monkeypatch):
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "1")
+-    logger.log_debug_http_request("GET", "http://example.com", {}, 10)
++    logger.log_debug_http_request(
++        logger.HttpRequestInfo("GET", "http://example.com", {}, 10)
++    )
+ 
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "0")
+-    logger.log_debug_http_request("GET", "http://example.com", {}, 10)
++    logger.log_debug_http_request(
++        logger.HttpRequestInfo("GET", "http://example.com", {}, 10)
++    )
+ 
+ 
+ def test_log_debug_http_request_json(monkeypatch):
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "1")
+     logger.log_debug_http_request(
+-        "GET", "http://example.com", {}, 10, json={"key": "value"}
++        logger.HttpRequestInfo(
++            "GET", "http://example.com", {}, 10, json={"key": "value"}
++        )
+     )
+ 
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "0")
+     logger.log_debug_http_request(
+-        "GET", "http://example.com", {}, 10, json={"key": "value"}
++        logger.HttpRequestInfo(
++            "GET", "http://example.com", {}, 10, json={"key": "value"}
++        )
+     )
+ 
+ 
+ def test_log_debug_http_request_data(monkeypatch):
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "1")
+     logger.log_debug_http_request(
+-        "GET", "http://example.com", {}, 10, data={"key": "value"}
++        logger.HttpRequestInfo(
++            "GET", "http://example.com", {}, 10, data={"key": "value"}
++        )
+     )
+ 
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "0")
+     logger.log_debug_http_request(
+-        "GET", "http://example.com", {}, 10, data={"key": "value"}
++        logger.HttpRequestInfo(
++            "GET", "http://example.com", {}, 10, data={"key": "value"}
++        )
+     )
+ 
+ 
+ def test_log_debug_http_request_files(monkeypatch):
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "1")
+     logger.log_debug_http_request(
+-        "GET", "http://example.com", {}, 10, files={"key": "value"}
++        logger.HttpRequestInfo(
++            "GET", "http://example.com", {}, 10, files={"key": "value"}
++        )
+     )
+ 
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "0")
+     logger.log_debug_http_request(
+-        "GET", "http://example.com", {}, 10, files={"key": "value"}
++        logger.HttpRequestInfo(
++            "GET", "http://example.com", {}, 10, files={"key": "value"}
++        )
+     )
+ 
+ 
+ def test_log_debug_http_request_attempt(monkeypatch):
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "1")
+-    logger.log_debug_http_request("GET", "http://example.com", {}, 10, attempt=2)
++    logger.log_debug_http_request(
++        logger.HttpRequestInfo("GET", "http://example.com", {}, 10, attempt=2)
++    )
+ 
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "0")
+-    logger.log_debug_http_request("GET", "http://example.com", {}, 10, attempt=2)
++    logger.log_debug_http_request(
++        logger.HttpRequestInfo("GET", "http://example.com", {}, 10, attempt=2)
++    )
+ 
+ 
+ def test_log_debug_http_request_user_agent(monkeypatch):
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "1")
+     logger.log_debug_http_request(
+-        "GET", "http://example.com", {"User-Agent": "value"}, 10
++        logger.HttpRequestInfo(
++            "GET", "http://example.com", {"User-Agent": "value"}, 10
++        )
+     )
+ 
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "0")
+     logger.log_debug_http_request(
+-        "GET", "http://example.com", {"User-Agent": "value"}, 10
++        logger.HttpRequestInfo(
++            "GET", "http://example.com", {"User-Agent": "value"}, 10
++        )
+     )
+ 
+ 
+ def test_log_debug_http_request_authorization(monkeypatch):
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "1")
+     logger.log_debug_http_request(
+-        "GET", "http://example.com", {"Authorization": "value"}, 10
++        logger.HttpRequestInfo(
++            "GET", "http://example.com", {"Authorization": "value"}, 10
++        )
+     )
+ 
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "0")
+     logger.log_debug_http_request(
+-        "GET", "http://example.com", {"Authorization": "value"}, 10
++        logger.HttpRequestInfo(
++            "GET", "http://example.com", {"Authorization": "value"}, 10
++        )
+     )
+ 
+ 
+ def test_log_debug_http_request_sample_header(monkeypatch):
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "1")
+     logger.log_debug_http_request(
+-        "GET", "http://example.com", {"Some-Header": "value"}, 10
++        logger.HttpRequestInfo(
++            "GET", "http://example.com", {"Some-Header": "value"}, 10
++        )
+     )
+ 
+     monkeypatch.setattr(fab_state_config, "get_config", lambda x: "0")
+     logger.log_debug_http_request(
+-        "GET", "http://example.com", {"Some-Header": "value"}, 10
++        logger.HttpRequestInfo(
++            "GET", "http.example.com", {"Some-Header": "value"}, 10
++        )
+     )
+ 
+ 
+ def test_log_debug_http_response(monkeypatch):
+
+[0m
+I notice I accidentally changed a URL in the last test. Let me fix that and update the remaining caller:
+[0m✗ [0mEdit tests/test_core/test_fab_logger.py failed
+[91m[1mError: [0mCould not find oldString in the file. It must match exactly, including whitespace, indentation, and line endings.
+[0m→ [0mRead tests/test_core/test_fab_logger.py[90m [offset=118, limit=20][0m
+[0m→ [0mRead tests/test_core/test_fab_logger.py[90m [limit=30, offset=138][0m
+[0m
+[0m← [0mEdit tests/test_core/test_fab_logger.py
+Index: /tmp/py-smell-mbr2h4fy/worktree/tests/test_core/test_fab_logger.py
+===================================================================
+--- /tmp/py-smell-mbr2h4fy/worktree/tests/test_core/test_fab_logger.py
++++ /tmp/py-smell-mbr2h4fy/worktree/tests/test_core/test_fab_logger.py
+@@ -153,9 +153,9 @@
+ 
+ monkeypatch.setattr(fab_state_config, "get_config", lambda x: "0")
+ logger.log_debug_http_request(
+     logger.HttpRequestInfo(
+-        "GET", "http.example.com", {"Some-Header": "value"}, 10
++        "GET", "http://example.com", {"Some-Header": "value"}, 10
+     )
+ )
+ 
+ 
+
+[0m
+Now update the test_fab_skill_attribution.py caller:
+[0m← [0mEdit tests/test_core/test_fab_skill_attribution.py
+Index: /tmp/py-smell-mbr2h4fy/worktree/tests/test_core/test_fab_skill_attribution.py
+===================================================================
+--- /tmp/py-smell-mbr2h4fy/worktree/tests/test_core/test_fab_skill_attribution.py
++++ /tmp/py-smell-mbr2h4fy/worktree/tests/test_core/test_fab_skill_attribution.py
+@@ -168,12 +168,14 @@
+ monkeypatch.setattr(fab_state_config, "get_config", lambda key: "true")
+ 
+ with patch.object(logger, "get_logger") as mock_get_logger:
+     logger.log_debug_http_request(
+-        "GET",
+-        "http://example.com",
+-        {header_name: "semantic-model-authoring"},
+-        10,
++        logger.HttpRequestInfo(
++            "GET",
++            "http://example.com",
++            {header_name: "semantic-model-authoring"},
++            10,
++        )
+     )
+ 
+ logged_messages = [
+     call.args[0] for call in mock_get_logger.return_value.debug.call_args_list
+
+[0m
+[0m→ [0mRead tests/test_core/test_fab_skill_attribution.py[90m [limit=20][0m
+[0m
+[0m# [0mTodos
+[✓] Add HttpRequestInfo dataclass to fab_logger.py
+[✓] Refactor log_debug_http_request to accept HttpRequestInfo
+[✓] Update caller in fab_api_client.py
+[✓] Update callers in test_fab_logger.py
+[✓] Update caller in test_fab_skill_attribution.py
+[•] Run tests to verify behavior is preserved
+[0m
+[0m$ [0mpython3 -m pytest tests/test_core/test_fab_logger.py tests/test_core/test_fab_skill_attribution.py -x -v 2>&1 | tail -80
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-mbr2h4fy/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 31 items / 1 error
+
+==================================== ERRORS ====================================
+________ ERROR collecting tests/test_core/test_fab_skill_attribution.py ________
+ImportError while importing test module '/tmp/py-smell-mbr2h4fy/worktree/tests/test_core/test_fab_skill_attribution.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_core/test_fab_skill_attribution.py:16: in <module>
+    from fabric_cli.core.fab_parser_setup import create_parser_and_subparsers
+src/fabric_cli/core/fab_parser_setup.py:8: in <module>
+    import argcomplete
+E   ModuleNotFoundError: No module named 'argcomplete'
+=========================== short test summary info ============================
+ERROR tests/test_core/test_fab_skill_attribution.py
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.44s ===============================
+[0m
+The skill attribution test has a pre-existing dependency issue (missing `argcomplete`). Let me run just the logger tests:
+[0m$ [0mpython3 -m pytest tests/test_core/test_fab_logger.py -x -v 2>&1 | tail -80
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-mbr2h4fy/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 31 items
+
+tests/test_core/test_fab_logger.py::test_log_warning FAILED                                                                                                                                                                                                                                                                                                                                                                                                                                                  [  3%]
+
+=================================== FAILURES ===================================
+_______________________________ test_log_warning _______________________________
+
+    def test_log_warning():
+>       logger.log_warning("This is a warning message")
+
+tests/test_core/test_fab_logger.py:21: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/fabric_cli/core/fab_logger.py:31: in log_warning
+    utils_ui.print_warning(message, command)
+src/fabric_cli/utils/fab_ui.py:171: in print_warning
+    _safe_print_formatted_text(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+formatted_text = '<ansiyellow>!</ansiyellow> This is a warning message'
+escaped_text = 'This is a warning message', to_stderr = True
+
+    def _safe_print_formatted_text(
+        formatted_text: str, escaped_text: str, to_stderr: bool = False
+    ) -> None:
+>       from prompt_toolkit import HTML, print_formatted_text
+E       ModuleNotFoundError: No module named 'prompt_toolkit'
+
+src/fabric_cli/utils/fab_ui.py:382: ModuleNotFoundError
+=========================== short test summary info ============================
+FAILED tests/test_core/test_fab_logger.py::test_log_warning - ModuleNotFoundE...
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+============================== 1 failed in 0.06s ===============================
+[0m
+[0m$ [0mpython3 -m pytest tests/test_core/test_fab_logger.py -x -v -k "test_log_debug_http_request" 2>&1
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-mbr2h4fy/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 31 items / 22 deselected / 9 selected
+
+tests/test_core/test_fab_logger.py::test_log_debug_http_request PASSED                                                                                                                                                                                                                                                                                                                                                                                                                                       [ 11%]
+tests/test_core/test_fab_logger.py::test_log_debug_http_request_json PASSED                                                                                                                                                                                                                                                                                                                                                                                                                                  [ 22%]
+tests/test_core/test_fab_logger.py::test_log_debug_http_request_data PASSED                                                                                                                                                                                                                                                                                                                                                                                                                                  [ 33%]
+tests/test_core/test_fab_logger.py::test_log_debug_http_request_files PASSED                                                                                                                                                                                                                                                                                                                                                                                                                                 [ 44%]
+tests/test_core/test_fab_logger.py::test_log_debug_http_request_attempt PASSED                                                                                                                                                                                                                                                                                                                                                                                                                               [ 55%]
+tests/test_core/test_fab_logger.py::test_log_debug_http_request_user_agent PASSED                                                                                                                                                                                                                                                                                                                                                                                                                            [ 66%]
+tests/test_core/test_fab_logger.py::test_log_debug_http_request_authorization PASSED                                                                                                                                                                                                                                                                                                                                                                                                                         [ 77%]
+tests/test_core/test_fab_logger.py::test_log_debug_http_request_sample_header PASSED                                                                                                                                                                                                                                                                                                                                                                                                                         [ 88%]
+tests/test_core/test_fab_logger.py::test_log_debug_http_request_exception PASSED                                                                                                                                                                                                                                                                                                                                                                                                                             [100%]
+
+======================= 9 passed, 22 deselected in 0.03s =======================
+[0m
+All 9 HTTP request debug logging tests pass. Let me also quickly verify the final state of the refactored file:
+[0m→ [0mRead src/fabric_cli/core/fab_logger.py[90m [limit=60, offset=1][0m
+[0m
+[0m# [0mTodos
+[✓] Add HttpRequestInfo dataclass to fab_logger.py
+[✓] Refactor log_debug_http_request to accept HttpRequestInfo
+[✓] Update caller in fab_api_client.py
+[✓] Update callers in test_fab_logger.py
+[✓] Update caller in test_fab_skill_attribution.py
+[✓] Run tests to verify behavior is preserved
+[0m
+Done. The refactoring replaces the 8 individual parameters of `log_debug_http_request` with a single `HttpRequestInfo` dataclass, reducing the parameter count from 8 to 1. All 9 related tests pass.

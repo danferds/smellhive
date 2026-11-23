@@ -1,0 +1,27 @@
+diff --git a/src/fabric_cli/commands/fs/fab_fs.py b/src/fabric_cli/commands/fs/fab_fs.py
+index 8de0d21..2d59737 100644
+--- a/src/fabric_cli/commands/fs/fab_fs.py
++++ b/src/fabric_cli/commands/fs/fab_fs.py
+@@ -239,15 +239,13 @@ def extract_from_to_paths(
+                     args.path, raise_error=False, supports_local_path=True
+                 )
+                 # Check that all paths are of type OneLakeItem
+-                if all(
+-                    isinstance(context, OneLakeItem)
+-                    or isinstance(context, Item)
+-                    or isinstance(context, LocalPath)
+-                    for context in (from_context, to_context)
+-                ) or (
+-                    isinstance(from_context, Workspace)
+-                    and isinstance(to_context, Workspace)
+-                ):
++                are_file_contexts = isinstance(from_context, (OneLakeItem, Item, LocalPath)) and isinstance(
++                    to_context, (OneLakeItem, Item, LocalPath)
++                )
++                are_both_workspaces = isinstance(from_context, Workspace) and isinstance(
++                    to_context, Workspace
++                )
++                if are_file_contexts or are_both_workspaces:
+                     return from_context, to_context
+             except FabricCLIError:
+                 continue

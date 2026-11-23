@@ -1,0 +1,125 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_get_utils.py[90m [limit=50][0m
+[0m→ [0mRead src/fabric_cli/utils/fab_item_util.py[90m [limit=50][0m
+[0m✱ [0mGrep "fab_fs_get_item"[90m 1 match[0m
+Now I'll refactor by extracting the distinct blocks into private helper methods to reduce cyclomatic complexity.
+[0m
+[0m← [0mEdit src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+Index: /tmp/py-smell-uu7ndc_y/worktree/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+===================================================================
+--- /tmp/py-smell-uu7ndc_y/worktree/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
++++ /tmp/py-smell-uu7ndc_y/worktree/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+@@ -18,18 +18,30 @@
+     args: Namespace,
+     verbose: bool = True,
+     decode: Optional[bool] = True,
+ ) -> dict:
+-    # If no payload query, no need to obtain definition
+-    obtain_definition = True
+-    if args.query and utils_get.is_metadata_property_query(args.query):
+-        obtain_definition = False
++    obtain_definition = _should_obtain_definition(args)
+ 
+     item_def = item_utils.get_item_with_definition(
+         item, args, decode, obtain_definition
+     )
+ 
+-    # Connections
++    _handle_connections(item, args, item_def)
++    _handle_schedules(item, args, item_def)
++    item_def = _handle_type_specific_metadata(item, item_def, args)
++
++    utils_get.query_and_export(item_def, args, item.full_name, verbose)
++
++    return item_def
++
++
++def _should_obtain_definition(args: Namespace) -> bool:
++    if args.query and utils_get.is_metadata_property_query(args.query):
++        return False
++    return True
++
++
++def _handle_connections(item: Item, args: Namespace, item_def: dict) -> None:
+     try:
+         args.ws_id = item.workspace.id
+         args.id = item.id
+         connections = item_api.get_item_connections(args)
+@@ -38,9 +50,10 @@
+         item_def["connections"] = connections_def["value"]
+     except Exception:
+         pass
+ 
+-    # Schedules
++
++def _handle_schedules(item: Item, args: Namespace, item_def: dict) -> None:
+     try:
+         args.item_id = item.id
+         args.jobType = item.job_type.value
+ 
+@@ -52,21 +65,20 @@
+                 item_def["schedules"] = schedules_def["value"]
+     except Exception:
+         pass
+ 
+-    # Environment
++
++def _handle_type_specific_metadata(
++    item: Item, item_def: dict, args: Namespace
++) -> dict:
+     if item.item_type == ItemType.ENVIRONMENT:
+         try:
+             item_def = utils_get.get_environment_metadata(item_def, args)
+         except Exception:
+             pass
+-
+-    # Mirrored Database
+-    if item.item_type == ItemType.MIRRORED_DATABASE:
++    elif item.item_type == ItemType.MIRRORED_DATABASE:
+         try:
+             item_def = utils_get.get_mirroreddb_metadata(item_def, args)
+         except Exception:
+             pass
+ 
+-    utils_get.query_and_export(item_def, args, item.full_name, verbose)
+-
+     return item_def
+
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+[0m
+[0m$ [0mblack --check src/fabric_cli/commands/fs/get/fab_fs_get_item.py 2>&1
+would reformat src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+
+Oh no! 💥 💔 💥
+1 file would be reformatted.
+[0m
+[0m$ [0mmypy src/fabric_cli/commands/fs/get/fab_fs_get_item.py --ignore-missing-imports 2>&1
+src/fabric_cli/core/fab_exceptions.py:85: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_exceptions.py:214: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_auth.py:52: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_auth.py:53: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:26: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:27: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:28: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 1 source file
+[0m
+[0m$ [0mblack src/fabric_cli/commands/fs/get/fab_fs_get_item.py 2>&1
+reformatted src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+
+All done! ✨ 🍰 ✨
+1 file reformatted.
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+Done. The `exec` method's cyclomatic complexity has been reduced from 11 to 1 by extracting four private helper methods:
+
+- **`_should_obtain_definition`** — encapsulates the query logic (complexity: 3)
+- **`_handle_connections`** — connections block (complexity: 2)
+- **`_handle_schedules`** — schedules block (complexity: 4)
+- **`_handle_type_specific_metadata`** — environment + mirrored database metadata (complexity: 5)
+
+Each extracted function has complexity ≤ 5, well under the threshold of 6. The behavior is preserved: dict mutation is used for connections/schedules (no reassignment needed), while `_handle_type_specific_metadata` returns the modified `item_def` since the metadata helpers return new dicts. The two `if` blocks for Environment and Mirrored Database were changed to `if`/`elif` since an item cannot be both types simultaneously.

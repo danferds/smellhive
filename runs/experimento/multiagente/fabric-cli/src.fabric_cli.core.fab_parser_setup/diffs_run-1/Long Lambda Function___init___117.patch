@@ -1,0 +1,25 @@
+diff --git a/src/fabric_cli/core/fab_parser_setup.py b/src/fabric_cli/core/fab_parser_setup.py
+index e65e37c..e094605 100644
+--- a/src/fabric_cli/core/fab_parser_setup.py
++++ b/src/fabric_cli/core/fab_parser_setup.py
+@@ -114,12 +114,14 @@ class CustomArgumentParser(argparse.ArgumentParser):
+     def __init__(
+         self, *args, fab_examples=None, fab_aliases=None, fab_learnmore=None, **kwargs
+     ):
+-        kwargs["formatter_class"] = lambda prog: CustomHelpFormatter(
+-            prog,
+-            fab_examples=fab_examples,
+-            fab_aliases=fab_aliases,
+-            fab_learnmore=fab_learnmore,
+-        )
++        def _formatter_factory(prog):
++            return CustomHelpFormatter(
++                prog,
++                fab_examples=fab_examples,
++                fab_aliases=fab_aliases,
++                fab_learnmore=fab_learnmore,
++            )
++        kwargs["formatter_class"] = _formatter_factory
+         super().__init__(*args, **kwargs)
+         # Add custom help and format flags
+         fab_global_params.add_global_flags(self)

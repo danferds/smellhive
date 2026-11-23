@@ -1,0 +1,458 @@
+diff --git a/src/fabric_cli/utils/fab_cmd_mkdir_utils.py b/src/fabric_cli/utils/fab_cmd_mkdir_utils.py
+index 8bc54a8..05a8eb9 100644
+--- a/src/fabric_cli/utils/fab_cmd_mkdir_utils.py
++++ b/src/fabric_cli/utils/fab_cmd_mkdir_utils.py
+@@ -18,212 +18,282 @@ from fabric_cli.utils import fab_ui as utils_ui
+ 
+ RESOURCE_GROUP_INDEX = 4
+ 
+-def add_type_specific_payload(item: Item, args, payload):
++def _get_project_root():
++    current_dir = os.path.dirname(os.path.abspath(__file__))
++    return os.path.abspath(os.path.join(current_dir, ".."))
+ 
+-    # Lowercase params
+-    params = args.params
+ 
+-    payload_dict = payload
+-    item_type = item.item_type
+-    current_dir = os.path.dirname(os.path.abspath(__file__))
+-    project_root = os.path.abspath(os.path.join(current_dir, ".."))
++def _add_lakehouse_payload(params, payload_dict):
++    if params.get("enableschemas", "False").lower() == "true":
++        payload_dict["creationPayload"] = {"enableSchemas": True}
+ 
+-    match item_type:
+ 
+-        case ItemType.LAKEHOUSE:
+-            if params.get("enableschemas", "False").lower() == "true":
+-                payload_dict["creationPayload"] = {"enableSchemas": True}
++def _add_warehouse_payload(params, payload_dict):
++    payload_dict["creationPayload"] = {
++        "defaultCollation": "Latin1_General_100_BIN2_UTF8"
++    }
++    if params.get("enablecaseinsensitive", "False").lower() == "true":
++        payload_dict["creationPayload"] = {
++            "defaultCollation": "Latin1_General_100_CI_AS_KS_WS_SC_UTF8"
++        }
+ 
+-        case ItemType.WAREHOUSE:
+-            payload_dict["creationPayload"] = {
+-                "defaultCollation": "Latin1_General_100_BIN2_UTF8"
+-            }
+-            if params.get("enablecaseinsensitive", "False").lower() == "true":
+-                payload_dict["creationPayload"] = {
+-                    "defaultCollation": "Latin1_General_100_CI_AS_KS_WS_SC_UTF8"
+-                }
+ 
+-        case ItemType.KQL_DATABASE:
+-            _eventhouse_id = params.get("eventhouseid")
+-            _cluster_uri = params.get("clusteruri")
+-            _database_name = params.get("databasename")
+-            _type = params.get("dbtype", "readwrite")
+-
+-            # ReadWrite DB
+-            if _eventhouse_id and _type.lower() == "readwrite":
+-                payload_dict["creationPayload"] = {
+-                    "databaseType": "ReadWrite",
+-                    "parentEventhouseItemId": _eventhouse_id,
+-                }
+-            # Shortcut DBS
+-            elif (
+-                _eventhouse_id
+-                and _type.lower() == "shortcut"
+-                and _cluster_uri
+-                and _database_name
+-            ):
+-                payload_dict["creationPayload"] = {
+-                    "databaseType": "Shortcut",
+-                    "parentEventhouseItemId": _eventhouse_id,
+-                    "sourceClusterUri": _cluster_uri,
+-                    "sourceDatabaseName": _database_name,
+-                }
+-            # Default
+-            else:
+-                fab_logger.log_warning(
+-                    "EventHouse not provided in params. Creating one first"
+-                )
++def _is_kql_shortcut_condition(_eventhouse_id, _type, _cluster_uri, _database_name):
++    return (
++        _eventhouse_id
++        and _type.lower() == "shortcut"
++        and _cluster_uri
++        and _database_name
++    )
+ 
+-                _initialize_batch_collection_for_dependency_creation(args)
+ 
+-                # Create a new Event House first
+-                _eventhouse = Item(
+-                    f"{item.short_name}_auto",
+-                    None,
+-                    item.parent,
+-                    "EventHouse",
+-                )
+-                _eventhouse_id = mkdir_item.exec(_eventhouse, args)
++def _create_kql_database_default_payload(item, args):
++    fab_logger.log_warning(
++        "EventHouse not provided in params. Creating one first"
++    )
+ 
+-                payload_dict["creationPayload"] = {
+-                    "databaseType": "ReadWrite",
+-                    "parentEventhouseItemId": _eventhouse_id,
+-                }
++    _initialize_batch_collection_for_dependency_creation(args)
+ 
+-        case ItemType.DIGITAL_TWIN_BUILDER_FLOW:
+-            _digital_twin_builder_id = params.get("digitaltwinbuilderid")
+-            _workspace_id = item.workspace.id
++    # Create a new Event House first
++    _eventhouse = Item(
++        f"{item.short_name}_auto",
++        None,
++        item.parent,
++        "EventHouse",
++    )
++    _eventhouse_id = mkdir_item.exec(_eventhouse, args)
+ 
+-            if not _digital_twin_builder_id:
+-                fab_logger.log_warning(
+-                    "DigitalTwinBuilder not provided in params. Creating one first"
+-                )
++    return {
++        "databaseType": "ReadWrite",
++        "parentEventhouseItemId": _eventhouse_id,
++    }
+ 
+-                _initialize_batch_collection_for_dependency_creation(args)
+ 
+-                _digital_twin_builder = Item(
+-                    f"{item.short_name}_auto",
+-                    None,
+-                    item.parent,
+-                    "DigitalTwinBuilder",
+-                )
+-                _digital_twin_builder_id = mkdir_item.exec(_digital_twin_builder, args)
++def _get_kql_database_creation_payload(_eventhouse_id, _type, _cluster_uri, _database_name, item, args):
++    # ReadWrite DB
++    if _eventhouse_id and _type.lower() == "readwrite":
++        return {
++            "databaseType": "ReadWrite",
++            "parentEventhouseItemId": _eventhouse_id,
++        }
++    # Shortcut DBS
++    elif _is_kql_shortcut_condition(_eventhouse_id, _type, _cluster_uri, _database_name):
++        return {
++            "databaseType": "Shortcut",
++            "parentEventhouseItemId": _eventhouse_id,
++            "sourceClusterUri": _cluster_uri,
++            "sourceDatabaseName": _database_name,
++        }
++    # Default
++    else:
++        return _create_kql_database_default_payload(item, args)
+ 
+-            payload_dict["creationPayload"] = {
+-                "digitalTwinBuilderItemReference": {
+-                    "referenceType": "ById",
+-                    "itemId": _digital_twin_builder_id,
+-                    "workspaceId": _workspace_id,
+-                }
+-            }
+ 
+-        case ItemType.MIRRORED_DATABASE:
+-            _type = "genericmirror"
+-            payload_folder = "MirroredDatabase.GenericMirror"
+-
+-            if params.get("mirrortype"):
+-                _type = params.get("mirrortype")
+-                match _type.lower():
+-                    case "azuresql":
+-                        fab_logger.log_warning(
+-                            "Requires system-assigned managed identity on"
+-                        )
+-                        payload_folder = "MirroredDatabase.AzureSQLDatabase"
+-                    case "azuresqlmi":
+-                        payload_folder = "MirroredDatabase.AzureSqlMI"
+-                    case "snowflake":
+-                        payload_folder = "MirroredDatabase.Snowflake"
+-                    case "cosmosdb":
+-                        payload_folder = "MirroredDatabase.CosmosDb"
+-                    case "genericmirror":
+-                        payload_folder = "MirroredDatabase.GenericMirror"
+-
+-            payload_path = os.path.join(
+-                project_root,
+-                "commands",
+-                "fs",
+-                "payloads",
+-                payload_folder,
+-            )
++def _add_kql_database_payload(item, args, params, payload_dict):
++    _eventhouse_id = params.get("eventhouseid")
++    _cluster_uri = params.get("clusteruri")
++    _database_name = params.get("databasename")
++    _type = params.get("dbtype", "readwrite")
+ 
+-            payload_dict["definition"] = _create_payload(payload_path, params, _type)
++    payload_dict["creationPayload"] = _get_kql_database_creation_payload(
++        _eventhouse_id, _type, _cluster_uri, _database_name, item, args
++    )
+ 
+-        case ItemType.REPORT:
+-            payload_folder = "Blank.Report"
+ 
+-            if params.get("semanticmodelid"):
+-                _semantic_model_id = params.get("semanticmodelid")
+-            else:
+-                fab_logger.log_warning(
+-                    "Semantic Model not provided in params. Creating one first"
+-                )
++def _add_digital_twin_builder_flow_payload(item, args, params, payload_dict):
++    _digital_twin_builder_id = params.get("digitaltwinbuilderid")
++    _workspace_id = item.workspace.id
+ 
+-                _initialize_batch_collection_for_dependency_creation(args)
++    if not _digital_twin_builder_id:
++        fab_logger.log_warning(
++            "DigitalTwinBuilder not provided in params. Creating one first"
++        )
+ 
+-                # Create a new Semantic Model first
+-                _semantic_model = Item(
+-                    f"{item.short_name}_auto",
+-                    None,
+-                    item.parent,
+-                    "SemanticModel",
+-                )
+-                _semantic_model_id = mkdir_item.exec(_semantic_model, args)
++        _initialize_batch_collection_for_dependency_creation(args)
+ 
+-            payload_path = os.path.join(
+-                project_root, "commands", "fs", "payloads", payload_folder
+-            )
+-            payload_dict["definition"] = _create_payload(
+-                payload_path, params, semantic_model_id=_semantic_model_id
+-            )
++        _digital_twin_builder = Item(
++            f"{item.short_name}_auto",
++            None,
++            item.parent,
++            "DigitalTwinBuilder",
++        )
++        _digital_twin_builder_id = mkdir_item.exec(_digital_twin_builder, args)
+ 
+-        case ItemType.SEMANTIC_MODEL:
+-            payload_folder = "Blank.SemanticModel"
+-            payload_path = os.path.join(
+-                project_root, "commands", "fs", "payloads", payload_folder
++    payload_dict["creationPayload"] = {
++        "digitalTwinBuilderItemReference": {
++            "referenceType": "ById",
++            "itemId": _digital_twin_builder_id,
++            "workspaceId": _workspace_id,
++        }
++    }
++
++
++def _get_mirror_payload_folder_by_type(_type):
++    match _type.lower():
++        case "azuresql":
++            fab_logger.log_warning(
++                "Requires system-assigned managed identity on"
+             )
+-            payload_dict["definition"] = _create_payload(payload_path, params)
++            return "MirroredDatabase.AzureSQLDatabase"
++        case "azuresqlmi":
++            return "MirroredDatabase.AzureSqlMI"
++        case "snowflake":
++            return "MirroredDatabase.Snowflake"
++        case "cosmosdb":
++            return "MirroredDatabase.CosmosDb"
++        case "genericmirror":
++            return "MirroredDatabase.GenericMirror"
++
++
++def _add_mirrored_database_payload(params, payload_dict):
++    _type = "genericmirror"
++    payload_folder = "MirroredDatabase.GenericMirror"
++
++    if params.get("mirrortype"):
++        _type = params.get("mirrortype")
++        payload_folder = _get_mirror_payload_folder_by_type(_type)
++
++    project_root = _get_project_root()
++    payload_path = os.path.join(
++        project_root,
++        "commands",
++        "fs",
++        "payloads",
++        payload_folder,
++    )
+ 
+-        case ItemType.NOTEBOOK:
+-            # markdown metadata, same as web
+-            payload_dict["definition"] = {
+-                "parts": [
+-                    {
+-                        "path": "notebook-content.py",
+-                        "payload": "IyBGYWJyaWMgbm90ZWJvb2sgc291cmNlCgojIE1FVEFEQVRBICoqKioqKioqKioqKioqKioqKioqCgojIE1FVEEgewojIE1FVEEgICAia2VybmVsX2luZm8iOiB7CiMgTUVUQSAgICAgIm5hbWUiOiAic3luYXBzZV9weXNwYXJrIgojIE1FVEEgICB9LAojIE1FVEEgICAiZGVwZW5kZW5jaWVzIjoge30KIyBNRVRBIH0KCiMgQ0VMTCAqKioqKioqKioqKioqKioqKioqKgoKIyBXZWxjb21lIHRvIHlvdXIgbmV3IG5vdGVib29rCiMgVHlwZSBoZXJlIGluIHRoZSBjZWxsIGVkaXRvciB0byBhZGQgY29kZSEKCgojIE1FVEFEQVRBICoqKioqKioqKioqKioqKioqKioqCgojIE1FVEEgewojIE1FVEEgICAibGFuZ3VhZ2UiOiAicHl0aG9uIiwKIyBNRVRBICAgImxhbmd1YWdlX2dyb3VwIjogInN5bmFwc2VfcHlzcGFyayIKIyBNRVRBIH0K",
+-                        "payloadType": "InlineBase64",
+-                    }
+-                ]
+-            }
++    payload_dict["definition"] = _create_payload(payload_path, params, _type)
+ 
+-        case ItemType.MOUNTED_DATA_FACTORY:
+-            subscription_id = params.get("subscriptionid")
+-            resource_group = params.get("resourcegroup")
+-            factory_name = params.get("factoryname")
+ 
+-            data = {
+-                "dataFactoryResourceId": f"/subscriptions/{subscription_id}/resourceGroups/{resource_group}/providers/Microsoft.DataFactory/factories/{factory_name}"
++def _add_report_payload(item, args, params, payload_dict):
++    payload_folder = "Blank.Report"
++
++    if params.get("semanticmodelid"):
++        _semantic_model_id = params.get("semanticmodelid")
++    else:
++        fab_logger.log_warning(
++            "Semantic Model not provided in params. Creating one first"
++        )
++
++        _initialize_batch_collection_for_dependency_creation(args)
++
++        # Create a new Semantic Model first
++        _semantic_model = Item(
++            f"{item.short_name}_auto",
++            None,
++            item.parent,
++            "SemanticModel",
++        )
++        _semantic_model_id = mkdir_item.exec(_semantic_model, args)
++
++    project_root = _get_project_root()
++    payload_path = os.path.join(
++        project_root, "commands", "fs", "payloads", payload_folder
++    )
++    payload_dict["definition"] = _create_payload(
++        payload_path, params, semantic_model_id=_semantic_model_id
++    )
++
++
++def _add_semantic_model_payload(params, payload_dict):
++    payload_folder = "Blank.SemanticModel"
++    project_root = _get_project_root()
++    payload_path = os.path.join(
++        project_root, "commands", "fs", "payloads", payload_folder
++    )
++    payload_dict["definition"] = _create_payload(payload_path, params)
++
++
++def _add_notebook_payload(payload_dict):
++    # markdown metadata, same as web
++    payload_dict["definition"] = {
++        "parts": [
++            {
++                "path": "notebook-content.py",
++                "payload": "IyBGYWJyaWMgbm90ZWJvb2sgc291cmNlCgojIE1FVEFEQVRBICoqKioqKioqKioqKioqKioqKioqCgojIE1FVEEgewojIE1FVEEgICAia2VybmVsX2luZm8iOiB7CiMgTUVUQSAgICAgIm5hbWUiOiAic3luYXBzZV9weXNwYXJrIgojIE1FVEEgICB9LAojIE1FVEEgICAiZGVwZW5kZW5jaWVzIjoge30KIyBNRVRBIH0KCiMgQ0VMTCAqKioqKioqKioqKioqKioqKioqKgoKIyBXZWxjb21lIHRvIHlvdXIgbmV3IG5vdGVib29rCiMgVHlwZSBoZXJlIGluIHRoZSBjZWxsIGVkaXRvciB0byBhZGQgY29kZSEKCgojIE1FVEFEQVRBICoqKioqKioqKioqKioqKioqKioqCgojIE1FVEEgewojIE1FVEEgICAibGFuZ3VhZ2UiOiAicHl0aG9uIiwKIyBNRVRBICAgImxhbmd1YWdlX2dyb3VwIjogInN5bmFwc2VfcHlzcGFyayIKIyBNRVRBIH0K",
++                "payloadType": "InlineBase64",
+             }
+-            json_str = json.dumps(data)
+-            encoded_content = base64.b64encode(json_str.encode("utf-8")).decode("utf-8")
++        ]
++    }
+ 
+-            payload_dict["definition"] = {
+-                "parts": [
+-                    {
+-                        "path": "mountedDataFactory-content.json",
+-                        "payload": encoded_content,
+-                        "payloadType": "InlineBase64",
+-                    }
+-                ]
++
++def _add_mounted_data_factory_payload(params, payload_dict):
++    subscription_id = params.get("subscriptionid")
++    resource_group = params.get("resourcegroup")
++    factory_name = params.get("factoryname")
++
++    data = {
++        "dataFactoryResourceId": f"/subscriptions/{subscription_id}/resourceGroups/{resource_group}/providers/Microsoft.DataFactory/factories/{factory_name}"
++    }
++    json_str = json.dumps(data)
++    encoded_content = base64.b64encode(json_str.encode("utf-8")).decode("utf-8")
++
++    payload_dict["definition"] = {
++        "parts": [
++            {
++                "path": "mountedDataFactory-content.json",
++                "payload": encoded_content,
++                "payloadType": "InlineBase64",
+             }
++        ]
++    }
++
++
++def _add_sql_database_payload(params, payload_dict):
++    creation_payload = _build_sql_database_creation_payload_if_exists(params)
++    if len(creation_payload) > 0:
++        payload_dict["creationPayload"] = creation_payload
++
+ 
++def _add_type_specific_payload_group1(item_type, params, payload_dict):
++    match item_type:
++        case ItemType.LAKEHOUSE:
++            _add_lakehouse_payload(params, payload_dict)
++        case ItemType.WAREHOUSE:
++            _add_warehouse_payload(params, payload_dict)
++        case ItemType.NOTEBOOK:
++            _add_notebook_payload(payload_dict)
++        case ItemType.MOUNTED_DATA_FACTORY:
++            _add_mounted_data_factory_payload(params, payload_dict)
++        case _:
++            pass
++
++
++def _add_type_specific_payload_group2(item_type, params, payload_dict):
++    match item_type:
+         case ItemType.SQL_DATABASE:
+-            creation_payload = _build_sql_database_creation_payload_if_exists(params)
+-            if len(creation_payload) > 0:
+-                payload_dict["creationPayload"] = creation_payload
++            _add_sql_database_payload(params, payload_dict)
++        case ItemType.MIRRORED_DATABASE:
++            _add_mirrored_database_payload(params, payload_dict)
++        case ItemType.SEMANTIC_MODEL:
++            _add_semantic_model_payload(params, payload_dict)
++        case _:
++            pass
+ 
++
++def _add_type_specific_payload_group3(item_type, item, args, params, payload_dict):
++    match item_type:
++        case ItemType.KQL_DATABASE:
++            _add_kql_database_payload(item, args, params, payload_dict)
++        case ItemType.DIGITAL_TWIN_BUILDER_FLOW:
++            _add_digital_twin_builder_flow_payload(item, args, params, payload_dict)
++        case ItemType.REPORT:
++            _add_report_payload(item, args, params, payload_dict)
+         case _:
+             pass
+ 
++
++def add_type_specific_payload(item: Item, args, payload):
++    # Lowercase params
++    params = args.params
++
++    payload_dict = payload
++    item_type = item.item_type
++
++    _add_type_specific_payload_group1(item_type, params, payload_dict)
++    _add_type_specific_payload_group2(item_type, params, payload_dict)
++    _add_type_specific_payload_group3(item_type, item, args, params, payload_dict)
++
+     return payload_dict
+ 
+ 

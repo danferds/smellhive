@@ -1,0 +1,23 @@
+diff --git a/src/fabric_cli/utils/fab_cmd_job_utils.py b/src/fabric_cli/utils/fab_cmd_job_utils.py
+index df4cc36..b0b275a 100644
+--- a/src/fabric_cli/utils/fab_cmd_job_utils.py
++++ b/src/fabric_cli/utils/fab_cmd_job_utils.py
+@@ -175,6 +175,9 @@ def _extract_days(days: str) -> list[str]:
+ 
+ 
+ def _process_schedule_args(args: Namespace) -> None:
++    schedule_time_set = args.start or args.end
++    schedule_freq_set = args.interval or args.days
++    has_schedule_args = args.type or schedule_time_set or schedule_freq_set
+     if getattr(args, "configuration", None):
+         if (
+             args.enable
+@@ -192,7 +195,7 @@ def _process_schedule_args(args: Namespace) -> None:
+                 fab_constant.ERROR_NOT_RUNNABLE,
+             )
+         # Do nothing else, the configuration is already set
+-    elif args.type or args.start or args.end or args.interval or args.days:
++    elif has_schedule_args:
+         if not (args.type and args.start and args.end and args.interval):
+             raise FabricCLIError(
+                 "`type`, `interval`, `start`, and `end` are required parameters for schedule creation.",

@@ -1,0 +1,56 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_ln.py
+The complex conditional on line 47-49 uses an XOR-like check with multiple `and`/`or` operators. I'll refactor it to use the boolean equality pattern, which is simpler and equivalent.
+[0m
+[0m← [0mEdit src/fabric_cli/commands/fs/fab_fs_ln.py
+Index: /tmp/py-smell-1tja4mb5/worktree/src/fabric_cli/commands/fs/fab_fs_ln.py
+===================================================================
+--- /tmp/py-smell-1tja4mb5/worktree/src/fabric_cli/commands/fs/fab_fs_ln.py
++++ /tmp/py-smell-1tja4mb5/worktree/src/fabric_cli/commands/fs/fab_fs_ln.py
+@@ -43,11 +43,9 @@
+     )
+ 
+ full_path, _ = os.path.splitext(context.local_path)
+ 
+-if (args.target is not None and args.input is not None) or (
+-    args.target is None and args.input is None
+-):
++if (args.target is None) == (args.input is None):
+     raise FabricCLIError(
+         "Invalid arguments. Exactly one of --target or --input is required",
+         fab_constant.ERROR_INVALID_INPUT,
+     )
+
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_ln.py[90m [offset=44, limit=10][0m
+[0m
+[0m$ [0mblack --check src/fabric_cli/commands/fs/fab_fs_ln.py 2>&1
+/usr/bin/bash: line 1: black: command not found
+[0m
+[0m$ [0mpython3 -m pytest tests/test_core tests/test_utils -x -q 2>&1 | tail -20
+==================================== ERRORS ====================================
+_____ ERROR collecting tests/test_core/scripts/test_context_ppid_script.py _____
+ImportError while importing test module '/tmp/py-smell-1tja4mb5/worktree/tests/test_core/scripts/test_context_ppid_script.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_core/scripts/test_context_ppid_script.py:22: in <module>
+    from fabric_cli.core.fab_context import Context
+src/fabric_cli/core/fab_context.py:11: in <module>
+    import psutil
+E   ModuleNotFoundError: No module named 'psutil'
+=========================== short test summary info ============================
+ERROR tests/test_core/scripts/test_context_ppid_script.py
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 error in 0.04s
+[0m
+[0m$ [0mpython3 -m mypy src/fabric_cli/commands/fs/fab_fs_ln.py --ignore-missing-imports 2>&1
+/app/.venv/bin/python3: No module named mypy
+[0m
+The change is semantically equivalent and preserves behavior. The pre-existing test failure (missing `psutil` module) and missing tooling (`black`, `mypy`) are unrelated to this change.
+
+**Summary**: Replaced the 3-condition `or`/`and` expression on line 47 with a simpler boolean equality check `(args.target is None) == (args.input is None)`, which is functionally identical (XOR logic — error when both or neither are provided) but only uses a single conditional operator.

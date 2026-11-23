@@ -1,0 +1,75 @@
+diff --git a/src/fabric_cli/core/fab_handle_context.py b/src/fabric_cli/core/fab_handle_context.py
+index 04c267a..8016f73 100644
+--- a/src/fabric_cli/core/fab_handle_context.py
++++ b/src/fabric_cli/core/fab_handle_context.py
+@@ -679,6 +679,17 @@ def _get_onelake_details(path: str) -> Optional[ApiResponse]:
+             raise e
+ 
+ 
++def _create_vws_item(
++    item_name: str,
++    cur_ctxt: VirtualWorkspace,
++    item_type_str: str,
++    get_id_func,
++    raise_error,
++) -> VirtualWorkspaceItem:
++    item_id = get_id_func(cur_ctxt.tenant, f"{item_name}.{item_type_str}", raise_error)
++    return VirtualWorkspaceItem(item_name, item_id, cur_ctxt, item_type_str)
++
++
+ def _handle_path_in_vws(
+     path_part,
+     path_parts,
+@@ -698,40 +709,28 @@ def _handle_path_in_vws(
+ 
+     match item_type:
+         case VirtualWorkspaceItemType.CAPACITY:
+-            _capacity_id = _get_capacity_id(
+-                cur_ctxt.tenant, f"{item_name}.{str(item_type)}", raise_error
+-            )
+-            capacity = VirtualWorkspaceItem(
+-                item_name, _capacity_id, cur_ctxt, str(item_type)
++            item = _create_vws_item(
++                item_name, cur_ctxt, str(item_type), _get_capacity_id, raise_error
+             )
+-            context.append(capacity)
++            context.append(item)
+             return process_path_part(path_parts, context, raise_error)
+         case VirtualWorkspaceItemType.DOMAIN:
+-            _domain_id = _get_domain_id(
+-                cur_ctxt.tenant, f"{item_name}.{str(item_type)}", raise_error
++            item = _create_vws_item(
++                item_name, cur_ctxt, str(item_type), _get_domain_id, raise_error
+             )
+-            domain = VirtualWorkspaceItem(
+-                item_name, _domain_id, cur_ctxt, str(item_type)
+-            )
+-            context.append(domain)
++            context.append(item)
+             return process_path_part(path_parts, context, raise_error)
+         case VirtualWorkspaceItemType.CONNECTION:
+-            _connection_id = _get_connection_id(
+-                cur_ctxt.tenant, f"{item_name}.{str(item_type)}", raise_error
+-            )
+-            connection = VirtualWorkspaceItem(
+-                item_name, _connection_id, cur_ctxt, str(item_type)
++            item = _create_vws_item(
++                item_name, cur_ctxt, str(item_type), _get_connection_id, raise_error
+             )
+-            context.append(connection)
++            context.append(item)
+             return process_path_part(path_parts, context, raise_error)
+         case VirtualWorkspaceItemType.GATEWAY:
+-            _gateway_id = _get_gateway_id(
+-                cur_ctxt.tenant, f"{item_name}.{str(item_type)}", raise_error
+-            )
+-            gateway = VirtualWorkspaceItem(
+-                item_name, _gateway_id, cur_ctxt, str(item_type)
++            item = _create_vws_item(
++                item_name, cur_ctxt, str(item_type), _get_gateway_id, raise_error
+             )
+-            context.append(gateway)
++            context.append(item)
+             return process_path_part(path_parts, context, raise_error)
+         case _:
+             raise FabricCLIError(

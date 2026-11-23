@@ -1,0 +1,55 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_set.py
+[0m✱ [0mGrep "class VirtualItemType"[90m 1 match[0m
+[0m→ [0mRead src/fabric_cli/core/fab_types.py[90m [offset=212, limit=20][0m
+The `VirtualItemType` enum has 4 members but only `SPARK_POOL` is handled explicitly. DPy wants all enum variants matched explicitly instead of relying on a catch-all default. I'll add explicit cases for the remaining variants.
+[0m
+[0m← [0mEdit src/fabric_cli/commands/fs/fab_fs_set.py
+Index: /tmp/py-smell-udcc9j47/worktree/src/fabric_cli/commands/fs/fab_fs_set.py
+===================================================================
+--- /tmp/py-smell-udcc9j47/worktree/src/fabric_cli/commands/fs/fab_fs_set.py
++++ /tmp/py-smell-udcc9j47/worktree/src/fabric_cli/commands/fs/fab_fs_set.py
+@@ -89,8 +89,19 @@
+ def _set_virtual_item(virtual_item: VirtualItem, args: Namespace) -> None:
+     match virtual_item.item_type:
+         case VirtualItemType.SPARK_POOL:
+             set_sparkpool.exec(virtual_item, args)
+-        case _ as x:
++        case VirtualItemType.MANAGED_IDENTITY:
+             raise FabricCLIError(
+-                f"{str(x)} not supported", fab_constant.ERROR_NOT_SUPPORTED
++                f"{VirtualItemType.MANAGED_IDENTITY} not supported",
++                fab_constant.ERROR_NOT_SUPPORTED,
+             )
++        case VirtualItemType.MANAGED_PRIVATE_ENDPOINT:
++            raise FabricCLIError(
++                f"{VirtualItemType.MANAGED_PRIVATE_ENDPOINT} not supported",
++                fab_constant.ERROR_NOT_SUPPORTED,
++            )
++        case VirtualItemType.EXTERNAL_DATA_SHARE:
++            raise FabricCLIError(
++                f"{VirtualItemType.EXTERNAL_DATA_SHARE} not supported",
++                fab_constant.ERROR_NOT_SUPPORTED,
++            )
+
+[0m
+Let me verify the result and run the checks:
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_set.py[90m [offset=88][0m
+[0m
+[0m$ [0mpython3 -m pytest tests/ -x -q --tb=short 2>&1 | tail -20
+ImportError while loading conftest '/tmp/py-smell-udcc9j47/worktree/tests/test_commands/conftest.py'.
+tests/test_commands/conftest.py:13: in <module>
+    import vcr  # type: ignore
+    ^^^^^^^^^^
+E   ModuleNotFoundError: No module named 'vcr'
+[0m
+The test failure is a pre-existing missing `vcr` dependency, unrelated to the change. Let me verify formatting and type-checking:
+[0m$ [0mpython3 -m mypy src/fabric_cli/commands/fs/fab_fs_set.py --ignore-missing-imports 2>&1
+/app/.venv/bin/python3: No module named mypy
+[0m
+[0m$ [0mpython3 -m black --check src/fabric_cli/commands/fs/fab_fs_set.py 2>&1
+/app/.venv/bin/python3: No module named black
+[0m
+The refactoring is complete. The `_set_virtual_item` function now explicitly matches all four `VirtualItemType` enum variants (`SPARK_POOL`, `MANAGED_IDENTITY`, `MANAGED_PRIVATE_ENDPOINT`, `EXTERNAL_DATA_SHARE`) instead of relying on a catch-all wildcard default. This eliminates the "Missing default case" code smell while preserving identical behavior — the three unsupported variants still raise `FabricCLIError` with the same message pattern.

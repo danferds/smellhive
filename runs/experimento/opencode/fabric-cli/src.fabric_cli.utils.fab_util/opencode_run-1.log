@@ -1,0 +1,78 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_util.py[90m [offset=180, limit=25][0m
+[0m→ [0mRead src/fabric_cli/utils/fab_util.py[90m [limit=30, offset=1][0m
+[0m✱ [0mGrep "except"[90m 2 matches[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_util.py[90m [offset=163, limit=30][0m
+[0m
+[0m← [0mEdit src/fabric_cli/utils/fab_util.py
+Index: /tmp/py-smell-sg7_22jk/worktree/src/fabric_cli/utils/fab_util.py
+===================================================================
+--- /tmp/py-smell-sg7_22jk/worktree/src/fabric_cli/utils/fab_util.py
++++ /tmp/py-smell-sg7_22jk/worktree/src/fabric_cli/utils/fab_util.py
+@@ -186,9 +186,9 @@
+     if value.strip().startswith("[{") and value.strip().endswith("}]"):
+         try:
+             return json.loads(value)
+         except json.JSONDecodeError:
+-            pass
++            return value.replace("'", "").replace('"', "")
+     return value.replace("'", "").replace('"', "")
+ 
+ 
+ def merge_dicts(dict1: dict, dict2: dict) -> dict:
+
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_util.py[90m [offset=185, limit=10][0m
+That introduces duplication. Let me revert and use a cleaner approach:
+[0m
+[0m← [0mEdit src/fabric_cli/utils/fab_util.py
+Index: /tmp/py-smell-sg7_22jk/worktree/src/fabric_cli/utils/fab_util.py
+===================================================================
+--- /tmp/py-smell-sg7_22jk/worktree/src/fabric_cli/utils/fab_util.py
++++ /tmp/py-smell-sg7_22jk/worktree/src/fabric_cli/utils/fab_util.py
+@@ -182,14 +182,15 @@
+ 
+     Returns:
+         Parsed JSON if valid, otherwise original string
+     """
++    stripped = value.replace("'", "").replace('"', "")
+     if value.strip().startswith("[{") and value.strip().endswith("}]"):
+         try:
+             return json.loads(value)
+         except json.JSONDecodeError:
+-            return value.replace("'", "").replace('"', "")
+-    return value.replace("'", "").replace('"', "")
++            pass
++    return stripped
+ 
+ 
+ def merge_dicts(dict1: dict, dict2: dict) -> dict:
+     """
+
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_util.py[90m [limit=10, offset=175][0m
+[0m→ [0mRead src/fabric_cli/utils/fab_util.py[90m [offset=185, limit=10][0m
+[0m→ [0mRead src/fabric_cli/utils/fab_util.py[90m [limit=35, offset=1][0m
+[0m
+[0m← [0mEdit src/fabric_cli/utils/fab_util.py
+Index: /tmp/py-smell-sg7_22jk/worktree/src/fabric_cli/utils/fab_util.py
+===================================================================
+--- /tmp/py-smell-sg7_22jk/worktree/src/fabric_cli/utils/fab_util.py
++++ /tmp/py-smell-sg7_22jk/worktree/src/fabric_cli/utils/fab_util.py
+@@ -187,9 +187,9 @@
+     if value.strip().startswith("[{") and value.strip().endswith("}]"):
+         try:
+             return json.loads(value)
+         except json.JSONDecodeError:
+-            pass
++            return stripped
+     return stripped
+ 
+ 
+ def merge_dicts(dict1: dict, dict2: dict) -> dict:
+
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_util.py[90m [offset=176, limit=18][0m
+The empty catch block has been removed. The function now pre-computes the stripped fallback value and returns it directly from the `except` block, eliminating the `pass` entirely while preserving behavior.

@@ -1,0 +1,58 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_ui.py[90m [offset=40, limit=30][0m
+[0m→ [0mRead src/fabric_cli/utils/fab_ui.py[90m [offset=635, limit=30][0m
+I see two chain-of-4 patterns: `fab_lazy_load.questionary().checkbox(...).ask()` and `key.replace('_', ' ').title().strip()`. I'll break each into intermediate variables.
+[0m
+[0m← [0mEdit src/fabric_cli/utils/fab_ui.py
+Index: /tmp/py-smell-ycrwo62y/worktree/src/fabric_cli/utils/fab_ui.py
+===================================================================
+--- /tmp/py-smell-ycrwo62y/worktree/src/fabric_cli/utils/fab_ui.py
++++ /tmp/py-smell-ycrwo62y/worktree/src/fabric_cli/utils/fab_ui.py
+@@ -47,13 +47,13 @@
+     return fab_lazy_load.questionary().confirm(text, style=get_common_style()).ask()
+ 
+ 
+ def prompt_select_items(question: str, choices: Sequence) -> Any:
+-    selected_items = (
+-        fab_lazy_load.questionary()
+-        .checkbox(question, choices=choices, pointer=">", style=get_common_style())
+-        .ask()
++    questionary = fab_lazy_load.questionary()
++    checkbox = questionary.checkbox(
++        question, choices=choices, pointer=">", style=get_common_style()
+     )
++    selected_items = checkbox.ask()
+ 
+     return selected_items
+ 
+ 
+
+[0m
+[0m← [0mEdit src/fabric_cli/utils/fab_ui.py
+Index: /tmp/py-smell-ycrwo62y/worktree/src/fabric_cli/utils/fab_ui.py
+===================================================================
+--- /tmp/py-smell-ycrwo62y/worktree/src/fabric_cli/utils/fab_ui.py
++++ /tmp/py-smell-ycrwo62y/worktree/src/fabric_cli/utils/fab_ui.py
+@@ -642,9 +642,11 @@
+ if any(char.isupper() for char in key[1:]) and '_' not in key:
+     raise ValueError(
+         f"Invalid key format: '{key}'. Only underscore-separated words are allowed.")
+ 
+-pretty = key.replace('_', ' ').title().strip()
++pretty = key.replace('_', ' ')
++pretty = pretty.title()
++pretty = pretty.strip()
+ 
+ return _check_special_cases(pretty)
+ 
+ 
+
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_ui.py[90m [offset=50, limit=15][0m
+[0m→ [0mRead src/fabric_cli/utils/fab_ui.py[90m [offset=646, limit=8][0m
+Both code smells are resolved. Each chain is now broken into separate intermediate variable assignments, preserving behavior exactly:
+
+- **Line 51** (`prompt_select_items`): `fab_lazy_load.questionary().checkbox(...).ask()` → three separate variables
+- **Line 646** (`_format_key_to_convert_to_title_case`): `key.replace('_', ' ').title().strip()` → three separate lines

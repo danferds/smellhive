@@ -1,0 +1,24 @@
+diff --git a/src/fabric_cli/utils/fab_util.py b/src/fabric_cli/utils/fab_util.py
+index ce2c976..ee50334 100644
+--- a/src/fabric_cli/utils/fab_util.py
++++ b/src/fabric_cli/utils/fab_util.py
+@@ -18,6 +18,7 @@ The module includes functions for:
+ - Format validation (GUIDs, timestamps)
+ """
+ 
++import contextlib
+ import json
+ import platform
+ import re
+@@ -184,10 +185,8 @@ def try_get_json_value_from_string(value: str) -> Any:
+         Parsed JSON if valid, otherwise original string
+     """
+     if value.strip().startswith("[{") and value.strip().endswith("}]"):
+-        try:
++        with contextlib.suppress(json.JSONDecodeError):
+             return json.loads(value)
+-        except json.JSONDecodeError:
+-            pass
+     return value.replace("'", "").replace('"', "")
+ 
+ 

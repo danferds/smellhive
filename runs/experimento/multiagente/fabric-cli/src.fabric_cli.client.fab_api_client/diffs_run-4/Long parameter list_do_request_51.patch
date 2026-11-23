@@ -1,0 +1,98 @@
+diff --git a/src/fabric_cli/client/fab_api_client.py b/src/fabric_cli/client/fab_api_client.py
+index 0e896e2..02283f1 100644
+--- a/src/fabric_cli/client/fab_api_client.py
++++ b/src/fabric_cli/client/fab_api_client.py
+@@ -7,6 +7,7 @@ import platform
+ import re
+ import time
+ from argparse import Namespace
++from dataclasses import dataclass
+ from typing import Optional
+ from urllib.parse import urlparse
+ 
+@@ -48,15 +49,25 @@ def _get_session() -> requests.Session:
+     return _shared_session
+ 
+ 
++@dataclass(frozen=True)
++class RequestOptions:
++    timeout_sec: int = 240
++    continuation_token: Optional[str] = None
++    hostname: Optional[str] = None
++
++
+ def do_request(
+     args,
+     json=None,
+     data=None,
+     files=None,
+-    timeout_sec=240,
+-    continuation_token=None,
+-    hostname=None,
++    request_options: Optional[RequestOptions] = None,
+ ) -> ApiResponse:
++    if request_options is None:
++        request_options = RequestOptions()
++    timeout_sec = request_options.timeout_sec
++    continuation_token = request_options.continuation_token
++    hostname = request_options.hostname
+     json_file = getattr(args, "json_file", None)
+     audience_value = getattr(args, "audience", None)
+     headers_value = getattr(args, "headers", None)
+@@ -295,7 +306,7 @@ def _handle_successful_response(args: Namespace, response: ApiResponse) -> ApiRe
+                 # )
+ 
+     if _continuation_token:
+-        _response = do_request(args, continuation_token=_continuation_token)
++        _response = do_request(args, request_options=RequestOptions(continuation_token=_continuation_token))
+     if _continuation_token and _response.status_code == 200:
+         response.status_code = 200
+         response.append_text(_response.text)
+@@ -434,7 +445,7 @@ def _poll_operation(
+     time.sleep(initial_interval)
+ 
+     while True:
+-        response = do_request(args, hostname=hostname)
++        response = do_request(args, request_options=RequestOptions(hostname=hostname))
+ 
+         if response.status_code == 200:
+             if check_status:
+@@ -504,7 +515,7 @@ def _fetch_operation_result(
+             )
+             args.uri = f"{uri}/result"
+             args.method = "get"
+-            return do_request(args, hostname=hostname)
++            return do_request(args, request_options=RequestOptions(hostname=hostname))
+         except FabricAPIError as e:
+             if e.status_code != "OperationHasNoResult":
+                 raise e
+diff --git a/tests/test_core/test_fab_api_client.py b/tests/test_core/test_fab_api_client.py
+index 2d40c79..9103267 100644
+--- a/tests/test_core/test_fab_api_client.py
++++ b/tests/test_core/test_fab_api_client.py
+@@ -8,6 +8,7 @@ from unittest.mock import patch
+ import pytest
+ 
+ from fabric_cli.client.fab_api_client import (
++    RequestOptions,
+     _get_host_app,
+     _transform_workspace_url_for_private_link_if_needed,
+     do_request,
+@@ -305,7 +306,7 @@ def test_do_request_fabric_api_error_raised_on_failed_response(mock_get_token):
+ 
+     with patch("requests.Session.request", return_value=DummyResponse()):
+         with pytest.raises(FabricAPIError) as excinfo:
+-            do_request(dummy_args, hostname="custom.hostname.com")
++            do_request(dummy_args, request_options=RequestOptions(hostname="custom.hostname.com"))
+         assert "Some Error Message" == excinfo.value.message
+         assert "ErrorCode" == excinfo.value.status_code
+ 
+@@ -338,7 +339,7 @@ def test_do_request_429_without_retry_after_header_retries_with_default_interval
+         patch("requests.Session.request", side_effect=[throttled, success]),
+         patch("fabric_cli.client.fab_api_client.time.sleep") as mock_sleep,
+     ):
+-        response = do_request(dummy_args, hostname="custom.hostname.com")
++        response = do_request(dummy_args, request_options=RequestOptions(hostname="custom.hostname.com"))
+ 
+     assert response.status_code == 200
+     # Retried using the default polling interval (10s) rather than raising.

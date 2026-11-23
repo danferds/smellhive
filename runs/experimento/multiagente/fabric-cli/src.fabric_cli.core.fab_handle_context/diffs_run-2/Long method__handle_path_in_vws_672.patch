@@ -1,0 +1,75 @@
+diff --git a/src/fabric_cli/core/fab_handle_context.py b/src/fabric_cli/core/fab_handle_context.py
+index 04c267a..9e13318 100644
+--- a/src/fabric_cli/core/fab_handle_context.py
++++ b/src/fabric_cli/core/fab_handle_context.py
+@@ -696,48 +696,28 @@ def _handle_path_in_vws(
+             fab_constant.ERROR_INVALID_PATH,
+         )
+ 
+-    match item_type:
+-        case VirtualWorkspaceItemType.CAPACITY:
+-            _capacity_id = _get_capacity_id(
+-                cur_ctxt.tenant, f"{item_name}.{str(item_type)}", raise_error
+-            )
+-            capacity = VirtualWorkspaceItem(
+-                item_name, _capacity_id, cur_ctxt, str(item_type)
+-            )
+-            context.append(capacity)
+-            return process_path_part(path_parts, context, raise_error)
+-        case VirtualWorkspaceItemType.DOMAIN:
+-            _domain_id = _get_domain_id(
+-                cur_ctxt.tenant, f"{item_name}.{str(item_type)}", raise_error
+-            )
+-            domain = VirtualWorkspaceItem(
+-                item_name, _domain_id, cur_ctxt, str(item_type)
+-            )
+-            context.append(domain)
+-            return process_path_part(path_parts, context, raise_error)
+-        case VirtualWorkspaceItemType.CONNECTION:
+-            _connection_id = _get_connection_id(
+-                cur_ctxt.tenant, f"{item_name}.{str(item_type)}", raise_error
+-            )
+-            connection = VirtualWorkspaceItem(
+-                item_name, _connection_id, cur_ctxt, str(item_type)
+-            )
+-            context.append(connection)
+-            return process_path_part(path_parts, context, raise_error)
+-        case VirtualWorkspaceItemType.GATEWAY:
+-            _gateway_id = _get_gateway_id(
+-                cur_ctxt.tenant, f"{item_name}.{str(item_type)}", raise_error
+-            )
+-            gateway = VirtualWorkspaceItem(
+-                item_name, _gateway_id, cur_ctxt, str(item_type)
+-            )
+-            context.append(gateway)
+-            return process_path_part(path_parts, context, raise_error)
+-        case _:
+-            raise FabricCLIError(
+-                ErrorMessages.Common.item_not_supported(str(item_type)),
+-                fab_constant.ERROR_INVALID_PATH,
+-            )
++    _getters = {
++        VirtualWorkspaceItemType.CAPACITY: _get_capacity_id,
++        VirtualWorkspaceItemType.DOMAIN: _get_domain_id,
++        VirtualWorkspaceItemType.CONNECTION: _get_connection_id,
++        VirtualWorkspaceItemType.GATEWAY: _get_gateway_id,
++    }
++
++    getter = _getters.get(item_type)
++    if getter is None:
++        raise FabricCLIError(
++            ErrorMessages.Common.item_not_supported(str(item_type)),
++            fab_constant.ERROR_INVALID_PATH,
++        )
++
++    _item_id = getter(
++        cur_ctxt.tenant, f"{item_name}.{str(item_type)}", raise_error
++    )
++    item = VirtualWorkspaceItem(
++        item_name, _item_id, cur_ctxt, str(item_type)
++    )
++    context.append(item)
++    return process_path_part(path_parts, context, raise_error)
+ 
+ 
+ def _handle_path_in_vic(

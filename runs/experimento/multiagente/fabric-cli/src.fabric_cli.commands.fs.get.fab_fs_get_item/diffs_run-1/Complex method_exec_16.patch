@@ -1,0 +1,69 @@
+diff --git a/src/fabric_cli/commands/fs/get/fab_fs_get_item.py b/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+index 20a8eb2..1373103 100644
+--- a/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
++++ b/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+@@ -13,21 +13,8 @@ from fabric_cli.utils import fab_cmd_get_utils as utils_get
+ from fabric_cli.utils import fab_item_util as item_utils
+ 
+ 
+-def exec(
+-    item: Item,
+-    args: Namespace,
+-    verbose: bool = True,
+-    decode: Optional[bool] = True,
+-) -> dict:
+-    # If no payload query, no need to obtain definition
+-    obtain_definition = True
+-    if args.query and utils_get.is_metadata_property_query(args.query):
+-        obtain_definition = False
+-
+-    item_def = item_utils.get_item_with_definition(
+-        item, args, decode, obtain_definition
+-    )
+-
++def _add_connections_and_schedules(item_def, item, args):
++    """Add connections and schedules to item definition."""
+     # Connections
+     try:
+         args.ws_id = item.workspace.id
+@@ -53,6 +40,11 @@ def exec(
+     except Exception:
+         pass
+ 
++    return item_def
++
++
++def _add_type_specific_metadata(item_def, args, item):
++    """Add metadata for special item types."""
+     # Environment
+     if item.item_type == ItemType.ENVIRONMENT:
+         try:
+@@ -67,6 +59,28 @@ def exec(
+         except Exception:
+             pass
+ 
++    return item_def
++
++
++def exec(
++    item: Item,
++    args: Namespace,
++    verbose: bool = True,
++    decode: Optional[bool] = True,
++) -> dict:
++    # If no payload query, no need to obtain definition
++    obtain_definition = True
++    if args.query and utils_get.is_metadata_property_query(args.query):
++        obtain_definition = False
++
++    item_def = item_utils.get_item_with_definition(
++        item, args, decode, obtain_definition
++    )
++
++    item_def = _add_connections_and_schedules(item_def, item, args)
++
++    item_def = _add_type_specific_metadata(item_def, args, item)
++
+     utils_get.query_and_export(item_def, args, item.full_name, verbose)
+ 
+     return item_def

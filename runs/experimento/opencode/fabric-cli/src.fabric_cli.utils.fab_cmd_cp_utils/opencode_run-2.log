@@ -1,0 +1,49 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_cp_utils.py
+[0m✱ [0mGrep "HTTP.*201|STATUS.*201|CREATED|HTTP_CREATED"[90m 0 matches[0m
+[0m✱ [0mGlob "**/fab_constant.py"[90m 1 match[0m
+[0m→ [0mRead src/fabric_cli/core/fab_constant.py
+I'll add a named constant for the HTTP 201 status and use it in place of the magic number.
+[0m
+[0m← [0mEdit src/fabric_cli/core/fab_constant.py
+Index: /tmp/py-smell-sc1twpki/worktree/src/fabric_cli/core/fab_constant.py
+===================================================================
+--- /tmp/py-smell-sc1twpki/worktree/src/fabric_cli/core/fab_constant.py
++++ /tmp/py-smell-sc1twpki/worktree/src/fabric_cli/core/fab_constant.py
+@@ -289,8 +289,11 @@
+ ERROR_SPN_AUTH_MISSING = "ServicePrincipalAuthMissing"
+ ERROR_JOB_FAILED = "JobFailed"
+ ERROR_IN_DEPLOYMENT = "DeploymentFailed"
+ 
++# HTTP status codes
++HTTP_STATUS_CREATED = 201
++
+ # Exit codes
+ EXIT_CODE_SUCCESS = 0
+ EXIT_CODE_ERROR = 1
+ EXIT_CODE_CANCELLED_OR_MISUSE_BUILTINS = 2
+
+[0m
+[0m← [0mEdit src/fabric_cli/utils/fab_cmd_cp_utils.py
+Index: /tmp/py-smell-sc1twpki/worktree/src/fabric_cli/utils/fab_cmd_cp_utils.py
+===================================================================
+--- /tmp/py-smell-sc1twpki/worktree/src/fabric_cli/utils/fab_cmd_cp_utils.py
++++ /tmp/py-smell-sc1twpki/worktree/src/fabric_cli/utils/fab_cmd_cp_utils.py
+@@ -40,9 +40,9 @@
+ def upload_file_onelake(
+     args: Namespace, file_content: bytes | OneLakeFileContent
+ ) -> None:
+     response = onelake_api.touch_file(args)
+-    if response.status_code == 201:
++    if response.status_code == fab_constant.HTTP_STATUS_CREATED:
+         content: bytes = b""
+         # Infer the content type from the file extension
+         if isinstance(file_content, bytes):
+             content = file_content
+
+[0m
+[0m→ [0mRead src/fabric_cli/core/fab_constant.py[90m [offset=292, limit=10][0m
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_cp_utils.py[90m [offset=40, limit=20][0m
+Done. The magic number `201` on line 44 has been replaced with the named constant `fab_constant.HTTP_STATUS_CREATED` (defined in `fab_constant.py:294`).

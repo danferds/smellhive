@@ -1,0 +1,123 @@
+diff --git a/src/fabric_cli/utils/fab_cmd_job_utils.py b/src/fabric_cli/utils/fab_cmd_job_utils.py
+index df4cc36..790f789 100644
+--- a/src/fabric_cli/utils/fab_cmd_job_utils.py
++++ b/src/fabric_cli/utils/fab_cmd_job_utils.py
+@@ -192,65 +192,68 @@ def _process_schedule_args(args: Namespace) -> None:
+                 fab_constant.ERROR_NOT_RUNNABLE,
+             )
+         # Do nothing else, the configuration is already set
+-    elif args.type or args.start or args.end or args.interval or args.days:
+-        if not (args.type and args.start and args.end and args.interval):
+-            raise FabricCLIError(
+-                "`type`, `interval`, `start`, and `end` are required parameters for schedule creation.",
+-                fab_constant.ERROR_NOT_RUNNABLE,
+-            )
+-        # Build the schedule configuration
+-        schedule = {}
+-        args.type = args.type.capitalize()
+-        schedule["type"] = args.type
+-        match args.type:
+-            case "Cron":
+-                if not re.match(r"^\d+$", args.interval):
++    else:
++        has_schedule_type = args.type or args.interval
++        has_schedule_time = args.start or args.end or args.days
++        if has_schedule_type or has_schedule_time:
++            if not (args.type and args.start and args.end and args.interval):
++                raise FabricCLIError(
++                    "`type`, `interval`, `start`, and `end` are required parameters for schedule creation.",
++                    fab_constant.ERROR_NOT_RUNNABLE,
++                )
++            # Build the schedule configuration
++            schedule = {}
++            args.type = args.type.capitalize()
++            schedule["type"] = args.type
++            match args.type:
++                case "Cron":
++                    if not re.match(r"^\d+$", args.interval):
++                        raise FabricCLIError(
++                            f"Invalid format for interval: {args.interval}. Must be an integer.",
++                            fab_constant.ERROR_NOT_RUNNABLE,
++                        )
++                    schedule["interval"] = int(args.interval)
++                case "Daily":
++                    times = _extract_times(args.interval)
++                    schedule["times"] = times
++                case "Weekly" if not args.days:
+                     raise FabricCLIError(
+-                        f"Invalid format for interval: {args.interval}. Must be an integer.",
++                        "Weekly schedule requires the days parameter.",
+                         fab_constant.ERROR_NOT_RUNNABLE,
+                     )
+-                schedule["interval"] = int(args.interval)
+-            case "Daily":
+-                times = _extract_times(args.interval)
+-                schedule["times"] = times
+-            case "Weekly" if not args.days:
++                case "Weekly":
++                    times = _extract_times(args.interval)
++                    days = _extract_days(args.days)
++                    schedule["times"] = times
++                    schedule["weekdays"] = days
++
++            # Raise an error if the startDateTime is not in the format YYYY-MM-DDTHH:MM:SS
++            datetime_pattern = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"
++            if not re.match(datetime_pattern, args.start):
+                 raise FabricCLIError(
+-                    "Weekly schedule requires the days parameter.",
++                    f"Invalid timestamp format: {args.start}. Must be in the format yyyy-MM-ddTHH:mm:ss",
+                     fab_constant.ERROR_NOT_RUNNABLE,
+                 )
+-            case "Weekly":
+-                times = _extract_times(args.interval)
+-                days = _extract_days(args.days)
+-                schedule["times"] = times
+-                schedule["weekdays"] = days
+-
+-        # Raise an error if the startDateTime is not in the format YYYY-MM-DDTHH:MM:SS
+-        datetime_pattern = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"
+-        if not re.match(datetime_pattern, args.start):
+-            raise FabricCLIError(
+-                f"Invalid timestamp format: {args.start}. Must be in the format yyyy-MM-ddTHH:mm:ss",
+-                fab_constant.ERROR_NOT_RUNNABLE,
+-            )
+-        schedule["startDateTime"] = args.start
+-        if not re.match(datetime_pattern, args.end):
++            schedule["startDateTime"] = args.start
++            if not re.match(datetime_pattern, args.end):
++                raise FabricCLIError(
++                    f"Invalid timestamp format: {args.end}. Must be in the format yyyy-MM-ddTHH:mm:ss",
++                    fab_constant.ERROR_NOT_RUNNABLE,
++                )
++            schedule["endDateTime"] = args.end
++
++            schedule["localTimeZoneId"] = "UTC"
++
++            args.configuration = json.dumps(schedule)
++        elif args.enable or (not getattr(args, "disable", True)):
++            # Case were enable or disable is the only argument
++            args.configuration = None
++        else:
++            # No schedule configuration provided
+             raise FabricCLIError(
+-                f"Invalid timestamp format: {args.end}. Must be in the format yyyy-MM-ddTHH:mm:ss",
++                "Schedule configuration is required for schedule creation.",
+                 fab_constant.ERROR_NOT_RUNNABLE,
+             )
+-        schedule["endDateTime"] = args.end
+-
+-        schedule["localTimeZoneId"] = "UTC"
+-
+-        args.configuration = json.dumps(schedule)
+-    elif args.enable or (not getattr(args, "disable", True)):
+-        # Case were enable or disable is the only argument
+-        args.configuration = None
+-    else:
+-        # No schedule configuration provided
+-        raise FabricCLIError(
+-            "Schedule configuration is required for schedule creation.",
+-            fab_constant.ERROR_NOT_RUNNABLE,
+-        )
+ 
+ 
+ def _process_input(args: Namespace) -> None:

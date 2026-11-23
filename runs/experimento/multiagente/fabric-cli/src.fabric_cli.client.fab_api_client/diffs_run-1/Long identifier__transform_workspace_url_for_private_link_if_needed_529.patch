@@ -1,0 +1,197 @@
+diff --git a/src/fabric_cli/client/fab_api_client.py b/src/fabric_cli/client/fab_api_client.py
+index 26338b7..f8936f9 100644
+--- a/src/fabric_cli/client/fab_api_client.py
++++ b/src/fabric_cli/client/fab_api_client.py
+@@ -90,7 +90,7 @@ def do_request(
+     # Get endpoint and token, and set continuation token if present (pbi and storage audience)
+     if audience_value == "storage":
+         scope = fab_constant.SCOPE_ONELAKE_DEFAULT
+-        url = _transform_workspace_url_for_private_link_if_needed(
++        url = _transform_url_private_link(
+             fab_constant.API_ENDPOINT_ONELAKE, uri, is_onelake_api=True
+         )
+     elif audience_value == "azure":
+@@ -101,7 +101,7 @@ def do_request(
+         url = fab_constant.API_ENDPOINT_POWER_BI
+     else:
+         scope = fab_constant.SCOPE_FABRIC_DEFAULT
+-        url = _transform_workspace_url_for_private_link_if_needed(
++        url = _transform_url_private_link(
+             url=fab_constant.API_ENDPOINT_FABRIC,
+             uri=uri,
+             hostname=hostname,
+@@ -537,7 +537,7 @@ def _log_operation_progress(result_json: dict) -> None:
+         fab_logger.log_progress(status, percentage_complete)
+ 
+ 
+-def _transform_workspace_url_for_private_link_if_needed(
++def _transform_url_private_link(
+     url: str, uri: str, is_onelake_api: bool = False, hostname: Optional[str] = None
+ ) -> str:
+     """
+diff --git a/tests/test_core/test_fab_api_client.py b/tests/test_core/test_fab_api_client.py
+index 3210c47..e2e0120 100644
+--- a/tests/test_core/test_fab_api_client.py
++++ b/tests/test_core/test_fab_api_client.py
+@@ -9,7 +9,7 @@ import pytest
+ 
+ from fabric_cli.client.fab_api_client import (
+     _get_host_app,
+-    _transform_workspace_url_for_private_link_if_needed,
++    _transform_url_private_link,
+     do_request,
+     RequestConfig,
+ )
+@@ -32,7 +32,7 @@ def test_transform_workspace_url_success(
+         fab_constant.FAB_WS_PRIVATE_LINKS_ENABLED, private_link_enabled_config_value
+     )
+ 
+-    result = _transform_workspace_url_for_private_link_if_needed(url, uri)
++    result = _transform_url_private_link(url, uri)
+ 
+     expected = (
+         f"{workspace_id_clean}.z{workspace_id_clean[:2]}.w.api.fabric.mock-test.com"
+@@ -54,7 +54,7 @@ def test_transform_workspace_url_disabled_feature_success(
+     mock_fab_set_state_config(
+         fab_constant.FAB_WS_PRIVATE_LINKS_ENABLED, private_link_enabled_config_value
+     )
+-    result = _transform_workspace_url_for_private_link_if_needed(url, uri)
++    result = _transform_url_private_link(url, uri)
+ 
+     assert result == url
+ 
+@@ -65,7 +65,7 @@ def test_transform_workspace_url_admin_api_skipped_success(setup_default_private
+     uri = f"aDMin/workspaces/{workspace_id}/items"
+     url = f"api.fabric.mock-test.com"
+ 
+-    result = _transform_workspace_url_for_private_link_if_needed(url, uri)
++    result = _transform_url_private_link(url, uri)
+     assert result == url  # Should return original URL unchanged
+ 
+ 
+@@ -74,7 +74,7 @@ def test_transform_workspace_url_no_workspace_id_success(setup_default_private_l
+     uri = "v1/items/list"
+     url = f"api.fabric.mock-test.com"
+ 
+-    result = _transform_workspace_url_for_private_link_if_needed(url, uri)
++    result = _transform_url_private_link(url, uri)
+     assert result == url  # Should return original URL unchanged
+ 
+ 
+@@ -85,7 +85,7 @@ def test_should_not_transform_workspace_url_when_invalid_workspace_id_format_suc
+     uri = "v1/workspaces/invalid-id/items"
+     url = f"api.fabric.mock-test.com"
+ 
+-    result = _transform_workspace_url_for_private_link_if_needed(url, uri)
++    result = _transform_url_private_link(url, uri)
+     assert result == url  # Should return original URL unchanged
+ 
+ 
+@@ -96,7 +96,7 @@ def test_transform_workspace_url_case_insensitive_success(setup_default_private_
+     uri = f"V1/WORKSPACES/{workspace_id}/ITEMS"
+     url = f"api.fabric.mock-test.com"
+ 
+-    result = _transform_workspace_url_for_private_link_if_needed(url, uri)
++    result = _transform_url_private_link(url, uri)
+     expected = (
+         f"{workspace_id_clean}.z{workspace_id_clean[:2]}.w.api.fabric.mock-test.com"
+     )
+@@ -119,7 +119,7 @@ def test_transform_workspace_url_different_region_codes_success(
+         uri = f"v1/workspaces/{workspace_id}/items"
+         url = f"api.fabric.mock-test.com"
+ 
+-        result = _transform_workspace_url_for_private_link_if_needed(url, uri)
++        result = _transform_url_private_link(url, uri)
+ 
+         expected = f"{workspace_id_clean}.{expected_suffix}.w.api.fabric.mock-test.com"
+         assert result == expected, f"Failed for workspace_id: {workspace_id}"
+@@ -132,7 +132,7 @@ def test_transform_workspace_url_complex_path_success(setup_default_private_link
+     uri = f"v1/workspaces/{workspace_id}/items/456/definitions/789"
+     url = f"api.fabric.mock-test.com"
+ 
+-    result = _transform_workspace_url_for_private_link_if_needed(url, uri)
++    result = _transform_url_private_link(url, uri)
+ 
+     expected = (
+         f"{workspace_id_clean}.z{workspace_id_clean[:2]}.w.api.fabric.mock-test.com"
+@@ -151,7 +151,7 @@ def test_transform_onelake_url_with_workspace_id_as_first_segment_success(
+     uri = f"{workspace_id}/{item_id}/Files/test.txt"
+     url = "onelake.dfs.fabric.mock-test.com"
+ 
+-    result = _transform_workspace_url_for_private_link_if_needed(
++    result = _transform_url_private_link(
+         url, uri, is_onelake_api=True
+     )
+ 
+@@ -168,7 +168,7 @@ def test_transform_onelake_url_with_fabric_workspaces_pattern_no_transformation_
+     uri = f"workspaces/{workspace_id}/items/{item_id}/dataAccessRoles"
+     url = "onelake.dfs.fabric.mock-test.com"
+ 
+-    result = _transform_workspace_url_for_private_link_if_needed(
++    result = _transform_url_private_link(
+         url, uri, is_onelake_api=True
+     )
+ 
+@@ -182,7 +182,7 @@ def test_transform_onelake_url_no_transformation_when_no_guid_first_segment_succ
+     uri = "Files/test.txt"
+     url = "onelake.dfs.fabric.mock-test.com"
+ 
+-    result = _transform_workspace_url_for_private_link_if_needed(
++    result = _transform_url_private_link(
+         url, uri, is_onelake_api=True
+     )
+ 
+@@ -195,7 +195,7 @@ def test_transform_onelake_url_no_transformation_when_invalid_guid_first_segment
+     uri = "invalid-guid/Files/test.txt"
+     url = "onelake.dfs.fabric.mock-test.com"
+ 
+-    result = _transform_workspace_url_for_private_link_if_needed(
++    result = _transform_url_private_link(
+         url, uri, is_onelake_api=True
+     )
+ 
+@@ -211,7 +211,7 @@ def test_transform_onelake_url_case_insensitive_workspace_id_success(
+     uri = f"{workspace_id}/{item_id}/Files/test.txt"
+     url = "onelake.dfs.fabric.mock-test.com"
+ 
+-    result = _transform_workspace_url_for_private_link_if_needed(
++    result = _transform_url_private_link(
+         url, uri, is_onelake_api=True
+     )
+ 
+@@ -235,7 +235,7 @@ def test_transform_onelake_url_different_region_codes_success(
+         uri = f"{workspace_id}/{item_id}/Files/test.txt"
+         url = "onelake.dfs.fabric.mock-test.com"
+ 
+-        result = _transform_workspace_url_for_private_link_if_needed(
++        result = _transform_url_private_link(
+             url, uri, is_onelake_api=True
+         )
+ 
+@@ -257,7 +257,7 @@ def test_transform_onelake_url_disabled_feature_success(
+     mock_fab_set_state_config(
+         fab_constant.FAB_WS_PRIVATE_LINKS_ENABLED, private_link_enabled_config_value
+     )
+-    result = _transform_workspace_url_for_private_link_if_needed(
++    result = _transform_url_private_link(
+         url, uri, is_onelake_api=True
+     )
+ 
+@@ -272,7 +272,7 @@ def test_transform_fabric_url_no_transformation_when_guid_first_segment_success(
+     uri = f"{workspace_id}/{item_id}/Files/test.txt"
+     url = "api.fabric.mock-test.com"
+ 
+-    result = _transform_workspace_url_for_private_link_if_needed(url, uri)
++    result = _transform_url_private_link(url, uri)
+ 
+     # Should return original URL unchanged since Fabric APIs only handle workspaces pattern
+     assert result == url
+@@ -284,7 +284,7 @@ def test_transform_workspace_url_with_hostname_argument(setup_default_private_li
+     url = "api.fabric.microsoft.com"
+     custom_hostname = "custom.host.com"
+ 
+-    result = _transform_workspace_url_for_private_link_if_needed(
++    result = _transform_url_private_link(
+         url, uri, hostname=custom_hostname
+     )
+     assert result == custom_hostname

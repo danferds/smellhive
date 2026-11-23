@@ -1,0 +1,67 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_job_utils.py[90m [offset=180, limit=40][0m
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_job_utils.py[90m [offset=130, limit=70][0m
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_job_utils.py[90m [limit=60, offset=220][0m
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_job_utils.py[90m [limit=30][0m
+[0m
+[0m← [0mEdit src/fabric_cli/utils/fab_cmd_job_utils.py
+Index: /tmp/py-smell-wmp4_q_2/worktree/src/fabric_cli/utils/fab_cmd_job_utils.py
+===================================================================
+--- /tmp/py-smell-wmp4_q_2/worktree/src/fabric_cli/utils/fab_cmd_job_utils.py
++++ /tmp/py-smell-wmp4_q_2/worktree/src/fabric_cli/utils/fab_cmd_job_utils.py
+@@ -173,8 +173,16 @@
+             )
+     return day_list
+ 
+ 
++def _has_any_schedule_args(args: Namespace) -> bool:
++    return args.type or args.start or args.end or args.interval or args.days
++
++
++def _has_all_required_schedule_args(args: Namespace) -> bool:
++    return args.type and args.start and args.end and args.interval
++
++
+ def _process_schedule_args(args: Namespace) -> None:
+     if getattr(args, "configuration", None):
+         if (
+             args.enable
+@@ -191,10 +199,10 @@
+                 "Cannot use input in combination with schedule parameters",
+                 fab_constant.ERROR_NOT_RUNNABLE,
+             )
+         # Do nothing else, the configuration is already set
+-    elif args.type or args.start or args.end or args.interval or args.days:
+-        if not (args.type and args.start and args.end and args.interval):
++    elif _has_any_schedule_args(args):
++        if not _has_all_required_schedule_args(args):
+             raise FabricCLIError(
+                 "`type`, `interval`, `start`, and `end` are required parameters for schedule creation.",
+                 fab_constant.ERROR_NOT_RUNNABLE,
+             )
+
+[0m
+Let me verify the change looks correct:
+[0m→ [0mRead src/fabric_cli/utils/fab_cmd_job_utils.py[90m [limit=65, offset=175][0m
+[0m
+[0m$ [0mblack --check src/fabric_cli/utils/fab_cmd_job_utils.py 2>&1
+All done! ✨ 🍰 ✨
+1 file would be left unchanged.
+[0m
+[0m$ [0mmypy src/fabric_cli/utils/fab_cmd_job_utils.py --ignore-missing-imports 2>&1
+src/fabric_cli/core/fab_exceptions.py:85: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_exceptions.py:214: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_auth.py:52: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_auth.py:53: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:26: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:27: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+src/fabric_cli/core/fab_context.py:28: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 1 source file
+[0m
+Both `black` and `mypy` pass. The refactoring is done:
+
+- **Line 195**: `_has_any_schedule_args(args)` — extracted the 5-condition `or` chain into a helper function
+- **Line 196**: `_has_all_required_schedule_args(args)` — extracted the 4-condition `and` chain into a helper function

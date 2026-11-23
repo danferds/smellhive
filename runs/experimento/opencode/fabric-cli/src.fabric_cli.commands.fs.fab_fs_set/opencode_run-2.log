@@ -1,0 +1,43 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_set.py
+The code smell is that `match` with only one specific case is flagged — DPy expects a proper default case. The fix is to replace the `match` with an `if`/`else` since there's only one meaningful branch.
+[0m
+[0m← [0mEdit src/fabric_cli/commands/fs/fab_fs_set.py
+Index: /tmp/py-smell-0k4ss3_t/worktree/src/fabric_cli/commands/fs/fab_fs_set.py
+===================================================================
+--- /tmp/py-smell-0k4ss3_t/worktree/src/fabric_cli/commands/fs/fab_fs_set.py
++++ /tmp/py-smell-0k4ss3_t/worktree/src/fabric_cli/commands/fs/fab_fs_set.py
+@@ -86,11 +86,11 @@
+ 
+ 
+ # Virtual Items
+ def _set_virtual_item(virtual_item: VirtualItem, args: Namespace) -> None:
+-    match virtual_item.item_type:
+-        case VirtualItemType.SPARK_POOL:
+-            set_sparkpool.exec(virtual_item, args)
+-        case _ as x:
+-            raise FabricCLIError(
+-                f"{str(x)} not supported", fab_constant.ERROR_NOT_SUPPORTED
+-            )
++    if virtual_item.item_type == VirtualItemType.SPARK_POOL:
++        set_sparkpool.exec(virtual_item, args)
++    else:
++        raise FabricCLIError(
++            f"{virtual_item.item_type} not supported",
++            fab_constant.ERROR_NOT_SUPPORTED,
++        )
+
+[0m
+[0m→ [0mRead src/fabric_cli/commands/fs/fab_fs_set.py[90m [offset=85][0m
+[0m
+[0m$ [0mcd /tmp/py-smell-0k4ss3_t/worktree && python -c "
+import ast
+with open('src/fabric_cli/commands/fs/fab_fs_set.py') as f:
+    ast.parse(f.read())
+print('Syntax OK')
+"
+Syntax OK
+[0m
+Done. Replaced the `match` statement (with only one specific case) with an `if`/`else` at `src/fabric_cli/commands/fs/fab_fs_set.py:89`. This preserves behavior — when `virtual_item.item_type` is `SPARK_POOL`, it executes `set_sparkpool.exec`; otherwise it raises `FabricCLIError`. The `match` construct was unnecessary for a single branch and was flagged by DPy as missing a proper default case.

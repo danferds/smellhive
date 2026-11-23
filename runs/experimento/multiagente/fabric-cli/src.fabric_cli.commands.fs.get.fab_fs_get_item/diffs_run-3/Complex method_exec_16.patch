@@ -1,0 +1,72 @@
+diff --git a/src/fabric_cli/commands/fs/get/fab_fs_get_item.py b/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+index 20a8eb2..501dd13 100644
+--- a/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
++++ b/src/fabric_cli/commands/fs/get/fab_fs_get_item.py
+@@ -13,21 +13,11 @@ from fabric_cli.utils import fab_cmd_get_utils as utils_get
+ from fabric_cli.utils import fab_item_util as item_utils
+ 
+ 
+-def exec(
+-    item: Item,
++def _add_connections_and_schedules(
++    item_def: dict,
+     args: Namespace,
+-    verbose: bool = True,
+-    decode: Optional[bool] = True,
++    item: Item,
+ ) -> dict:
+-    # If no payload query, no need to obtain definition
+-    obtain_definition = True
+-    if args.query and utils_get.is_metadata_property_query(args.query):
+-        obtain_definition = False
+-
+-    item_def = item_utils.get_item_with_definition(
+-        item, args, decode, obtain_definition
+-    )
+-
+     # Connections
+     try:
+         args.ws_id = item.workspace.id
+@@ -53,6 +43,14 @@ def exec(
+     except Exception:
+         pass
+ 
++    return item_def
++
++
++def _add_metadata_by_type(
++    item_def: dict,
++    args: Namespace,
++    item: Item,
++) -> dict:
+     # Environment
+     if item.item_type == ItemType.ENVIRONMENT:
+         try:
+@@ -67,6 +65,27 @@ def exec(
+         except Exception:
+             pass
+ 
++    return item_def
++
++
++def exec(
++    item: Item,
++    args: Namespace,
++    verbose: bool = True,
++    decode: Optional[bool] = True,
++) -> dict:
++    # If no payload query, no need to obtain definition
++    obtain_definition = True
++    if args.query and utils_get.is_metadata_property_query(args.query):
++        obtain_definition = False
++
++    item_def = item_utils.get_item_with_definition(
++        item, args, decode, obtain_definition
++    )
++
++    item_def = _add_connections_and_schedules(item_def, args, item)
++    item_def = _add_metadata_by_type(item_def, args, item)
++
+     utils_get.query_and_export(item_def, args, item.full_name, verbose)
+ 
+     return item_def
