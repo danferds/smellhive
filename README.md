@@ -177,7 +177,7 @@ Com *n* = 3 execuções por ocorrência e *c* execuções com sucesso:
 
 | Métrica | O que mede | Referência |
 | --- | --- | --- |
-| pass@1 | taxa média de sucesso por execução | Chen et al. (2021) |
+| pass@1 | taxa média de sucesso por execução | Chen et al. (2021); Cordeiro et al. (2026) |
 | pass@k | chance de ao menos uma de *k* execuções resolver: 1 − C(*n* − *c*, *k*) / C(*n*, *k*) | Chen et al. (2021); Cordeiro et al. (2026) |
 | Consistency | proporção de ocorrências resolvidas em todas as execuções | Midolo et al. (2026) |
 | Redução de smells (SRR) | quanto os smells dos arquivos alterados diminuíram, em relação às ocorrências-alvo; smells novos contam contra: (*A*<sub>antes</sub> − *A*<sub>depois</sub>) / *T* × 100 | adaptada de Cordeiro et al. (2026) |
@@ -194,7 +194,33 @@ que a refatoração cria reduzem o SRR.
 
 ## Estrutura do projeto
 
-![Estrutura de pastas do projeto: código do sistema, testes, dataset, configuração, dados do experimento, documentação e infraestrutura](docs/diagramas/estrutura_projeto.png)
+```
+src/py_smell_agents/
+  agents/          11 agentes, um por tipo de smell, e os prompts
+  analysis/        detecção dos smells (DPy) e estrutura do código (AST)
+  transformation/  aplicação, validação e reversão das refatorações
+  api/             API (FastAPI) e interface web
+  experiment/      scripts do experimento: amostra, execuções, medição e análise
+  graph.py                 grafo de execução (LangGraph)
+  refactor_supervisor.py   escolha do agente de cada ocorrência
+  occurrence_lifecycle.py  ciclo de vida da ocorrência
+  workspace_manager.py     cópia de trabalho (git worktree)
+config/            configuração do DPy e testes instáveis
+dataset/           candidatos e ocorrências sorteadas (semente 42)
+docs/diagramas/    diagramas do sistema
+runs/experimento/  dados do experimento
+  multiagente/     saídas de cada execução do sistema
+  opencode/        saídas de cada execução do OpenCode
+  brutos/          CSVs medidos por projeto
+  resultados/      tabelas da análise
+  branches/        bundles git das refatorações
+  log/             logs da execução e da medição
+scripts/           instalação do DPy
+tests/             testes do sistema e fixtures
+Dockerfile, compose.yaml   contêiner do sistema e do experimento
+pyproject.toml, uv.lock    pacote e dependências
+langgraph.json             grafo para o LangGraph Studio
+```
 
 ## Referências
 
