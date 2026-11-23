@@ -195,31 +195,31 @@ que a refatoração cria reduzem o SRR.
 ## Estrutura do projeto
 
 ```
-src/py_smell_agents/
-  agents/          11 agentes, um por tipo de smell, e os prompts
-  analysis/        detecção dos smells (DPy) e estrutura do código (AST)
-  transformation/  aplicação, validação e reversão das refatorações
-  api/             API (FastAPI) e interface web
-  experiment/      scripts do experimento: amostra, execuções, medição e análise
+config/                    configuração do DPy e testes instáveis
+dataset/                   candidatos e ocorrências sorteadas (semente 42)
+docs/diagramas/            diagramas do sistema
+runs/experimento/          dados do experimento
+  branches/                bundles git das refatorações
+  brutos/                  CSVs medidos por projeto
+  log/                     logs da execução e da medição
+  multiagente/             saídas de cada execução do sistema
+  opencode/                saídas de cada execução do OpenCode
+  resultados/              tabelas da análise
+scripts/                   instalação do DPy
+src/py_smell_agents/       código do sistema
+  agents/                  11 agentes, um por tipo de smell, e os prompts
+  analysis/                detecção dos smells (DPy) e estrutura do código (AST)
+  api/                     API (FastAPI) e interface web
+  experiment/              scripts do experimento: amostra, execuções, medição e análise
+  transformation/          aplicação, validação e reversão das refatorações
   graph.py                 grafo de execução (LangGraph)
-  refactor_supervisor.py   escolha do agente de cada ocorrência
   occurrence_lifecycle.py  ciclo de vida da ocorrência
+  refactor_supervisor.py   escolha do agente de cada ocorrência
   workspace_manager.py     cópia de trabalho (git worktree)
-config/            configuração do DPy e testes instáveis
-dataset/           candidatos e ocorrências sorteadas (semente 42)
-docs/diagramas/    diagramas do sistema
-runs/experimento/  dados do experimento
-  multiagente/     saídas de cada execução do sistema
-  opencode/        saídas de cada execução do OpenCode
-  brutos/          CSVs medidos por projeto
-  resultados/      tabelas da análise
-  branches/        bundles git das refatorações
-  log/             logs da execução e da medição
-scripts/           instalação do DPy
-tests/             testes do sistema e fixtures
-Dockerfile, compose.yaml   contêiner do sistema e do experimento
-pyproject.toml, uv.lock    pacote e dependências
+tests/                     testes do sistema e fixtures
+compose.yaml, Dockerfile   contêiner do sistema e do experimento
 langgraph.json             grafo para o LangGraph Studio
+pyproject.toml, uv.lock    pacote e dependências
 ```
 
 ## Referências
