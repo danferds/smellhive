@@ -194,20 +194,7 @@ que a refatoração cria reduzem o SRR.
 
 ## Estrutura do projeto
 
-```
-src/py_smell_agents/
-  agents/          agentes especializados e prompts
-  analysis/        detecção dos smells (DPy) e estrutura do código (AST)
-  transformation/  aplicação, validação e reversão das refatorações
-  api/             API e interface web
-  experiment/      scripts do experimento
-config/            configuração do DPy e testes instáveis
-dataset/           candidatos e ocorrências do experimento
-docs/diagramas/    diagramas do sistema
-runs/              resultados das execuções
-scripts/           instalação do DPy
-tests/             testes do sistema
-```
+![Estrutura de pastas do projeto: código do sistema, testes, dataset, configuração, dados do experimento, documentação e infraestrutura](docs/diagramas/estrutura_projeto.png)
 
 ## Referências
 
