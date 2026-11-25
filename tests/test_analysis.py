@@ -7,12 +7,15 @@ import pytest
 from py_smell_agents.experiment.analysis import (
     analyze,
     cliffs_delta,
+    compare_srr_per_type,
     holm,
+    holm_family,
     magnitude,
     mcnemar,
     paired_change,
     pass_all,
     pass_at,
+    srr_type_changes,
 )
 from py_smell_agents.experiment.measure import (
     METRIC_COLUMNS,
@@ -239,28 +242,88 @@ def test_srr_divides_the_reduction_by_the_targets(srr):
     assert summary["alvos"] == 8
     assert summary["srr_medio"] == close((80 + 50 + 200 / 3) / 3)
     assert summary["srr_mediano"] == close(200 / 3)
+
+
+def test_srr_per_type_is_calculated_in_the_files_with_targets_of_the_type(srr):
+    # Long method: pricing.py (2 alvos, 2 → 1/3) e reports.py (1 alvo, 1 → 1/3)
     per_type = srr["qp2_srr_tipo"].set_index("tipo")
-    assert per_type.loc["Long method", "srr_total"] == close(200 / 3)
-    assert per_type.loc["Magic number", "srr_total"] == close(80)
-    created = per_type.loc["Long identifier"]
-    assert created["alvos"] == 0 and pd.isna(created["srr_total"])
-    assert created["smells_depois"] == close(1 / 3)
-    quality = srr["qp3_qualidade"].set_index("metrica").loc["srr"]
-    assert (quality["arquivos"], quality["arquivos_fora"]) == (2, 1)
+    method = per_type.loc["Long method"]
+    assert (method["arquivos"], method["alvos"]) == (2, 3)
+    assert method["srr_medio"] == close(((2 - 1 / 3) / 2 * 100 + (1 - 1 / 3) * 100) / 2)
+    # Magic number: 77,8% no pricing.py, 33,3% no reports.py e 133,3% no money.py
+    magic = per_type.loc["Magic number"]
+    assert magic["srr_medio"] == close((700 / 9 + 100 / 3 + 400 / 3) / 3)
+    assert magic["srr_mediano"] == close(700 / 9)
+    assert pd.isna(magic["p_wilcoxon"]) and pd.isna(magic["direcao"])  # 3 arquivos
+    # o Long identifier criado no money.py não tem alvo: não entra por tipo
+    assert "Long identifier" not in per_type.index
+
+
+def test_qp3_counts_an_invalid_run_as_a_discarded_refactoring(srr):
+    # O OpenCode não tem execução válida no money.py: lá, o depois é o antes e a
+    # SRR é 0%. Nos outros dois arquivos, as contagens são as mesmas.
+    row = srr["qp3_srr"].iloc[0]
+    assert (row["arquivos"], row["arquivos_fora"]) == (3, 0)
+    for condition in ("multiagente", "opencode"):
+        assert row[f"{condition}_alvos"] == 5 + 2 + 1
+        assert row[f"{condition}_smells_antes"] == close(12 + 5 + 8)
+    assert row["multiagente_srr_medio"] == close((80 + 50 + 200 / 3) / 3)
+    assert row["opencode_srr_medio"] == close((80 + 50 + 0) / 3)
+    assert row["multiagente_smells_depois"] == close(8 + 4 + 22 / 3)
+    assert row["opencode_smells_depois"] == close(8 + 4 + 8)
+    assert row["cliffs_delta"] == close(1 / 3)
+    assert "srr" not in set(srr["qp3_qualidade"]["metrica"])
 
 
 def test_qp3_puts_the_srr_per_type_side_by_side(srr):
-    # o OpenCode não tem execução válida no money.py
-    per_type = srr["qp3_srr_tipo"].set_index("tipo")
-    method = per_type.loc["Long method"]
-    assert method["multiagente_srr_total"] == close(200 / 3)
-    assert method["opencode_srr_total"] == close((3 - 2 / 3) / 3 * 100)
-    assert method["diferenca"] == close(200 / 3 - (3 - 2 / 3) / 3 * 100)
-    magic = per_type.loc["Magic number"]
-    assert (magic["multiagente_alvos"], magic["opencode_alvos"]) == (5, 4)
-    assert magic["opencode_srr_total"] == close((14 - 34 / 3) / 4 * 100)
-    created = per_type.loc["Long identifier"]
-    assert pd.isna(created["opencode_alvos"]) and pd.isna(created["diferenca"])
+    # o money.py do OpenCode conta como refatoração descartada: SRR 0%
+    magic = srr["qp3_srr_tipo"].set_index("tipo").loc["Magic number"]
+    assert (magic["arquivos"], magic["alvos"]) == (3, 5)
+    assert magic["multiagente_srr_medio"] == close((700 / 9 + 100 / 3 + 400 / 3) / 3)
+    assert magic["opencode_srr_medio"] == close((700 / 9 + 100 / 3 + 0) / 3)
+    assert pd.isna(magic["p_wilcoxon"])  # menos de 10 arquivos
+
+
+def type_files(condition, after, tipo="Magic number", n=10):
+    """n arquivos com 1 alvo do tipo e 2 smells dele antes."""
+    return [
+        {
+            "condicao": condition,
+            "projeto": "hotel",
+            "arquivo": f"m{i}.py",
+            "tipo": tipo,
+            "antes": 2.0,
+            "depois": after,
+            "alvos": 1,
+            "srr": (2.0 - after) * 100,
+        }
+        for i in range(n)
+    ]
+
+
+def test_srr_per_type_is_tested_from_10_files():
+    files = pd.DataFrame(
+        [
+            *type_files("multiagente", 1.0),
+            *type_files("multiagente", 1.0, "Long method", n=9),
+            *type_files("opencode", 2.0),
+            *type_files("opencode", 2.0, "Long method", n=9),
+        ]
+    )
+    qp2 = srr_type_changes(files[files["condicao"] == "multiagente"]).set_index("tipo")
+    magic = qp2.loc["Magic number"]
+    assert (magic["arquivos"], magic["srr_medio"]) == (10, 100.0)
+    assert magic["p_holm"] < 0.05 and magic["direcao"] == "diminui"
+    assert (magic["cliffs_delta"], magic["magnitude"]) == (-1.0, "grande")
+    few = qp2.loc["Long method"]
+    assert pd.isna(few["p_wilcoxon"]) and (few["direcao"], few["magnitude"]) == ("", "")
+
+    qp3 = compare_srr_per_type(files).set_index("tipo")
+    magic = qp3.loc["Magic number"]
+    assert (magic["multiagente_srr_medio"], magic["opencode_srr_medio"]) == (100.0, 0.0)
+    assert magic["p_holm"] < 0.05 and magic["direcao"] == "multiagente maior"
+    assert magic["cliffs_delta"] == 1.0
+    assert qp3.loc["Long method", "direcao"] == ""
 
 
 def test_metric_change_reports_direction_and_effect(results):
@@ -271,30 +334,51 @@ def test_metric_change_reports_direction_and_effect(results):
     loc = table.loc["loc"]
     assert (loc["delta_medio"], loc["p_wilcoxon"]) == (0, 1.0)
     assert loc["direcao"] == "nenhuma"
+    # o Holm junta as 6 métricas e o SRR, na QP2 e na QP3
+    assert (table["p_holm"] >= table["p_wilcoxon"]).all()
+    assert (
+        results["qp2_srr"].loc[0, "p_holm"] >= results["qp2_srr"].loc[0, "p_wilcoxon"]
+    )
+    assert results["qp3_qualidade"]["p_holm"].notna().all()
+    assert results["qp3_srr"]["p_holm"].notna().all()
 
 
-def test_direction_needs_the_two_sided_test():
+def test_direction_needs_the_adjusted_test():
     before = pd.Series([10.0] * 6)
     # 5 quedas: unilateral p = 1/32, bilateral p = 2/32, acima de 0,05
-    five = paired_change(before[:5], before[:5] - [1, 2, 3, 4, 5])
-    assert five["p_wilcoxon"] == pytest.approx(2 / 32)
-    assert five["direcao"] == "nenhuma"
-    assert (five["cliffs_delta"], five["magnitude"]) == (-1.0, "grande")
-    six = paired_change(before, before - [1, 2, 3, 4, 5, 6])
-    assert six["p_wilcoxon"] == pytest.approx(2 / 64)
-    assert six["direcao"] == "diminui"
+    (five,) = holm_family(
+        pd.DataFrame([paired_change(before[:5], before[:5] - [1, 2, 3, 4, 5])])
+    )
+    assert five.loc[0, "p_wilcoxon"] == pytest.approx(2 / 32)
+    assert five.loc[0, "direcao"] == "nenhuma"
+    assert (five.loc[0, "cliffs_delta"], five.loc[0, "magnitude"]) == (-1.0, "grande")
+    six = pd.DataFrame([paired_change(before, before - [1, 2, 3, 4, 5, 6])])
+    (alone,) = holm_family(six)
+    assert alone.loc[0, "p_holm"] == pytest.approx(2 / 64)
+    assert alone.loc[0, "direcao"] == "diminui"
+    # na mesma família que o de 5 quedas, o 2/64 vira 2 × 2/64 e perde a direção
+    adjusted, _ = holm_family(six, five)
+    assert adjusted.loc[0, "p_holm"] == pytest.approx(2 * 2 / 64)
+    assert adjusted.loc[0, "direcao"] == "nenhuma"
 
 
-def test_qp3_pairs_the_conditions_and_leaves_out_invalid_files(results):
+def test_qp3_pairs_the_conditions_and_discards_invalid_runs(results):
     success = results["qp3_sucesso"].query("tipo == 'todos'").set_index("metrica")
     assert success.loc["pass@1", "opencode"] == pytest.approx((1 / 3 + 1) / 4)
-    assert success.loc["pass@3", "teste"] == "McNemar"
-    assert success.loc["pass@1", "teste"] == "Wilcoxon"
+    assert pd.notna(success.loc["pass@3", "p_mcnemar"])
+    assert pd.isna(success.loc["pass@3", "p_wilcoxon"])
+    assert pd.notna(success.loc["pass@1", "p_wilcoxon"])
+    assert pd.isna(success.loc["pass@1", "p_mcnemar"])
+    # δ por ocorrência: no pass@1, A e B favorecem o multiagente, C e D empatam
+    assert success.loc["pass@1", "cliffs_delta"] == 0.5
+    assert success.loc["pass@1", "magnitude"] == "grande"
+    assert success.loc["pass@3", "cliffs_delta"] == 0.25
 
+    # o money.py do OpenCode é inválido: entra com variação zero
     quality = results["qp3_qualidade"].set_index("metrica")
-    assert (quality.loc["cc", "arquivos"], quality.loc["cc", "arquivos_fora"]) == (2, 1)
+    assert (quality.loc["cc", "arquivos"], quality.loc["cc", "arquivos_fora"]) == (3, 0)
     assert quality.loc["cc", "multiagente_medio"] == -1.0
-    assert quality.loc["cc", "opencode_medio"] == 0.5
+    assert quality.loc["cc", "opencode_medio"] == pytest.approx((0.5 + 0.5 + 0) / 3)
 
 
 def test_qp3_compares_each_type_and_adjusts_with_holm(tmp_path):
@@ -303,17 +387,23 @@ def test_qp3_compares_each_type_and_adjusts_with_holm(tmp_path):
     overall = success.loc[("todos", "pass@3")]
     assert overall["ocorrencias"] == 25 and pd.isna(overall["p_holm"])
     statement = success.loc[("Long statement", "pass@3")]
-    assert (statement["teste"], statement["p"]) == ("McNemar", close(2 / 2**12))
+    assert statement["p_mcnemar"] == close(2 / 2**12)
+    assert pd.isna(statement["p_wilcoxon"])
     assert statement["p_holm"] == close(2 * 2 / 2**12)
+    assert (statement["cliffs_delta"], statement["magnitude"]) == (1.0, "grande")
     magic = success.loc[("Magic number", "pass@3")]
-    assert (magic["p"], magic["p_holm"]) == (close(2 / 2**6), close(2 / 2**6))
-    assert success.loc[("Long statement", "pass@1"), "teste"] == "Wilcoxon"
+    assert (magic["p_mcnemar"], magic["p_holm"]) == (close(2 / 2**6), close(2 / 2**6))
+    assert magic["cliffs_delta"] == close(6 / 10)
+    assert pd.notna(success.loc[("Long statement", "pass@1"), "p_wilcoxon"])
     few = success.loc[("Long method", "pass@1")]
-    assert few["ocorrencias"] == 3 and pd.isna(few["teste"]) and pd.isna(few["p"])
+    assert few["ocorrencias"] == 3
+    assert pd.isna(few["p_wilcoxon"]) and pd.isna(few["p_mcnemar"])
+    assert pd.isna(few["cliffs_delta"]) and pd.isna(few["magnitude"])
 
 
 def test_metric_without_enough_runs_has_no_test(tmp_path):
     qp1 = [*typed_rows("multiagente"), *typed_rows("opencode", runs=1)]
     success = analyzed(tmp_path, qp1)["qp3_sucesso"].set_index(["tipo", "metrica"])
-    assert success.loc[("todos", "pass@1"), "teste"] == "Wilcoxon"
-    assert pd.isna(success.loc[("todos", "pass@3"), "teste"])
+    assert pd.notna(success.loc[("todos", "pass@1"), "p_wilcoxon"])
+    overall = success.loc[("todos", "pass@3")]
+    assert pd.isna(overall["p_wilcoxon"]) and pd.isna(overall["p_mcnemar"])

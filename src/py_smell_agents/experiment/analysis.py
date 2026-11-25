@@ -23,6 +23,7 @@ VALID = "compila_e_passa_nos_testes"
 OCCURRENCE = ["projeto", "arquivo", "occurrence_id"]
 MAGNITUDES = ((0.147, "desprezível"), (0.33, "pequeno"), (0.474, "médio"))
 MIN_TESTED = 10
+TEST_COLUMNS = ["p_wilcoxon", "p_holm", "direcao", "cliffs_delta", "magnitude"]
 SUCCESS_COLUMNS = [
     "tipo",
     "metrica",
@@ -30,9 +31,11 @@ SUCCESS_COLUMNS = [
     "multiagente",
     "opencode",
     "diferenca",
-    "teste",
-    "p",
+    "p_wilcoxon",
+    "p_mcnemar",
     "p_holm",
+    "cliffs_delta",
+    "magnitude",
 ]
 
 
@@ -44,19 +47,25 @@ def analyze(output: str | Path, k: int = K) -> list[Path]:
     qp1 = read_raw(raw, "ocorrencias.csv", OCCURRENCE_COLUMNS)
     qp2 = read_raw(raw, "metricas.csv", METRIC_COLUMNS)
     smells = read_raw(raw, "smells.csv", SMELL_COLUMNS)
+    qp2, smells = discard_invalid(qp2, smells)
 
     occurrences = per_occurrence(qp1, k)
     deltas = metric_deltas(qp2)
-    srr = srr_per_file(smells, qp2, qp1)
-    srr_types = srr_per_type(smells, qp2, qp1)
+    srr = srr_per_file(smells, qp1)
+    srr_types = srr_per_type(smells, qp1)
+    qp2_metrics, qp2_srr = holm_family(
+        system_only(metric_changes(deltas)), system_only(srr_summary(srr))
+    )
+    qp3_quality, qp3_srr = holm_family(compare_quality(deltas), compare_srr(srr))
     tables = {
         "qp1_resultados": system_only(success_rates(occurrences, k)),
         "qp1_indiretas": system_only(indirect_successes(qp1)),
-        "qp2_metricas": system_only(metric_changes(deltas)),
-        "qp2_srr": system_only(srr_summary(srr)),
-        "qp2_srr_tipo": system_only(srr_types),
+        "qp2_metricas": qp2_metrics,
+        "qp2_srr": qp2_srr,
+        "qp2_srr_tipo": srr_type_changes(srr_types[srr_types["condicao"] == SYSTEM]),
         "qp3_sucesso": compare_success(occurrences, k),
-        "qp3_qualidade": compare_quality(deltas, srr),
+        "qp3_qualidade": qp3_quality,
+        "qp3_srr": qp3_srr,
         "qp3_srr_tipo": compare_srr_per_type(srr_types),
     }
     paths = []
@@ -153,14 +162,28 @@ def indirect_successes(qp1: pd.DataFrame) -> pd.DataFrame:
 # QP2
 
 
+def discard_invalid(
+    qp2: pd.DataFrame, smells: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Uma execução cujo estado final não compila ou não passa nos testes conta
+    como refatoração descartada."""
+    qp2, smells = qp2.copy(), smells.copy()
+    invalid = qp2[VALID] != 1
+    for name in NAMES:
+        qp2.loc[invalid, f"{name}_depois"] = qp2.loc[invalid, f"{name}_antes"]
+    runs = qp2.loc[invalid, [*FILE, "run"]].assign(descartada=True)
+    marked = smells.merge(runs, on=[*FILE, "run"], how="left")["descartada"]
+    discarded = marked.notna().to_numpy()
+    smells.loc[discarded, "depois"] = smells.loc[discarded, "antes"]
+    return qp2, smells
+
+
 def metric_deltas(qp2: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    """Por métrica: antes e depois de cada arquivo, como média das execuções
-    válidas."""
-    valid = qp2[qp2[VALID] == 1]
+    """Por métrica: antes e depois de cada arquivo, como média das execuções."""
     result = {}
     for name in NAMES:
         before, after = f"{name}_antes", f"{name}_depois"
-        runs = valid[[*FILE, before, after]].dropna()
+        runs = qp2[[*FILE, before, after]].dropna()
         files = runs.groupby(FILE)[[before, after]].mean().reset_index()
         files.columns = [*FILE, "antes", "depois"]
         files["delta"] = files["depois"] - files["antes"]
@@ -187,15 +210,12 @@ def targets(qp1: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
     return qp1.groupby(keys)["occurrence_id"].nunique().rename("alvos").reset_index()
 
 
-def srr_per_file(
-    smells: pd.DataFrame, qp2: pd.DataFrame, qp1: pd.DataFrame
-) -> pd.DataFrame:
+def srr_per_file(smells: pd.DataFrame, qp1: pd.DataFrame) -> pd.DataFrame:
     """SRR = (smells antes - smells depois) / ocorrências-alvo x 100, contando
     todos os smells dos arquivos medidos: 100% é remover todos os alvos sem
     criar smells."""
     runs = smells.groupby([*FILE, "run"])[["antes", "depois"]].sum().reset_index()
-    valid = qp2.loc[qp2[VALID] == 1, [*FILE, "run"]]
-    runs = runs.merge(valid, on=[*FILE, "run"]).merge(targets(qp1, FILE), on=FILE)
+    runs = runs.merge(targets(qp1, FILE), on=FILE)
     runs["srr"] = (runs["antes"] - runs["depois"]) / runs["alvos"] * 100
     columns = ["antes", "depois", "alvos", "srr"]
     return runs.groupby(FILE)[columns].mean().reset_index()
@@ -216,44 +236,99 @@ def srr_summary(files: pd.DataFrame) -> pd.DataFrame:
                 "smells_depois": group["depois"].sum(),
                 **{
                     c: change[c]
-                    for c in ("p_wilcoxon", "direcao", "cliffs_delta", "magnitude")
+                    for c in (
+                        "p_wilcoxon",
+                        "p_holm",
+                        "direcao",
+                        "cliffs_delta",
+                        "magnitude",
+                    )
                 },
             }
         )
     columns = ["condicao", "arquivos", "alvos", "srr_medio", "srr_mediano"]
-    extra = ["smells_antes", "smells_depois", "p_wilcoxon", "direcao"]
+    extra = ["smells_antes", "smells_depois", "p_wilcoxon", "p_holm", "direcao"]
     return pd.DataFrame(rows, columns=[*columns, *extra, "cliffs_delta", "magnitude"])
 
 
-def srr_per_type(
-    smells: pd.DataFrame, qp2: pd.DataFrame, qp1: pd.DataFrame
-) -> pd.DataFrame:
-    """SRR de cada tipo somando os arquivos. Um tipo sem alvos fica sem SRR, e as
-    contagens mostram os smells dele criados pelas refatorações."""
-    valid = qp2.loc[qp2[VALID] == 1, [*FILE, "run"]]
-    runs = smells.merge(valid, on=[*FILE, "run"])
+def srr_per_type(smells: pd.DataFrame, qp1: pd.DataFrame) -> pd.DataFrame:
+    """SRR de cada tipo em cada arquivo com alvos desse tipo: (smells do tipo
+    antes - depois) / alvos do tipo x 100, com a média das execuções."""
     keys = [*FILE, "tipo"]
-    files = runs.groupby(keys)[["antes", "depois"]].mean().reset_index()
-    files = files.merge(targets(qp1, keys), on=keys, how="left").fillna({"alvos": 0})
-    columns = ["alvos", "antes", "depois"]
-    table = files.groupby(["condicao", "tipo"])[columns].sum().reset_index()
-    table.columns = ["condicao", "tipo", "alvos", "smells_antes", "smells_depois"]
-    reduction = table["smells_antes"] - table["smells_depois"]
-    table["srr_total"] = (reduction / table["alvos"] * 100).where(table["alvos"] > 0)
-    return table
+    files = smells.groupby(keys)[["antes", "depois"]].mean().reset_index()
+    files = files.merge(targets(qp1, keys), on=keys)
+    files["srr"] = (files["antes"] - files["depois"]) / files["alvos"] * 100
+    return files
+
+
+def srr_type_changes(files: pd.DataFrame) -> pd.DataFrame:
+    """QP2 por tipo: antes x depois dos smells do tipo, nos arquivos com alvos
+    dele. Só são testados os tipos com MIN_TESTED arquivos ou mais."""
+    untested = dict.fromkeys(TEST_COLUMNS, nan) | {"direcao": "", "magnitude": ""}
+    rows = []
+    for tipo, group in files.groupby("tipo"):
+        tested = len(group) >= MIN_TESTED
+        change = paired_change(group["antes"], group["depois"]) if tested else untested
+        rows.append(
+            {
+                "tipo": tipo,
+                "arquivos": len(group),
+                "alvos": group["alvos"].sum(),
+                "srr_medio": group["srr"].mean(),
+                "srr_mediano": group["srr"].median(),
+                **{c: change[c] for c in TEST_COLUMNS},
+            }
+        )
+    columns = ["tipo", "arquivos", "alvos", "srr_medio", "srr_mediano"]
+    return _holm_types(pd.DataFrame(rows, columns=[*columns, *TEST_COLUMNS]))
 
 
 # QP3
 
 
-def compare_srr_per_type(per_type: pd.DataFrame) -> pd.DataFrame:
-    """O SRR por tipo das duas condições lado a lado."""
-    columns = ["alvos", "smells_antes", "smells_depois", "srr_total"]
-    wide = per_type.pivot(index="tipo", columns="condicao", values=columns)
-    wide.columns = [f"{condition}_{column}" for column, condition in wide.columns]
-    ordered = [f"{c}_{column}" for c in (SYSTEM, BASELINE) for column in columns]
-    table = wide.reindex(columns=ordered).reset_index()
-    table["diferenca"] = table[f"{SYSTEM}_srr_total"] - table[f"{BASELINE}_srr_total"]
+def compare_srr_per_type(files: pd.DataFrame) -> pd.DataFrame:
+    """QP3 por tipo: a SRR do tipo nas duas condições, arquivo a arquivo, nos
+    arquivos com alvos dele. Só são testados os tipos com MIN_TESTED arquivos ou
+    mais."""
+    sides = [
+        f"{c}_{name}"
+        for c in (SYSTEM, BASELINE)
+        for name in ("srr_medio", "srr_mediano")
+    ]
+    columns = ["tipo", "arquivos", "alvos", *sides, *TEST_COLUMNS]
+    pairs = _pairs(files, ["projeto", "arquivo", "tipo"], ["srr", "alvos"])
+    if pairs is None:
+        return pd.DataFrame(columns=columns)
+    rows = []
+    for tipo, group in pairs.groupby("tipo"):
+        ours, theirs = group["srr_ma"], group["srr_oc"]
+        diff = ours - theirs
+        tested = len(group) >= MIN_TESTED
+        delta = cliffs_delta(diff) if tested else nan
+        rows.append(
+            {
+                "tipo": tipo,
+                "arquivos": len(group),
+                "alvos": group["alvos_ma"].sum(),
+                f"{SYSTEM}_srr_medio": ours.mean(),
+                f"{SYSTEM}_srr_mediano": ours.median(),
+                f"{BASELINE}_srr_medio": theirs.mean(),
+                f"{BASELINE}_srr_mediano": theirs.median(),
+                "p_wilcoxon": _wilcoxon(diff) if tested else nan,
+                "p_holm": nan,
+                "direcao": _side(diff, "multiagente menor", "multiagente maior"),
+                "cliffs_delta": delta,
+                "magnitude": magnitude(delta),
+            }
+        )
+    return _holm_types(pd.DataFrame(rows, columns=columns))
+
+
+def _holm_types(table: pd.DataFrame) -> pd.DataFrame:
+    """Holm entre os tipos testados. A direção só fica com o p ajustado
+    significativo, e os tipos não testados ficam sem direção."""
+    (table,) = holm_family(table)
+    table["direcao"] = table["direcao"].where(table["p_wilcoxon"].notna(), "")
     return table
 
 
@@ -265,9 +340,10 @@ def compare_success(occ: pd.DataFrame, k: int) -> pd.DataFrame:
     for tipo, group in occ.groupby("tipo"):
         rows += _success_rows(tipo, group, metrics, MIN_TESTED)
     table = pd.DataFrame(rows, columns=SUCCESS_COLUMNS)
+    tested = table["p_wilcoxon"].fillna(table["p_mcnemar"])
     for metric in metrics:
         per_type = (table["tipo"] != "todos") & (table["metrica"] == metric)
-        table.loc[per_type, "p_holm"] = holm(table.loc[per_type, "p"])
+        table.loc[per_type, "p_holm"] = holm(tested[per_type])
     return table
 
 
@@ -279,12 +355,14 @@ def _success_rows(tipo: str, occ: pd.DataFrame, metrics: list[str], min_pairs: i
     for metric in metrics:
         ours, theirs = pairs[f"{metric}_ma"], pairs[f"{metric}_oc"]
         both = ours.notna() & theirs.notna()
-        test, p = "", nan
+        p_wilcoxon = p_mcnemar = delta = nan
         if both.sum() >= min_pairs:
             x, y = ours[both], theirs[both]
-            binary = metric != "pass@1" and set(x) | set(y) <= {0.0, 1.0}
-            test = "McNemar" if binary else "Wilcoxon"
-            p = mcnemar(x, y) if binary else _wilcoxon(x - y)
+            delta = cliffs_delta(x - y)
+            if metric != "pass@1" and set(x) | set(y) <= {0.0, 1.0}:
+                p_mcnemar = mcnemar(x, y)
+            else:
+                p_wilcoxon = _wilcoxon(x - y)
         rows.append(
             {
                 "tipo": tipo,
@@ -293,21 +371,62 @@ def _success_rows(tipo: str, occ: pd.DataFrame, metrics: list[str], min_pairs: i
                 "multiagente": ours.mean(),
                 "opencode": theirs.mean(),
                 "diferenca": ours.mean() - theirs.mean(),
-                "teste": test,
-                "p": p,
+                "p_wilcoxon": p_wilcoxon,
+                "p_mcnemar": p_mcnemar,
                 "p_holm": nan,
+                "cliffs_delta": delta,
+                "magnitude": magnitude(delta),
             }
         )
     return rows
 
 
-def compare_quality(deltas: dict[str, pd.DataFrame], srr: pd.DataFrame) -> pd.DataFrame:
-    """Compara, arquivo a arquivo, a variação de cada métrica (e o SRR) nas duas
+def compare_srr(srr: pd.DataFrame) -> pd.DataFrame:
+    columns = ["alvos", "antes", "depois", "srr"]
+    sides = [
+        f"{c}_{name}"
+        for c in (SYSTEM, BASELINE)
+        for name in (
+            "alvos",
+            "srr_medio",
+            "srr_mediano",
+            "smells_antes",
+            "smells_depois",
+        )
+    ]
+    test = ["p_wilcoxon", "p_holm", "direcao", "cliffs_delta", "magnitude"]
+    header = ["arquivos", "arquivos_fora", *sides, *test]
+    pairs = _pairs(srr, ["projeto", "arquivo"], columns)
+    if pairs is None:
+        return pd.DataFrame(columns=header)
+    row = {
+        "arquivos": len(pairs),
+        "arquivos_fora": srr.groupby(["projeto", "arquivo"]).ngroups - len(pairs),
+    }
+    for condition, suffix in ((SYSTEM, "_ma"), (BASELINE, "_oc")):
+        row[f"{condition}_alvos"] = pairs[f"alvos{suffix}"].sum()
+        row[f"{condition}_srr_medio"] = pairs[f"srr{suffix}"].mean()
+        row[f"{condition}_srr_mediano"] = pairs[f"srr{suffix}"].median()
+        row[f"{condition}_smells_antes"] = pairs[f"antes{suffix}"].sum()
+        row[f"{condition}_smells_depois"] = pairs[f"depois{suffix}"].sum()
+    diff = pairs["srr_ma"] - pairs["srr_oc"]
+    delta = cliffs_delta(diff)
+    row |= {
+        "p_wilcoxon": _wilcoxon(diff),
+        "p_holm": nan,
+        "direcao": _side(diff, "multiagente menor", "multiagente maior"),
+        "cliffs_delta": delta,
+        "magnitude": magnitude(delta),
+    }
+    return pd.DataFrame([row], columns=header)
+
+
+def compare_quality(deltas: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """Compara, arquivo a arquivo, a variação de cada métrica nas duas
     condições."""
     values = {
         name: files.rename(columns={"delta": "valor"}) for name, files in deltas.items()
     }
-    values["srr"] = srr.rename(columns={"srr": "valor"})
     rows = []
     for name, files in values.items():
         pairs = _pairs(files, ["projeto", "arquivo"], ["valor"])
@@ -327,7 +446,8 @@ def compare_quality(deltas: dict[str, pd.DataFrame], srr: pd.DataFrame) -> pd.Da
                 "opencode_medio": theirs.mean(),
                 "opencode_mediano": theirs.median(),
                 "p_wilcoxon": _wilcoxon(diff),
-                "direcao": _direction(diff, "multiagente menor", "multiagente maior"),
+                "p_holm": nan,
+                "direcao": _side(diff, "multiagente menor", "multiagente maior"),
                 "cliffs_delta": delta,
                 "magnitude": magnitude(delta),
             }
@@ -335,9 +455,23 @@ def compare_quality(deltas: dict[str, pd.DataFrame], srr: pd.DataFrame) -> pd.Da
     columns = ["metrica", "arquivos", "arquivos_fora"]
     columns += ["multiagente_medio", "multiagente_mediano"]
     columns += ["opencode_medio", "opencode_mediano"]
-    return pd.DataFrame(
-        rows, columns=[*columns, "p_wilcoxon", "direcao", "cliffs_delta", "magnitude"]
-    )
+    columns += ["p_wilcoxon", "p_holm", "direcao", "cliffs_delta", "magnitude"]
+    return pd.DataFrame(rows, columns=columns)
+
+
+def holm_family(*tables: pd.DataFrame) -> list[pd.DataFrame]:
+    """Holm entre todos os testes de Wilcoxon das tabelas, que respondem à mesma
+    QP (as 6 métricas e o SRR). A direção só fica quando o p ajustado é
+    significativo."""
+    adjusted = holm(pd.concat([t["p_wilcoxon"] for t in tables], ignore_index=True))
+    result, start = [], 0
+    for table in tables:
+        table = table.copy()
+        table["p_holm"] = adjusted.iloc[start : start + len(table)].to_numpy()
+        table["direcao"] = table["direcao"].where(table["p_holm"] < ALPHA, "nenhuma")
+        result.append(table)
+        start += len(table)
+    return result
 
 
 # Testes estatísticos
@@ -348,16 +482,14 @@ CHANGE_COLUMNS = [
     "media_depois",
     "delta_medio",
     "delta_mediano",
-    "p_wilcoxon",
-    "direcao",
-    "cliffs_delta",
-    "magnitude",
+    *TEST_COLUMNS,
 ]
 
 
 def paired_change(before: pd.Series, after: pd.Series) -> dict:
-    """Antes x depois dos mesmos arquivos: Wilcoxon pareado (bilateral), a
-    direção e o Cliff's delta dentro dos pares."""
+    """Antes x depois dos mesmos arquivos: Wilcoxon pareado (bilateral), o lado
+    da mudança e o Cliff's delta dentro dos pares. O p_holm e a direção final
+    vêm do holm_family."""
     diff = after - before
     delta = cliffs_delta(diff)
     return {
@@ -367,7 +499,8 @@ def paired_change(before: pd.Series, after: pd.Series) -> dict:
         "delta_medio": diff.mean(),
         "delta_mediano": diff.median(),
         "p_wilcoxon": _wilcoxon(diff),
-        "direcao": _direction(diff, "diminui", "aumenta"),
+        "p_holm": nan,
+        "direcao": _side(diff, "diminui", "aumenta"),
         "cliffs_delta": delta,
         "magnitude": magnitude(delta),
     }
@@ -423,11 +556,10 @@ def _wilcoxon(diff: pd.Series, alternative: str = "two-sided") -> float:
         return nan
 
 
-def _direction(diff: pd.Series, lower: str, higher: str) -> str:
-    """Só há direção com o Wilcoxon bilateral significativo; ela é a do teste
-    unilateral de menor p. Dois unilaterais a α cada equivaleriam a 2α."""
-    if not _wilcoxon(diff) < ALPHA:
-        return "nenhuma"
+def _side(diff: pd.Series, lower: str, higher: str) -> str:
+    """O lado da mudança: o do teste unilateral de menor p. Ele só vira a
+    direção quando o p ajustado é significativo; dois unilaterais a α cada
+    equivaleriam a 2α."""
     return lower if _wilcoxon(diff, "less") < _wilcoxon(diff, "greater") else higher
 
 
