@@ -101,8 +101,8 @@ def test_find_definition_in_another_module(tools):
 
 
 def test_simultaneous_lookups_do_not_break_jedi():
-    """Chamadas de ferramenta em paralelo, como as que o modelo pede na mesma
-    resposta: sem a trava, o canal do Jedi mistura as mensagens."""
+    """Parallel tool calls, like those that the model requests in one response:
+    without the lock, Jedi's channel mixes up the messages."""
     context = context_tools.CodeContext(PROJECT)
     calls = [
         lambda: context.find_definition("Order"),

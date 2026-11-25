@@ -1,4 +1,4 @@
-# Arquivo com code smells propositais, usado pelos testes do detector.
+# File with deliberate code smells, used by the detector's tests.
 
 
 def process(a, b, c, d, e, f, g):

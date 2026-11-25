@@ -1,4 +1,4 @@
-"""LongStatementAgent: divide o comando longo com variáveis explicativas."""
+"""LongStatementAgent: splits the long statement with explaining variables."""
 
 from smellhive.agents.prompts import Example, SmellPrompt
 from smellhive.agents.smell_agent import SmellAgent

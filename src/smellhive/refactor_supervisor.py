@@ -1,5 +1,5 @@
-"""RefactorSupervisor: ordem das ocorrências, agente de cada tipo de smell e
-acompanhamento das ocorrências pendentes depois de cada refatoração.
+"""RefactorSupervisor: order of the occurrences, agent of each smell type and
+tracking of the pending occurrences after each refactoring.
 """
 
 import ast
@@ -40,13 +40,13 @@ AGENTS: dict[SmellType, type[SmellAgent]] = {
     "Missing default": MissingDefaultAgent,
 }
 
-# Resolvidos com extração de método, que move código para funções novas.
+# Resolved with Extract Method, which moves code to new functions.
 LAST: tuple[SmellType, ...] = ("Long method", "Complex method")
 
 
 class TrackedOccurrence(BaseModel):
-    original: Occurrence  # da detecção inicial: id e linha dos registros
-    current: Occurrence  # a mesma ocorrência na detecção mais recente
+    original: Occurrence  # from the initial detection: id and line of the records
+    current: Occurrence  # the same occurrence in the most recent detection
 
 
 def make_agent(
@@ -56,13 +56,13 @@ def make_agent(
 
 
 def processing_order(occurrences: list[Occurrence]) -> list[Occurrence]:
-    """Smells locais primeiro e, por último, Long method e Complex method; em
-    cada grupo, na ordem das linhas."""
+    """Local smells first and, last, Long method and Complex method; in each group,
+    in line order."""
     return sorted(occurrences, key=lambda o: (o.smell_type in LAST, o.line_start or 0))
 
 
 def line_mapper(before: str, after: str) -> Callable[[int], int]:
-    """Para cada linha do texto antigo, a linha correspondente no novo."""
+    """For each line of the old text, the corresponding line in the new one."""
     old, new = before.splitlines(), after.splitlines()
     blocks = difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes()
 
@@ -72,7 +72,7 @@ def line_mapper(before: str, after: str) -> Callable[[int], int]:
             if i1 <= i < i2:
                 if tag == "equal":
                     return j1 + i - i1 + 1
-                return min(j1 + i - i1, max(j2 - 1, j1)) + 1  # trecho alterado
+                return min(j1 + i - i1, max(j2 - 1, j1)) + 1  # changed block
         return line + len(new) - len(old)
 
     return new_line
@@ -81,8 +81,8 @@ def line_mapper(before: str, after: str) -> Callable[[int], int]:
 def renamed_functions(
     before: str, after: str, new_line: Callable[[int], int]
 ) -> dict[str, str]:
-    """Funções renomeadas (Long identifier): o def antigo, levado ao texto novo
-    pelo diff, cai num def de outro nome, e o nome antigo sumiu."""
+    """Renamed functions (Long identifier): the old def, mapped to the new text by
+    the diff, lands on a def with another name, and the old name is gone."""
     old, new = _definitions(before), _definitions(after)
     renames = {}
     for line, name in old.items():
@@ -102,7 +102,7 @@ def follow(
     new_line: Callable[[int], int],
     renames: dict[str, str] | None = None,
 ) -> tuple[list[TrackedOccurrence], list[TrackedOccurrence]]:
-    """Reencontra as ocorrências pendentes na nova detecção."""
+    """Find the pending occurrences again in the new detection."""
     renames = renames or {}
 
     def key(o: Occurrence) -> tuple[str, str, str, str]:
@@ -131,7 +131,7 @@ def follow(
 
 
 def _definitions(text: str) -> dict[int, str]:
-    """Linha e nome de cada função e método do texto."""
+    """Line and name of each function and method of the text."""
     try:
         tree = ast.parse(text)
     except SyntaxError:

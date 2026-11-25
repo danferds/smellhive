@@ -1,7 +1,7 @@
-"""Validação de uma tentativa: Sintaxe ∧ SmellRemovido ∧ Testes.
+"""Validation of an attempt: Syntax ∧ SmellRemoved ∧ Tests.
 
-Os três critérios são registrados separadamente. As mensagens de erro vão para
-o agente na tentativa seguinte.
+The three criteria are recorded separately. The error messages go to the agent in
+the next attempt.
 """
 
 from dataclasses import dataclass, field
@@ -35,7 +35,7 @@ class ValidationResult:
 
 
 def check_syntax(repo_root: str | Path, files: list[str]) -> str | None:
-    """SyntaxCheck: compila os arquivos Python alterados, sem executá-los."""
+    """SyntaxCheck: compile the changed Python files, without running them."""
     errors = []
     for file in files:
         if not file.endswith(".py"):

@@ -1,6 +1,6 @@
-"""Baixa o DPy do Zenodo e instala o executável em tools/DPy/.
+"""Downloads DPy from Zenodo and installs the executable in tools/DPy/.
 
-Uso: uv run scripts/install_dpy.py
+Usage: uv run scripts/install_dpy.py
 """
 
 import io
@@ -21,7 +21,7 @@ DEST = Path(__file__).resolve().parents[1] / "tools" / "DPy"
 
 def main() -> None:
     inner_name = INNER_ZIPS[platform.system()]
-    print(f"Baixando {URL} (~108 MB)...")
+    print(f"Downloading {URL} (~108 MB)...")
     with urllib.request.urlopen(URL) as resp:
         package = zipfile.ZipFile(io.BytesIO(resp.read()))
 
@@ -34,9 +34,9 @@ def main() -> None:
         exe = DEST / name
         exe.write_bytes(inner.read(member))
         exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
-        print(f"DPy instalado em {exe}")
+        print(f"DPy installed at {exe}")
         return
-    raise RuntimeError(f"Executável não encontrado em {inner_name}")
+    raise RuntimeError(f"Executable not found in {inner_name}")
 
 
 if __name__ == "__main__":

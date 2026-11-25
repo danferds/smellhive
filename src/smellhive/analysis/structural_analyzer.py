@@ -1,4 +1,4 @@
-"""StructuralAnalyzer: estrutura do arquivo alvo e sua posição no projeto (AST)."""
+"""StructuralAnalyzer: target file's structure and its place in the project (AST)."""
 
 import ast
 from pathlib import Path
@@ -34,7 +34,7 @@ class ModuleOutline(BaseModel):
         return next((s for s in self.symbols if s.name == name), None)
 
     def symbol_at(self, line: int) -> Symbol | None:
-        """Função ou método mais interno que contém a linha."""
+        """Innermost function or method that contains the line."""
         containing = [
             s
             for s in self.symbols
@@ -58,7 +58,7 @@ class ModuleOutline(BaseModel):
 class ProjectStructure(BaseModel):
     target_file: str
     outline: ModuleOutline
-    importers: list[str]  # arquivos que importam o alvo diretamente
+    importers: list[str]  # files that import the target directly
     related_tests: list[str]
 
 
@@ -90,7 +90,7 @@ def outline_module(repo_root: str | Path, file: str | Path) -> ModuleOutline:
 
 
 def find_definition(tree: ast.Module, name: str) -> ast.AST | None:
-    """Localiza uma função, método ou classe pelo nome qualificado."""
+    """Find a function, method or class by its qualified name."""
     body = tree.body
     node = None
     for part in name.split("."):
@@ -138,7 +138,7 @@ def _symbol(node, prefix, kind, signature, calls=()) -> Symbol:
 
 
 def _calls(function: FunctionNode) -> list[str]:
-    """Nomes chamados no corpo da função, sem entrar em funções aninhadas."""
+    """Names called in the function body, without going into nested functions."""
     calls = []
     pending = list(function.body)
     while pending:

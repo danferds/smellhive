@@ -24,10 +24,10 @@ def test_worktree_starts_from_repo_head_and_is_removed(smelly_repo):
 
 def test_python_files_generated_by_the_install_are_copied(smelly_repo):
     (smelly_repo / ".gitignore").write_text("_version.py\nbuild/\n")
-    git_commit(smelly_repo, "ignora os gerados")
+    git_commit(smelly_repo, "ignore the generated files")
     (smelly_repo / "orders" / "_version.py").write_text("VERSION = '1.0'\n")
     (smelly_repo / "build").mkdir()
-    (smelly_repo / "build" / "gerado.py").write_text("X = 1\n")
+    (smelly_repo / "build" / "generated.py").write_text("X = 1\n")
 
     with WorkspaceManager.create(smelly_repo, SERVICE) as ws:
         version = ws.path / "orders" / "_version.py"
@@ -56,12 +56,12 @@ def test_commit_and_diff_do_not_touch_original_repo(workspace, smelly_repo):
 def test_restore_discards_changes_and_new_files(workspace):
     target = workspace.path / SERVICE
     before = target.read_bytes()
-    target.write_text("quebrado(", "utf-8")
-    (workspace.path / "orders" / "novo.py").write_text("X = 1\n", "utf-8")
+    target.write_text("broken(", "utf-8")
+    (workspace.path / "orders" / "new.py").write_text("X = 1\n", "utf-8")
 
     workspace.restore()
     assert target.read_bytes() == before
-    assert not (workspace.path / "orders" / "novo.py").exists()
+    assert not (workspace.path / "orders" / "new.py").exists()
     assert workspace.changed_files() == []
 
 
@@ -69,13 +69,13 @@ def test_pristine_suspends_uncommitted_changes(workspace):
     target = workspace.path / SERVICE
     before = target.read_bytes()
     target.write_bytes(before + b"\nX = 1\n")
-    (workspace.path / "novo.py").write_text("Y = 2\n", "utf-8")
+    (workspace.path / "new.py").write_text("Y = 2\n", "utf-8")
 
     with workspace.pristine():
         assert target.read_bytes() == before
-        assert not (workspace.path / "novo.py").exists()
+        assert not (workspace.path / "new.py").exists()
     assert target.read_bytes() == before + b"\nX = 1\n"
-    assert (workspace.path / "novo.py").exists()
+    assert (workspace.path / "new.py").exists()
 
 
 def _branches(repo):
@@ -123,7 +123,7 @@ def test_branch_keeps_the_refactoring_after_removal(smelly_repo):
         text=True,
     ).stdout
     assert "weight * 2.75 + 10" in refactored
-    # o checkout do usuário continua no mesmo branch e com o código original
+    # the user's checkout stays on the same branch and with the original code
     after = subprocess.run(
         ["git", "branch", "--show-current"],
         cwd=smelly_repo,
@@ -136,13 +136,13 @@ def test_branch_keeps_the_refactoring_after_removal(smelly_repo):
 
 def test_uncommitted_python_files_are_listed(smelly_repo):
     assert uncommitted_python(smelly_repo) == []
-    (smelly_repo / SERVICE).write_text("# mudou\n", encoding="utf-8")
-    (smelly_repo / "orders" / "novo.py").write_text("X = 1\n", encoding="utf-8")
-    (smelly_repo / "NOTAS.md").write_text("só texto\n", encoding="utf-8")
-    git(smelly_repo, "mv", "orders/models.py", "orders/modelos.py")
+    (smelly_repo / SERVICE).write_text("# changed\n", encoding="utf-8")
+    (smelly_repo / "orders" / "new.py").write_text("X = 1\n", encoding="utf-8")
+    (smelly_repo / "NOTES.md").write_text("only text\n", encoding="utf-8")
+    git(smelly_repo, "mv", "orders/models.py", "orders/entities.py")
 
     assert uncommitted_python(smelly_repo) == [
-        "orders/modelos.py",
-        "orders/novo.py",
+        "orders/entities.py",
+        "orders/new.py",
         SERVICE,
     ]

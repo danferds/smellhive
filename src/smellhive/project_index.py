@@ -1,5 +1,5 @@
-"""Arquivos Python de um projeto, o grafo de imports entre eles e os testes
-relacionados a cada arquivo."""
+"""Python files of a project, the import graph between them and the tests related
+to each file."""
 
 import ast
 from collections import defaultdict
@@ -11,16 +11,16 @@ SKIP_DIRS = {".git", ".venv", "venv", "env", "build", "dist", "node_modules"}
 def find_related_tests(
     project_root: str | Path, modified_files: list[str | Path]
 ) -> list[Path]:
-    """Retorna os arquivos de teste afetados pelos arquivos modificados.
+    """Return the test files affected by the modified files.
 
-    Um arquivo é afetado se foi modificado ou se importa, direta ou
-    indiretamente, um arquivo modificado.
+    A file is affected if it was modified or if it imports a modified file,
+    directly or indirectly.
     """
     return TestIndex(project_root).related(modified_files)
 
 
 class TestIndex:
-    """O grafo de imports do projeto para achar os testes relacionados de muitos arquivos."""
+    """The project's import graph, to find the related tests of many files."""
 
     __test__ = False
 
@@ -62,7 +62,7 @@ def tested_stem(test_file: Path) -> str:
 
 
 def importers(root: Path, sources: list[Path]) -> dict[Path, set[Path]]:
-    """Mapeia cada arquivo para os arquivos que o importam diretamente."""
+    """Map each file to the files that import it directly."""
     by_module = defaultdict(set)
     for file in sources:
         for name in module_names(root, file):
@@ -79,8 +79,8 @@ def importers(root: Path, sources: list[Path]) -> dict[Path, set[Path]]:
 
 
 def dependents(root: Path, sources: list[Path], modified: set[Path]) -> set[Path]:
-    """Arquivos modificados mais todos os que os importam, direta ou
-    indiretamente."""
+    """The modified files plus all the files that import them, directly or
+    indirectly."""
     return _closure(importers(root, sources), modified)
 
 
@@ -94,7 +94,7 @@ def _closure(reverse: dict[Path, set[Path]], modified: set[Path]) -> set[Path]:
 
 
 def module_names(root: Path, file: Path) -> set[str]:
-    """Nomes pelos quais o arquivo pode ser importado."""
+    """Names by which the file can be imported."""
     parts = list(file.relative_to(root).with_suffix("").parts)
     if parts[-1] == "__init__":
         parts = parts[:-1]

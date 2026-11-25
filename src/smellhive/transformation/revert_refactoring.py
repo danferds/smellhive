@@ -1,14 +1,14 @@
-"""RevertRefactoring: desfaz uma tentativa que falhou.
+"""RevertRefactoring: undoes a failed attempt.
 
-O worktree volta ao último commit, ou seja, ao código original com as
-ocorrências já resolvidas nesta execução.
+The worktree goes back to the last commit, that is, to the original code with the
+occurrences already resolved in this run.
 """
 
 from smellhive.workspace_manager import WorkspaceManager
 
 
 def revert_refactoring(workspace: WorkspaceManager) -> list[str]:
-    """Restaura o worktree e retorna os arquivos que foram desfeitos."""
+    """Restore the worktree and return the files that were reverted."""
     reverted = workspace.changed_files()
     workspace.restore()
     return reverted

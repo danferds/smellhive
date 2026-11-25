@@ -1,4 +1,4 @@
-"""MissingDefaultAgent: acrescenta ao match o caso padrão (case _)."""
+"""MissingDefaultAgent: adds the default case (case _) to the match."""
 
 from smellhive.agents.prompts import Example, SmellPrompt
 from smellhive.agents.smell_agent import SmellAgent

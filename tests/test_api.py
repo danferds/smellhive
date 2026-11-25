@@ -218,7 +218,7 @@ def test_analysis_shows_the_code_the_smells_and_the_tests(smelly_repo):
     body = {"repo_path": str(smelly_repo), "target_file": SERVICE}
     with TestClient(create_app(FakeRunner())) as client:
         analysis = client.post("/analysis", json=body).json()
-    assert analysis["source"].startswith("# Projeto de exemplo")
+    assert analysis["source"].startswith("# Sample project")
     assert TEN in {o["occurrence_id"] for o in analysis["occurrences"]}
     assert analysis["tests"]["files"] == [
         "tests/test_checkout.py",

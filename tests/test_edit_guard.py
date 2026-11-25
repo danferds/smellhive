@@ -5,7 +5,7 @@ import pytest
 
 
 def test_total():
-    """Soma dos itens."""
+    """Sum of the items."""
     assert total([1, 2]) == 3
     with pytest.raises(ValueError):
         total(None)
@@ -27,13 +27,13 @@ def test_same_code_is_fine():
 
 def test_changing_calls_and_docstring_is_fine():
     after = BEFORE.replace("total([1, 2])", "total(Items([1, 2]))").replace(
-        "Soma dos itens.", "Soma."
+        "Sum of the items.", "Sum."
     )
     assert check(after) == []
 
 
 def test_removed_or_renamed_test():
-    assert check(BEFORE.replace("def test_empty", "def test_vazio")) == [
+    assert check(BEFORE.replace("def test_empty", "def test_nothing")) == [
         "test TestReport.test_empty was removed or renamed"
     ]
 

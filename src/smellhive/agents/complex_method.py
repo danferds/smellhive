@@ -1,4 +1,4 @@
-"""ComplexMethodAgent: extrai decisões para funções novas (Extract Method)."""
+"""ComplexMethodAgent: extracts decisions into new functions (Extract Method)."""
 
 from smellhive.agents.prompts import Example, SmellPrompt
 from smellhive.agents.smell_agent import SmellAgent

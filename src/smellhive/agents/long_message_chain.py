@@ -1,4 +1,4 @@
-"""LongMessageChainAgent: encurta a cadeia de acessos (Hide Delegate)."""
+"""LongMessageChainAgent: shortens the chain of accesses (Hide Delegate)."""
 
 from smellhive.agents.prompts import Example, SmellPrompt
 from smellhive.agents.smell_agent import SmellAgent

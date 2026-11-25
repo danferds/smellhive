@@ -1,5 +1,5 @@
-"""Testes com o LLM configurado no .env. Gastam tokens, então só rodam com
-`uv run pytest -m llm` (com -s, mostram as tentativas)."""
+"""Tests with the LLM set in .env. They spend tokens, so they only run with
+`uv run pytest -m llm` (with -s, they show the attempts)."""
 
 import os
 import sys
@@ -17,8 +17,8 @@ from smellhive.run_output import RunOutput, patch_name
 
 pytestmark = [
     pytest.mark.llm,
-    pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado"),
-    pytest.mark.skipif(not os.getenv("LLM_MODEL"), reason="LLM não configurado"),
+    pytest.mark.skipif(not dpy_path().exists(), reason="DPy not installed"),
+    pytest.mark.skipif(not os.getenv("LLM_MODEL"), reason="LLM not configured"),
 ]
 
 SAMPLE_OCCURRENCES = [

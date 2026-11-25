@@ -1,4 +1,4 @@
-"""EmptyCatchAgent: torna explícito o tratamento do erro ignorado no except."""
+"""EmptyCatchAgent: makes explicit the handling of the error ignored in the except."""
 
 from smellhive.agents.prompts import Example, SmellPrompt
 from smellhive.agents.smell_agent import SmellAgent

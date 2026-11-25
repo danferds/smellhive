@@ -10,5 +10,5 @@ def test_total_with_discount():
 
 
 def test_known_bug():
-    # Falha que já existia antes de qualquer refatoração.
+    # Failure that already existed before any refactoring.
     assert total([]) == 1

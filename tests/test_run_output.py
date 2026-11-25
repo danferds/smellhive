@@ -64,7 +64,7 @@ def test_outcomes_are_appended_and_reset_clears_old_results(tmp_path):
     assert output.attempts_path.read_text("utf-8") == attempt.to_json_line() + "\n"
     assert (output.diffs_dir / "Magic number_shipping_cost_32_10.patch").exists()
     saved = RunSummary.model_validate_json(output.summary_path.read_text("utf-8"))
-    assert saved.status == "incomplete"  # até a execução terminar
+    assert saved.status == "incomplete"  # until the run ends
 
     output.reset()
     assert not output.outcomes_path.exists()

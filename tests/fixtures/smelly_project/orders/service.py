@@ -1,4 +1,4 @@
-# Projeto de exemplo: cada função tem um implementation smell proposital.
+# Sample project: each function has a deliberate implementation smell.
 
 FREE_SHIPPING_MIN = 200.0
 VIP_DISCOUNT = 0.1
@@ -43,11 +43,11 @@ def parse_quantity(text):
 def status_label(status):
     match status:
         case "new":
-            return "Novo"
+            return "New"
         case "paid":
-            return "Pago"
+            return "Paid"
         case "shipped":
-            return "Enviado"
+            return "Shipped"
 
 
 def has_free_shipping(order):
@@ -68,7 +68,7 @@ def customer_region(order):
 
 
 def format_summary(order):
-    return f"Pedido {order.order_id} de {order.customer.name}: {len(order.items)} itens, total {order.total:.2f} {order.currency}"
+    return f"Order {order.order_id} for {order.customer.name}: {len(order.items)} items, total {order.total:.2f} {order.currency}"
 
 
 def discount_rate(order, coupon=None):

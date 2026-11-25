@@ -31,7 +31,7 @@ def test_method_extraction_smells_come_last():
 
 
 def test_line_mapper_follows_inserted_and_removed_lines():
-    new_line = line_mapper("a\nb\nc\nd\n", "a\nNEW\nb\nd\n")  # insere NEW, tira c
+    new_line = line_mapper("a\nb\nc\nd\n", "a\nNEW\nb\nd\n")  # inserts NEW, drops c
     assert [new_line(n) for n in (1, 2, 3, 4)] == [1, 3, 4, 4]
 
 

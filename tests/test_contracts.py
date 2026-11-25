@@ -88,11 +88,11 @@ def test_unresolved_outcome_requires_all_attempts():
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"attempt_reasons": [None]},  # menos motivos que tentativas
-        {"attempt_reasons": ["tests_failed", "tests_failed"]},  # última falhou
+        {"attempt_reasons": [None]},  # fewer reasons than attempts
+        {"attempt_reasons": ["tests_failed", "tests_failed"]},  # the last one failed
         {"reason": "tests_failed"},
         {"attempts": MAX_ATTEMPTS + 1},
-        {"smell_type": "LongMethod"},  # nomes são os do DPy
+        {"smell_type": "LongMethod"},  # the names are DPy's
         {"status": "skipped"},
     ],
 )
@@ -103,9 +103,9 @@ def test_inconsistent_outcomes_are_rejected(overrides):
 
 def test_refactoring_output_requires_a_plan_and_an_edit():
     data = {
-        "plan": "trocar 42 por N",
+        "plan": "replace 42 with N",
         "edits": [{"file": "a.py", "old_code": "x = 42", "new_code": "x = N"}],
-        "justification": "constante nomeada",
+        "justification": "named constant",
     }
     assert RefactoringOutput.model_validate(data).edits[0].new_code == "x = N"
     with pytest.raises(ValidationError):
@@ -123,20 +123,20 @@ def test_edits_sent_as_text_are_converted_back():
 
 
 def test_justification_inside_the_edits_text_is_recovered():
-    text = json.dumps(EDITS, indent=2) + ',\n  "justification": "constante"\n}'
+    text = json.dumps(EDITS, indent=2) + ',\n  "justification": "constant"\n}'
     output = RefactoringOutput.model_validate({"plan": "p", "edits": text})
     assert output.edits[0].old_code == "x = 42"
-    assert output.justification == "constante"
+    assert output.justification == "constant"
 
 
 def test_edits_text_that_is_not_json_is_rejected():
     with pytest.raises(ValidationError):
         RefactoringOutput.model_validate(
-            {"plan": "p", "edits": "troque 42 por N", "justification": "j"}
+            {"plan": "p", "edits": "replace 42 with N", "justification": "j"}
         )
 
 
 def test_plan_comes_before_the_edits_in_the_schema():
-    # o modelo gera os campos nessa ordem: raciocina antes de editar
+    # the model generates the fields in this order: it reasons before editing
     fields = list(RefactoringOutput.model_json_schema()["properties"])
     assert fields == ["plan", "edits", "justification"]

@@ -1,7 +1,7 @@
-"""CodeContextTools: ferramentas de leitura de código usadas pelos agentes.
+"""CodeContextTools: code reading tools used by the agents.
 
-Só leem arquivos dentro do repositório. As descrições e respostas ficam em
-inglês porque vão para o prompt do LLM.
+They only read files inside the repository. Their descriptions and answers go
+into the LLM's prompt.
 """
 
 import ast
@@ -99,7 +99,7 @@ class CodeContext:
     def _references(
         self, path: Path, file: str, name: str, line: int | None
     ) -> list[tuple[Path | None, int, bool]]:
-        """Onde o nome é usado: (módulo, linha, se é a definição)."""
+        """Where the name is used: (module, line, whether it is the definition)."""
         qualifier, _, short = name.rpartition(".")
         script = jedi.Script(path=path, project=self.project)
         definitions = [
@@ -186,7 +186,7 @@ class CodeContext:
         return path
 
     def _in_repository(self, module_path: Path | None) -> Path | None:
-        """O módulo, se for um arquivo do repositório."""
+        """The module, if it is a file of the repository."""
         if module_path is None:
             return None
         module = Path(module_path).resolve()
@@ -218,13 +218,13 @@ def make_context_tools(repo_root: str | Path) -> list[BaseTool]:
 
 
 def number_lines(lines: list[str], numbers: Iterable[int]) -> str:
-    """Linhas no formato mostrado ao agente: '  32 | código'."""
+    """Lines in the format shown to the agent: '  32 | code'."""
     return "\n".join(f"{n:>4} | {lines[n - 1]}" for n in numbers)
 
 
 def _check_name(name: str) -> None:
-    """Recusa um valor no lugar do nome, como find_references(name='35.0'), com
-    uma resposta que não convida a repetir a chamada."""
+    """Reject a value in place of the name, as in find_references(name='35.0'), with
+    an answer that does not invite the agent to repeat the call."""
     if not all(part.isidentifier() for part in name.split(".")):
         raise ToolException(
             f"'{name}' is not a name. This tool looks up identifiers (variables, "

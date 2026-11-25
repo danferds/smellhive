@@ -1,4 +1,4 @@
-"""SmellRecheck: roda o DPy de novo no arquivo alvo depois da refatoração."""
+"""SmellRecheck: runs DPy again on the target file after the refactoring."""
 
 import re
 from collections import Counter
@@ -14,10 +14,10 @@ IDENTIFIER = re.compile(r"^Identifier'(.+?)' exceeds")
 @dataclass(frozen=True)
 class SmellRecheck:
     removed: bool
-    remaining: list[Occurrence]  # ocorrências com a mesma chave que continuam
-    moved: list[Occurrence]  # do mesmo tipo, que surgiram em outro lugar
-    introduced: dict[str, int]  # smells novos no arquivo alvo, por tipo
-    current: list[Occurrence]  # detecção completa depois da refatoração
+    remaining: list[Occurrence]  # occurrences with the same key that are still there
+    moved: list[Occurrence]  # of the same type, that appeared somewhere else
+    introduced: dict[str, int]  # new smells in the target file, by type
+    current: list[Occurrence]  # full detection after the refactoring
 
 
 def occurrence_key(occurrence: Occurrence) -> tuple[str, str, str, str]:
@@ -32,9 +32,9 @@ def occurrence_key(occurrence: Occurrence) -> tuple[str, str, str, str]:
 def recheck_smell(
     repo_root: str | Path, occurrence: Occurrence, before: list[Occurrence]
 ) -> SmellRecheck:
-    """Compara a detecção atual com a de antes da refatoração da ocorrência.
-    Só conta como removido se o arquivo ficou com um smell a menos daquele
-    tipo."""
+    """Compare the current detection with the one before the occurrence's
+    refactoring. The smell only counts as removed if the file ended up with one
+    fewer smell of that type."""
     current = detect_occurrences(repo_root, occurrence.file)
     key = occurrence_key(occurrence)
     smell_type = occurrence.smell_type
@@ -63,7 +63,7 @@ def recheck_smell(
 def _new_of_type(
     before: list[Occurrence], current: list[Occurrence], smell_type: str
 ) -> list[Occurrence]:
-    """Ocorrências do tipo que não existiam antes (pela chave sem a linha)."""
+    """Occurrences of the type that did not exist before (by the key without line)."""
     left = Counter(occurrence_key(o) for o in before if o.smell_type == smell_type)
     new = []
     for o in current:

@@ -1,6 +1,6 @@
-"""Base dos agentes especializados: create_agent com as CodeContextTools e o
-RefactoringOutput como ferramenta de saída. Cada subclasse define o prompt do
-seu smell."""
+"""Base of the specialized agents: create_agent with the CodeContextTools and
+RefactoringOutput as the output tool. Each subclass defines the prompt of its
+smell."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -33,7 +33,7 @@ from smellhive.agents.prompts import SmellPrompt, render_request, system_prompt
 from smellhive.context_tools import CodeContext
 from smellhive.contracts import RefactoringOutput, TokenUsage
 
-MAX_MODEL_CALLS = 20  # por tentativa: leituras de contexto + resposta final
+MAX_MODEL_CALLS = 20  # per attempt: context reads + final answer
 PROVIDER_RETRIES = 2
 RATE_LIMIT_RETRIES = 8
 RATE_LIMIT_WAIT_S = 30
@@ -43,14 +43,15 @@ MAX_ERROR_CHARS = 500
 
 
 class ProviderError(Exception):
-    """O provedor interrompeu a geração no meio (finish_reason "error", como o
-    OpenRouter informa). É falha de infraestrutura, não do modelo."""
+    """The provider stopped the generation midway (finish_reason "error", as
+    OpenRouter reports it). It is a failure of the infrastructure, not of the
+    model."""
 
 
 class _RateLimitRetry(ModelRetryMiddleware):
-    """Espera o limite de uso do provedor (429) passar e repete a mesma chamada,
-    em vez de interromper a execução. As repetições não contam no limite de
-    chamadas da tentativa."""
+    """Wait for the provider's rate limit (429) to pass and repeat the same call,
+    instead of stopping the run. The repetitions do not count toward the attempt's
+    call limit."""
 
     def __init__(self):
         super().__init__(
@@ -66,8 +67,8 @@ class _RateLimitRetry(ModelRetryMiddleware):
 def _provider_error(
     request: ModelRequest, handler: Callable[[ModelRequest], ModelResponse]
 ) -> ModelResponse:
-    """Transforma o erro do provedor no meio da geração em exceção, para o
-    ModelRetryMiddleware repetir a chamada."""
+    """Turn a provider error in the middle of the generation into an exception, so
+    that ModelRetryMiddleware repeats the call."""
     response = handler(request)
     for message in response.result:
         if isinstance(message, AIMessage) and _finish_reason(message) == "error":
@@ -79,8 +80,8 @@ def _provider_error(
 def _repeated_call(
     request: ToolCallRequest, handler: Callable[[ToolCallRequest], ToolMessage]
 ) -> ToolMessage:
-    """Não executa de novo uma chamada idêntica a uma anterior da tentativa: o
-    modelo recebe um aviso no lugar do mesmo resultado, para sair do laço."""
+    """Do not run again a call identical to an earlier one of the attempt: the model
+    gets a notice in place of the same result, to break out of the loop."""
     call = request.tool_call
     if not _called_before(request.state["messages"], call):
         return handler(request)
@@ -160,7 +161,7 @@ class SmellAgent:
 
 
 class _TokenCounter(BaseCallbackHandler):
-    """Soma os tokens de todas as chamadas ao modelo, mesmo se uma delas falhar."""
+    """Add up the tokens of all the calls to the model, even if one of them fails."""
 
     def __init__(self):
         self.usage = TokenUsage()
@@ -187,7 +188,7 @@ def _tool_calls(messages: list[AnyMessage]) -> list[str]:
 
 
 def _no_output_error(messages: list[AnyMessage]) -> str:
-    """Explica ao agente, na próxima tentativa, por que não houve resposta."""
+    """Tell the agent, in the next attempt, why there was no answer."""
     notes = [f"No valid {OUTPUT_TOOL} was returned."]
     last = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
     if last:
@@ -204,7 +205,7 @@ def _no_output_error(messages: list[AnyMessage]) -> str:
 
 
 def _finish_reason(message: AIMessage) -> str | None:
-    """Por que o modelo parou: stop, tool_calls, length (teto de tokens), error..."""
+    """Why the model stopped: stop, tool_calls, length (token limit), error..."""
     return message.response_metadata.get("finish_reason")
 
 

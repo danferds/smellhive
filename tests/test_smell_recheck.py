@@ -13,7 +13,7 @@ from smellhive.analysis.smell_detector import detect_occurrences, dpy_path
 from smellhive.transformation.apply_refactoring import apply_refactoring
 from smellhive.transformation.smell_recheck import occurrence_key, recheck_smell
 
-pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
+pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy not installed")
 
 
 @pytest.fixture
@@ -44,7 +44,7 @@ def test_removed_smell(smelly_copy, before):
     assert result.remaining == []
     assert result.introduced == {}
     ids = [o.occurrence_id for o in result.current]
-    assert "Magic number:shipping_cost:33:2.5" in ids  # deslocado uma linha
+    assert "Magic number:shipping_cost:33:2.5" in ids  # shifted by one line
 
 
 def test_smell_not_removed(smelly_copy, before):
@@ -53,7 +53,7 @@ def test_smell_not_removed(smelly_copy, before):
     assert [o.details for o in result.remaining] == [
         "create_invoice has 6 parameters, exceeding the max of 5."
     ]
-    assert result.introduced == {}  # o que ficou não é smell novo
+    assert result.introduced == {}  # the remaining one is not a new smell
 
 
 def test_smell_moved_to_another_function_is_not_removed(smelly_copy, before):

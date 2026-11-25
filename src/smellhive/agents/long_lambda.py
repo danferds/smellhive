@@ -1,4 +1,4 @@
-"""LongLambdaAgent: troca o lambda longo por uma função nomeada."""
+"""LongLambdaAgent: replaces the long lambda with a named function."""
 
 from smellhive.agents.prompts import Example, SmellPrompt
 from smellhive.agents.smell_agent import SmellAgent

@@ -1,4 +1,4 @@
-"""ApplyRefactoring: aplica nos arquivos o RefactoringOutput do agente."""
+"""ApplyRefactoring: applies the agent's RefactoringOutput to the files."""
 
 import ast
 import difflib
@@ -15,7 +15,7 @@ from smellhive.transformation.edit_guard import weakened_tests
 
 HINT_MIN_RATIO = 0.6
 HINT_CANDIDATES = 20
-LINE_NUMBER = re.compile(r"^ *\d+ ?\| ?")  # prefixo das listagens: "  32 | "
+LINE_NUMBER = re.compile(r"^ *\d+ ?\| ?")  # prefix of the listings: "  32 | "
 
 
 @dataclass(frozen=True)
@@ -111,8 +111,8 @@ def _replace_snippet(
         start = _pick(starts, lines, scope)
         return text[:start] + new + text[start + len(old) :]
 
-    # Tolerante: compara linha a linha, ignorando a indentação base e os
-    # espaços no fim das linhas; o new_code recebe a indentação do arquivo.
+    # Tolerant: compares line by line, ignoring the base indentation and the
+    # spaces at the end of the lines; new_code gets the file's indentation.
     lines = text.split("\n")
     old_lines = _trim(old.split("\n"))
     size = len(old_lines)
@@ -158,7 +158,7 @@ def _pick(candidates: list, lines: list[int], scope: tuple[int, int] | None):
 
 
 def _function_scope(text: str, occurrence: Occurrence) -> tuple[int, int] | None:
-    """Linhas atuais da função da ocorrência, que podem ter se deslocado."""
+    """Current lines of the occurrence's function, which may have shifted."""
     if occurrence.function_name == MODULE_SCOPE:
         return None
     try:
@@ -184,7 +184,7 @@ def _strip_line_numbers(code: str) -> str:
 
 
 def _trim(lines: list[str]) -> list[str]:
-    """Remove as linhas em branco do começo e do fim."""
+    """Remove the blank lines at the start and at the end."""
     while lines and not lines[0].strip():
         lines = lines[1:]
     while lines and not lines[-1].strip():
@@ -236,7 +236,7 @@ def _path(root: Path, file: str) -> Path:
 
 
 def _read(path: Path) -> tuple[str, str]:
-    """Texto com quebras de linha \\n e a quebra original do arquivo."""
+    """Text with \\n line breaks and the file's original line break."""
     try:
         raw = path.read_bytes().decode("utf-8")
     except UnicodeDecodeError as e:

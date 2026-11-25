@@ -1,5 +1,5 @@
-"""Prompts dos agentes: a parte comum, a parte de cada smell (SmellPrompt) e o
-pedido de cada tentativa.
+"""Prompts of the agents: the common part, the part of each smell (SmellPrompt) and
+the request of each attempt.
 """
 
 import ast
@@ -23,7 +23,7 @@ MAX_SUMMARY_CHARS = 200
 
 @dataclass(frozen=True)
 class Example:
-    """Exemplo resolvido do prompt (few-shot)"""
+    """Worked example of the prompt (few-shot)"""
 
     files: dict[str, str]
     occurrence: Occurrence
@@ -40,12 +40,12 @@ class Example:
 
 @dataclass(frozen=True)
 class SmellPrompt:
-    """Parte do system prompt própria de um smell."""
+    """Part of the system prompt that is specific to one smell."""
 
     smell_type: SmellType
-    detection: str  # como o DPy detecta o smell
-    technique: str  # refatoração que o remove
-    rules: tuple[str, ...]  # cuidados próprios do smell
+    detection: str  # how DPy detects the smell
+    technique: str  # refactoring that removes it
+    rules: tuple[str, ...]  # precautions specific to the smell
     example: Example
 
 
@@ -133,8 +133,8 @@ def system_prompt(prompt: SmellPrompt) -> str:
 
 
 def render_request(request: AgentRequest, context: CodeContext) -> str:
-    """Mensagem de uma tentativa: a ocorrência, o código em volta e, a partir da
-    2ª tentativa, a resposta anterior e o erro."""
+    """Message of an attempt: the occurrence, the code around it and, from the 2nd
+    attempt on, the previous answer and the error."""
     o, structure = request.occurrence, request.structure
     lines = (
         f"{o.line_start}"
@@ -183,8 +183,8 @@ def _scope(o: Occurrence) -> str:
 
 
 def _code(o: Occurrence, context: CodeContext) -> str:
-    """A função da ocorrência; fora de funções, a classe, se for curta, ou as
-    linhas em volta."""
+    """The function of the occurrence; outside functions, the class, if it is short,
+    or the lines around it."""
     in_function = o.function_name != MODULE_SCOPE
     name = qualified_name(o) if in_function else o.class_name
     if name:
@@ -193,15 +193,15 @@ def _code(o: Occurrence, context: CodeContext) -> str:
             if in_function or code.count("\n") <= MAX_CLASS_LINES:
                 return code
         except ToolException:
-            pass  # não encontrada: mostra as linhas em volta
+            pass  # not found: show the lines around it
     line = o.line_start or 1
     return context.read_lines(o.file, line - AROUND, (o.line_end or line) + AROUND)
 
 
 def _module_level(context: CodeContext, file: str) -> str:
-    """O começo do módulo, com o texto exato dos imports para o agente saber
-    onde inserir um novo, e as atribuições no nível do módulo, onde ficam as
-    constantes."""
+    """The start of the module, with the exact text of the imports so that the agent
+    knows where to insert a new one, and the module-level assignments, where the
+    constants are."""
     text = (context.root / file).read_text(encoding="utf-8")
     lines, body = text.splitlines(), ast.parse(text).body
     assignments = {
@@ -220,8 +220,8 @@ def _module_level(context: CodeContext, file: str) -> str:
 
 
 def _start_lines(lines: list[str], body: list[ast.stmt]) -> set[int]:
-    """Linhas antes da primeira função ou classe (docstring, comentários,
-    imports), sem as linhas em branco antes dela."""
+    """Lines before the first function or class (docstring, comments, imports),
+    without the blank lines just before it."""
     end = next(
         (
             min([node.lineno, *(d.lineno for d in node.decorator_list)])
@@ -263,7 +263,7 @@ def _feedback(request: AgentRequest) -> str:
 
 
 def _summary(error: str) -> str:
-    """O erro numa linha só, encurtado, para o histórico das tentativas."""
+    """The error on a single line, shortened, for the history of the attempts."""
     text = " ".join(error.split())
     if len(text) <= MAX_SUMMARY_CHARS:
         return text

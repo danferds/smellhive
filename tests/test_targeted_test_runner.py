@@ -43,8 +43,8 @@ def test_safe_refactoring_breaks_nothing(project):
 
 
 def test_tests_do_not_see_the_api_keys(project, monkeypatch):
-    monkeypatch.setenv("LLM_API_KEY", "segredo")
-    monkeypatch.setenv("LANGSMITH_API_KEY", "segredo")
+    monkeypatch.setenv("LLM_API_KEY", "secret")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "secret")
     (project / "tests" / "test_env.py").write_text(
         "import os\n\n\n"
         "def test_no_keys():\n"
@@ -55,12 +55,12 @@ def test_tests_do_not_see_the_api_keys(project, monkeypatch):
 
 
 def test_tests_import_the_code_of_the_working_copy(tmp_path, monkeypatch):
-    # como uma instalação editável (pip install -e .) apontando para o original
-    for name, value in (("original", 1), ("copia", 2)):
+    # like an editable install (pip install -e .) pointing to the original
+    for name, value in (("original", 1), ("copy", 2)):
         package = tmp_path / name / "src" / "calc"
         package.mkdir(parents=True)
         (package / "__init__.py").write_text(f"VALUE = {value}\n")
-    copy = tmp_path / "copia"
+    copy = tmp_path / "copy"
     (copy / "tests").mkdir()
     (copy / "tests" / "test_calc.py").write_text(
         "from calc import VALUE\n\n\ndef test_value():\n    assert VALUE == 2\n"
@@ -79,13 +79,13 @@ def test_tests_import_the_working_copy_of_each_package_of_a_monorepo(tmp_path):
         "from calc import VALUE\n\n\ndef test_value():\n    assert VALUE == 2\n"
     )
     git(repo, "init", "-q")
-    git_commit(repo, "inicial")
-    copy = tmp_path / "copia"
+    git_commit(repo, "initial")
+    copy = tmp_path / "copy"
     git(repo, "worktree", "add", "-q", str(copy))
     (copy / "packages" / "calc" / "src" / "calc" / "__init__.py").write_text(
         "VALUE = 2\n"
     )
-    # ambiente com a instalação editável apontando para o repositório original
+    # environment with the editable install pointing to the original repository
     venv.create(tmp_path / "venv", with_pip=False)
     scripts = "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
     python = tmp_path / "venv" / scripts
@@ -148,19 +148,19 @@ def write_test(project, name, body):
 
 
 def test_unstable_tests_of_the_project_are_left_out(tmp_path, monkeypatch):
-    repo = Path(shutil.copytree(FIXTURE, tmp_path / "loja"))
+    repo = Path(shutil.copytree(FIXTURE, tmp_path / "store"))
     body = "def test_flaky():\n    assert False\n\n\ndef test_stable():\n    pass\n"
     flaky = write_test(repo, "test_flaky.py", body)
     git(repo, "init", "-q")
-    git_commit(repo, "inicial")
-    worktree = tmp_path / "copia"
+    git_commit(repo, "initial")
+    worktree = tmp_path / "copy"
     git(repo, "worktree", "add", "-q", "--detach", str(worktree))
-    listed = tmp_path / "instaveis.json"
+    listed = tmp_path / "unstable.json"
     listed.write_text(
         json.dumps(
             {
-                "loja": {"tests/test_flaky.py::test_flaky": "motivo"},
-                "outro": {"tests/test_flaky.py::test_stable": "motivo"},
+                "store": {"tests/test_flaky.py::test_flaky": "reason"},
+                "other": {"tests/test_flaky.py::test_stable": "reason"},
             }
         )
     )
@@ -172,7 +172,7 @@ def test_unstable_tests_of_the_project_are_left_out(tmp_path, monkeypatch):
 
 
 def test_baseline_problem_when_no_related_test_passes(project):
-    broken = write_test(project, "test_broken.py", "import modulo_inexistente\n")
+    broken = write_test(project, "test_broken.py", "import missing_module\n")
     failing = write_test(
         project,
         "test_failing.py",
@@ -183,20 +183,20 @@ def test_baseline_problem_when_no_related_test_passes(project):
     not_running = run_tests(project, [broken])
     all_failing = run_tests(project, [failing])
 
-    assert none.startswith("Nenhum teste relacionado a shop/orphan.py")
+    assert none.startswith("No tests related to shop/orphan.py")
     assert baseline_problem("shop/pricing.py", not_running) == (
-        "Os testes relacionados não rodam antes da refatoração (ModuleNotFoundError: "
-        "No module named 'modulo_inexistente'). Configure o ambiente virtual do "
-        "projeto, com as dependências e o pytest."
+        "The related tests do not run before the refactoring (ModuleNotFoundError: "
+        "No module named 'missing_module'). Set up the project's virtual "
+        "environment, with its dependencies and pytest."
     )
     assert uncollected(not_running) == ["tests.test_broken"]
     assert baseline_problem("shop/pricing.py", all_failing).startswith(
-        "Nenhum dos 2 testes relacionados passa antes da refatoração"
+        "None of the 2 related tests passes before the refactoring"
     )
 
 
 def test_tests_that_pass_validate_even_with_a_module_that_does_not_run(project):
-    broken = write_test(project, "test_broken.py", "import modulo_inexistente\n")
+    broken = write_test(project, "test_broken.py", "import missing_module\n")
     tests = [*find_related_tests(project, ["shop/pricing.py"]), broken]
 
     run = run_tests(project, tests)

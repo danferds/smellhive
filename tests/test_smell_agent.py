@@ -15,7 +15,7 @@ from smellhive.analysis.structural_analyzer import analyze_structure
 from smellhive.contracts import TokenUsage
 
 ANSWER = {
-    "plan": "Constante para o frete base.",
+    "plan": "Constant for the base shipping.",
     "edits": [
         {
             "file": SERVICE,
@@ -28,15 +28,15 @@ ANSWER = {
             "new_code": "weight * 2.5 + BASE_SHIPPING",
         },
     ],
-    "justification": "Constante nomeada.",
+    "justification": "Named constant.",
 }
 CALL_IDS = count()
 
 
 class FakeModel(GenericFakeChatModel):
-    """Modelo com respostas pré-definidas; aceita as ferramentas sem usá-las.
-    As primeiras `rejections` chamadas são recusadas pelo "provedor" (400) e as
-    `rate_limits` seguintes esbarram no limite de uso (429)."""
+    """Model with predefined answers; it accepts the tools without using them. The
+    "provider" rejects the first `rejections` calls (400), and the next
+    `rate_limits` ones hit the rate limit (429)."""
 
     rejections: int = 0
     rate_limits: int = 0
@@ -67,7 +67,7 @@ def status_error(error, status, message):
 
 @pytest.fixture
 def waits(monkeypatch):
-    """As pausas entre as repetições, registradas sem esperar de verdade."""
+    """The pauses between the repetitions, recorded without really waiting."""
     waited = []
     monkeypatch.setattr(model_retry.time, "sleep", waited.append)
     return waited
@@ -130,7 +130,7 @@ def test_reads_context_then_answers(smelly_copy):
     )
     assert response.output.model_dump() == ANSWER
     assert response.error is None
-    assert response.tokens == TokenUsage(input=200, output=40)  # as duas chamadas
+    assert response.tokens == TokenUsage(input=200, output=40)  # both calls
     assert response.tool_calls == [
         "read_function(file='orders/service.py', name='shipping_cost')"
     ]
@@ -162,7 +162,7 @@ def test_provider_rejection_is_retried_in_the_same_attempt(smelly_copy):
 
 
 def test_provider_rejection_after_the_retries_is_no_output(smelly_copy):
-    response = refactor(smelly_copy, rejections=3)  # a chamada e as 2 repetições
+    response = refactor(smelly_copy, rejections=3)  # the call and the 2 repetitions
     assert response.output is None
     assert response.error.startswith("The provider rejected the model's response:")
     assert "did not call a tool" in response.error
@@ -183,7 +183,7 @@ def test_rate_limit_that_persists_interrupts_the_run(smelly_copy, waits):
 
 
 def test_provider_error_midway_is_retried_in_the_same_attempt(smelly_copy):
-    # o OpenRouter devolve finish_reason "error" quando o provedor cai no meio
+    # OpenRouter returns finish_reason "error" when the provider fails midway
     response = refactor(
         smelly_copy, ai(finish_reason="error"), ai(("RefactoringOutput", ANSWER))
     )

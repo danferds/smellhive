@@ -1,4 +1,4 @@
-"""Configuração do LLM lida a partir de variáveis de ambiente (.env)."""
+"""LLM configuration read from environment variables (.env)."""
 
 import os
 
@@ -12,13 +12,13 @@ MAX_TOKENS = 32_000
 
 
 def provider_preference(provider: str | None) -> dict | None:
-    """Preferência de provedor do OpenRouter (LLM_PROVIDER)"""
+    """Provider preference on OpenRouter (LLM_PROVIDER)"""
     return {"only": [provider], "allow_fallbacks": False} if provider else None
 
 
 def max_output_tokens() -> int:
-    """Teto de tokens de cada resposta do modelo, raciocínio incluído
-    (LLM_MAX_TOKENS). O OpenCode recebe o mesmo valor."""
+    """Token limit of each model response, reasoning included (LLM_MAX_TOKENS).
+    OpenCode gets the same value."""
     return int(os.getenv("LLM_MAX_TOKENS") or MAX_TOKENS)
 
 
@@ -27,7 +27,7 @@ def get_llm(temperature: float = 0.0) -> ChatOpenAI:
     api_key = os.getenv("LLM_API_KEY")
     if not model or not api_key:
         raise RuntimeError(
-            "Defina LLM_MODEL e LLM_API_KEY no arquivo .env (veja .env.example)."
+            "Set LLM_MODEL and LLM_API_KEY in the .env file (see .env.example)."
         )
     preference = provider_preference(os.getenv("LLM_PROVIDER"))
     return ChatOpenAI(

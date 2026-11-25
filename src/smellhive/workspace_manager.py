@@ -1,10 +1,10 @@
-"""WorkspaceManager: cópia de trabalho temporária do projeto alvo (git worktree).
+"""WorkspaceManager: temporary working copy of the target project (git worktree).
 
-Cada execução refatora um worktree criado a partir do commit atual do projeto,
-num branch próprio: refactor/<módulo>/run-<n>, por exemplo
-refactor/orders.service/run-1. Cada ocorrência resolvida vira um commit nesse
-branch, de onde sai o diff. No fim, o worktree é removido e o branch fica no
-repositório com o arquivo refatorado.
+Each run refactors a worktree created from the project's current commit, on its
+own branch: refactor/<module>/run-<n>, for example refactor/orders.service/run-1.
+Each resolved occurrence becomes a commit on that branch, which the diff comes
+from. At the end, the worktree is removed and the branch stays in the repository
+with the refactored file.
 """
 
 import re
@@ -30,9 +30,9 @@ class WorkspaceManager:
     ):
         self.repo = repo
         self.path = path
-        self.module = module  # ex.: orders.service
-        self.run = run  # número da execução para esse arquivo
-        self.prefix = prefix  # primeira parte do branch: refactor/<módulo>/run-<n>
+        self.module = module  # e.g. orders.service
+        self.run = run  # number of the run for this file
+        self.prefix = prefix  # first part of the branch: refactor/<module>/run-<n>
 
     @property
     def branch(self) -> str:
@@ -54,7 +54,7 @@ class WorkspaceManager:
         return _git(self.path, "rev-parse", "HEAD").strip()
 
     def changed_files(self) -> list[str]:
-        """Arquivos alterados ou criados desde o último commit."""
+        """Files changed or created since the last commit."""
         out = _git(self.path, "status", "--porcelain", "-z", "--untracked-files=all")
         return sorted(entry[3:] for entry in out.split("\0") if entry)
 
@@ -67,13 +67,13 @@ class WorkspaceManager:
         return _git(self.path, "diff", base, head)
 
     def restore(self) -> None:
-        """Volta ao último commit e apaga os arquivos criados depois dele."""
+        """Go back to the last commit and delete the files created after it."""
         _git(self.path, "reset", "--hard", "-q", "HEAD")
         _git(self.path, "clean", "-fdq")
 
     @contextmanager
     def pristine(self):
-        """Suspende as alterações não commitadas enquanto o bloco executa."""
+        """Set aside the uncommitted changes while the block runs."""
         changed = self.changed_files()
         saved = {
             f: (self.path / f).read_bytes()
@@ -92,8 +92,8 @@ class WorkspaceManager:
                 (self.path / f).unlink(missing_ok=True)
 
     def remove(self) -> None:
-        """Remove o worktree; o branch, com os commits, continua no repositório.
-        Alterações não commitadas (tentativa interrompida) são descartadas."""
+        """Remove the worktree; the branch, with its commits, stays in the repository.
+        Uncommitted changes (from an interrupted attempt) are discarded."""
         _git(self.repo, "worktree", "remove", "--force", str(self.path))
         shutil.rmtree(self.path.parent, ignore_errors=True)
 
@@ -109,14 +109,14 @@ def branch_name(module: str, run: int, prefix: str = "refactor") -> str:
 
 
 def module_name(target_file: str | Path) -> str:
-    """Nome do módulo usado nos branches e em runs/: orders/service.py ->
+    """Module name used in the branches and in runs/: orders/service.py ->
     orders.service."""
     return Path(target_file).with_suffix("").as_posix().replace("/", ".")
 
 
 def next_run(repo: Path, target_file: str, prefix: str = "refactor") -> tuple[str, int]:
-    """Módulo do arquivo e número da próxima execução, seguindo os branches
-    <prefixo>/<módulo>/run-<n> já existentes."""
+    """Module of the file and number of the next run, following the existing
+    <prefix>/<module>/run-<n> branches."""
     module = module_name(target_file)
     base = f"{prefix}/{module}/"
     refs = _git(repo, "for-each-ref", "--format=%(refname:short)", f"refs/heads/{base}")
@@ -131,9 +131,9 @@ def next_run(repo: Path, target_file: str, prefix: str = "refactor") -> tuple[st
 
 
 def uncommitted_python(repo: str | Path) -> list[str]:
-    """Arquivos Python modificados, novos ou removidos que ainda não estão no
-    último commit. A execução parte do último commit, então essas mudanças não
-    entrariam na refatoração."""
+    """Python files modified, added or removed that are not in the last commit yet.
+    The run starts from the last commit, so the refactoring would not include
+    these changes."""
     entries = iter(
         _git(
             Path(repo), "status", "--porcelain=v1", "-z", "--untracked-files=all"
@@ -145,16 +145,16 @@ def uncommitted_python(repo: str | Path) -> list[str]:
             continue
         status, path = entry[:2], entry[3:]
         if "R" in status or "C" in status:
-            next(entries, None)  # o caminho de origem vem na entrada seguinte
+            next(entries, None)  # the source path comes in the next entry
         if path.endswith(".py"):
             files.append(path)
     return sorted(files)
 
 
 def _copy_ignored_python(repo: Path, worktree: Path) -> None:
-    """Copia para o worktree os .py ignorados pelo git em pastas versionadas,
-    como o _version.py que o setuptools-scm gera na instalação: sem eles, o
-    pacote pode não importar."""
+    """Copy to the worktree the .py files that git ignores in versioned folders, such
+    as the _version.py that setuptools-scm generates during installation: without
+    them, the package may fail to import."""
     out = _git(
         repo,
         "ls-files",
@@ -181,5 +181,5 @@ def _git(cwd: Path, *args: str) -> str:
         errors="replace",
     )
     if proc.returncode != 0:
-        raise RuntimeError(f"git {' '.join(args)} falhou: {proc.stderr.strip()}")
+        raise RuntimeError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
     return proc.stdout

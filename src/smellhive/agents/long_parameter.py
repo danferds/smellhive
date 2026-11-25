@@ -1,4 +1,4 @@
-"""LongParameterAgent: agrupa parâmetros num objeto e atualiza os chamadores."""
+"""LongParameterAgent: groups parameters into an object and updates the callers."""
 
 from smellhive.agents.prompts import Example, SmellPrompt
 from smellhive.agents.smell_agent import SmellAgent

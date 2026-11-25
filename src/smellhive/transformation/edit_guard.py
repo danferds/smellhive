@@ -1,10 +1,10 @@
-"""Proteção dos testes do projeto alvo contra edições do agente.
+"""Protection of the target project's tests against the agent's edits.
 
-O agente pode editar arquivos de teste (por exemplo, para atualizar chamadas de
-uma função cuja assinatura mudou), mas não pode mudar o que os testes
-verificam. A edição é recusada se remover ou renomear funções de teste,
-diminuir o número de asserções, adicionar skip/xfail, ou remover ou alterar
-valores literais das funções de teste.
+The agent may edit test files (for example, to update calls to a function whose
+signature changed), but it may not change what the tests check. An edit is
+rejected if it removes or renames test functions, reduces the number of
+assertions, adds skip/xfail, or removes or changes literal values of the test
+functions.
 """
 
 import ast
@@ -15,8 +15,8 @@ SKIP_NAMES = {"skip", "skipif", "xfail", "importorskip", "skipTest"}
 
 
 def weakened_tests(before: str, after: str) -> list[str]:
-    """Problemas encontrados ao comparar um arquivo de teste antes e depois da
-    edição. As mensagens vão para o agente."""
+    """Problems found when comparing a test file before and after the edit. The
+    messages go to the agent."""
     try:
         old_tree, new_tree = ast.parse(before), ast.parse(after)
     except SyntaxError:
@@ -55,7 +55,7 @@ def _tests(tree: ast.Module) -> dict[str, FunctionNode]:
 
 
 def _assertions(function: FunctionNode) -> int:
-    """asserts, pytest.raises/warns e self.assert* do unittest."""
+    """asserts, pytest.raises/warns and unittest's self.assert*."""
     count = 0
     for node in ast.walk(function):
         if isinstance(node, ast.Assert):

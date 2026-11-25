@@ -21,7 +21,7 @@ def git_commit(repo, message):
 
 @pytest.fixture
 def smelly_copy(tmp_path):
-    """Cópia do projeto de exemplo, sem git."""
+    """Copy of the sample project, without git."""
     return Path(
         shutil.copytree(
             FIXTURES / "smelly_project",
@@ -33,9 +33,9 @@ def smelly_copy(tmp_path):
 
 @pytest.fixture
 def smelly_repo(smelly_copy):
-    """Cópia do projeto de exemplo como repositório git com um commit."""
+    """Copy of the sample project as a git repository with one commit."""
     git(smelly_copy, "init", "-q")
-    git_commit(smelly_copy, "inicial")
+    git_commit(smelly_copy, "initial")
     return smelly_copy
 
 

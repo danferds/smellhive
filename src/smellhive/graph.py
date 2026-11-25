@@ -1,4 +1,4 @@
-"""Grafo principal: uma execução sobre um arquivo do projeto."""
+"""Main graph: one run over one file of the project."""
 
 import functools
 import os
@@ -46,14 +46,14 @@ from smellhive.workspace_manager import WorkspaceManager
 @dataclass
 class RunConfig:
     temperature: float = 0.0
-    python: str = sys.executable  # interpretador do projeto alvo, para os testes
+    python: str = sys.executable  # interpreter of the target project, for the tests
     max_attempts: int = MAX_ATTEMPTS
     runs_dir: str = str(RUNS_DIR)
 
 
 class RunInput(TypedDict):
     repo_path: str
-    target_file: str  # relativo à raiz do repositório
+    target_file: str  # relative to the repository root
     smell_types: NotRequired[list[SmellType] | None]
     occurrence_ids: NotRequired[list[str] | None]
 
@@ -70,11 +70,11 @@ class RunState(RunInput, total=False):
     started: float
     summary: RunSummary
     structure: ProjectStructure
-    current: list[Occurrence]  # detecção mais recente do arquivo alvo
-    text: str  # texto do arquivo alvo quando as pendentes foram localizadas
-    pending: list[TrackedOccurrence]  # na ordem de processamento
+    current: list[Occurrence]  # most recent detection of the target file
+    text: str  # text of the target file when the pending ones were located
+    pending: list[TrackedOccurrence]  # in processing order
     occurrence: TrackedOccurrence | None
-    last: str | None  # occurrence_id da última processada
+    last: str | None  # occurrence_id of the last one processed
     outcomes: list[OccurrenceOutcome]
     error: str | None
 
@@ -83,13 +83,13 @@ Ctx = Runtime[RunConfig]
 
 
 def preparando(state: RunState, runtime: Ctx) -> dict:
-    """Valida a entrada, cria o worktree e o branch da execução e grava o
-    summary inicial (incomplete)."""
+    """Validate the input, create the run's worktree and branch and write the
+    initial summary (incomplete)."""
     config = _config(runtime)
     smell_types = state.get("smell_types") or list(supervisor.AGENTS)
     missing = [t for t in smell_types if t not in supervisor.AGENTS]
     if missing:
-        raise ValueError(f"Sem agente para: {', '.join(missing)}")
+        raise ValueError(f"No agent for: {', '.join(missing)}")
     repo = Path(state["repo_path"]).resolve()
     target = (repo / state["target_file"]).resolve()
     if not target.is_file():
@@ -132,7 +132,7 @@ def preparando(state: RunState, runtime: Ctx) -> dict:
 
 
 def _guarded(node):
-    """Um erro no nó vira o erro da execução, que segue para Finalizando."""
+    """An error in the node becomes the run's error; the run goes on to Finalizando."""
 
     @functools.wraps(node)
     def run(state: RunState, runtime: Ctx) -> dict:
@@ -147,8 +147,8 @@ def _guarded(node):
 
 @_guarded
 def verificando_testes(state: RunState, runtime: Ctx) -> dict:
-    """Ao menos um teste relacionado precisa passar antes da refatoração: sem
-    isso, nenhum teste quebraria e uma refatoração errada passaria na validação."""
+    """At least one related test must pass before the refactoring: otherwise no test
+    could break, and a wrong refactoring would pass the validation."""
     tests = find_related_tests(state["worktree"], [state["target_file"]])
     run = run_tests(state["worktree"], tests, _config(runtime).python)
     if problem := baseline_problem(state["target_file"], run):
@@ -159,9 +159,9 @@ def verificando_testes(state: RunState, runtime: Ctx) -> dict:
 
 @_guarded
 def smell_detector(state: RunState, runtime: Ctx) -> dict:
-    """Detecta os smells do arquivo alvo, grava o smells_detected_run-<n>.json
-    e enfileira as ocorrências escolhidas (por tipo e, se houver, por id), na
-    ordem de processamento."""
+    """Detect the smells of the target file, write smells_detected_run-<n>.json and
+    queue the chosen occurrences (by type and, if given, by id), in processing
+    order."""
     output = _output(state, runtime)
     report = run_smell_detector(
         state["worktree"], state["target_file"], output.smells_path, output.run_id
@@ -170,9 +170,7 @@ def smell_detector(state: RunState, runtime: Ctx) -> dict:
     if ids := state.get("occurrence_ids"):
         missing = set(ids) - {o.occurrence_id for o in selected}
         if missing:
-            raise ValueError(
-                f"Ocorrências não encontradas: {', '.join(sorted(missing))}"
-            )
+            raise ValueError(f"Occurrences not found: {', '.join(sorted(missing))}")
         selected = [o for o in selected if o.occurrence_id in ids]
     return {
         "current": report.occurrences,
@@ -191,8 +189,8 @@ def structural_analyzer(state: RunState, runtime: Ctx) -> dict:
 
 @_guarded
 def refactor_supervisor(state: RunState, runtime: Ctx) -> dict:
-    """Se a última ocorrência mudou o arquivo, reencontra as pendentes; as que
-    sumiram ficam Ignoradas (skipped). Depois escolhe a próxima."""
+    """If the last occurrence changed the file, find the pending ones again; those
+    that are gone become skipped. Then choose the next one."""
     pending, outcomes = state["pending"], state["outcomes"]
     update = {}
     text = _target_text(state)
@@ -215,7 +213,7 @@ def refactor_supervisor(state: RunState, runtime: Ctx) -> dict:
 
 @_guarded
 def ocorrencia(state: RunState, runtime: Ctx) -> dict:
-    """Ciclo de vida da ocorrência escolhida, com o agente do tipo dela."""
+    """Lifecycle of the chosen occurrence, with the agent of its type."""
     config = _config(runtime)
     tracked = state["occurrence"]
     occurrence = tracked.current.model_copy(
@@ -249,7 +247,7 @@ def ocorrencia(state: RunState, runtime: Ctx) -> dict:
 
 
 def finalizando(state: RunState, runtime: Ctx) -> dict:
-    """Remove o worktree (o branch fica) e fecha o summary."""
+    """Remove the worktree (the branch stays) and close the summary."""
     _workspace(state).remove()
     outcomes = state.get("outcomes", [])
     error = state.get("error")
@@ -331,9 +329,9 @@ def run_file(
     occurrence_ids: list[str] | None = None,
     on_update: Callable[[str, dict | None], None] | None = None,
 ) -> RunSummary:
-    """Uma execução completa sobre um arquivo; devolve o summary. Com on_update,
-    cada nó, inclusive os do ciclo da ocorrência, é informado ao começar (com
-    None) e ao terminar (com o que mudou no estado)."""
+    """One complete run over a file; returns the summary. With on_update, each node,
+    including those of the occurrence lifecycle, is reported when it starts (with
+    None) and when it ends (with what changed in the state)."""
     run_input = {
         "repo_path": str(repo_path),
         "target_file": Path(target_file).as_posix(),
@@ -361,7 +359,7 @@ def run_file(
 
 
 def _config(runtime: Ctx) -> RunConfig:
-    return runtime.context or RunConfig()  # invocado sem contexto: padrões
+    return runtime.context or RunConfig()  # invoked without a context: defaults
 
 
 def _workspace(state: RunState) -> WorkspaceManager:
@@ -379,7 +377,7 @@ def _target_text(state: RunState) -> str:
 
 
 def _skipped(tracked: TrackedOccurrence, state: RunState) -> OccurrenceOutcome:
-    """Outcome de uma ocorrência que sumiu com a refatoração da anterior."""
+    """Outcome of an occurrence that the previous one's refactoring removed."""
     o, summary = tracked.original, state["summary"]
     return OccurrenceOutcome(
         run_id=summary.run_id,

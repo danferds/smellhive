@@ -1,4 +1,4 @@
-"""ComplexConditionalAgent: decompõe a condição em partes com nome."""
+"""ComplexConditionalAgent: decomposes the condition into named parts."""
 
 from smellhive.agents.prompts import Example, SmellPrompt
 from smellhive.agents.smell_agent import SmellAgent

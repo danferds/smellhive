@@ -1,6 +1,6 @@
-"""Resultados de cada execução, em runs/<projeto>/<módulo>/.
+"""Results of each run, in runs/<project>/<module>/.
 
-Os nomes levam o número da execução, o mesmo do branch refactor/<módulo>/run-<n>:
+The names carry the run number, the same as in the branch refactor/<module>/run-<n>:
     smells_detected_run-<n>.json
     occurrence_outcomes_run-<n>.jsonl
     attempts_run-<n>.jsonl
@@ -17,13 +17,13 @@ from smellhive.contracts import AttemptRecord, OccurrenceOutcome, RunSummary
 from smellhive.workspace_manager import WorkspaceManager
 
 RUNS_DIR = Path(__file__).resolve().parents[2] / "runs"
-UNSAFE_CHARS = re.compile(r'[<>:"/\\|?*]')  # proibidos em nomes de arquivo no Windows
+UNSAFE_CHARS = re.compile(r'[<>:"/\\|?*]')  # not allowed in Windows file names
 
 
 @dataclass(frozen=True)
 class RunOutput:
-    run_id: str  # <projeto>/<módulo>/run-<n>
-    directory: Path  # runs/<projeto>/<módulo>
+    run_id: str  # <project>/<module>/run-<n>
+    directory: Path  # runs/<project>/<module>
     run: int
 
     @classmethod

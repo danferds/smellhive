@@ -19,12 +19,12 @@ from smellhive.occurrence_lifecycle import LifecycleContext, run_occurrence
 from smellhive.run_output import RunOutput
 from smellhive.transformation import targeted_test_runner
 
-pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
+pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy not installed")
 
 MAGIC_10_ID = "Magic number:shipping_cost:32:10"
 TEST_SERVICE = "tests/test_service.py"
 
-# Respostas do agente simulado, uma para cada motivo de falha
+# Answers of the fake agent, one for each failure reason
 NOT_FOUND = refactoring((SERVICE, "return weight * 2.6 + 10", "return 0"))
 WEAKENS_TESTS = refactoring(
     (TEST_SERVICE, '    assert status_label("lost") is None\n', "")
@@ -36,7 +36,7 @@ BREAKS_TESTS = refactoring(
 KEEPS_SMELL = refactoring((SERVICE, "weight * 2.5 + 10", "weight * 2.50 + 10"))
 NO_OUTPUT = None
 CORRECT = refactoring(
-    BASE_CONSTANT, MAGIC_FIX, justification="Constante nomeada para o frete base."
+    BASE_CONSTANT, MAGIC_FIX, justification="Named constant for the base shipping."
 )
 
 
@@ -47,7 +47,7 @@ def lifecycle(workspace, tmp_path, monkeypatch):
     output = RunOutput.for_workspace(workspace, tmp_path / "runs")
     structure = analyze_structure(workspace.path, SERVICE)
 
-    # conta as execuções de baseline (TestBaseline.ensure)
+    # counts the baseline runs (TestBaseline.ensure)
     baseline_runs = []
     original_run_tests = targeted_test_runner.run_tests
 
@@ -87,20 +87,20 @@ def test_resolved_on_third_attempt(lifecycle):
     assert outcome.tests == TestSummary(selected=18, passed=18, failed=0, broken=0)
     assert outcome.tokens == TokenUsage(input=300, output=60)
     assert outcome.run_id == "repo/orders.service/run-1"
-    assert len(lifecycle.baseline_runs) == 1  # baseline uma vez por ocorrência
+    assert len(lifecycle.baseline_runs) == 1  # baseline once per occurrence
 
-    # o agente recebe a tentativa anterior e o erro a partir da 2ª tentativa
+    # from the 2nd attempt on, the agent gets the previous attempt and the error
     first, second, third = agent.requests
     assert first.previous is None
     assert second.previous.reason == "snippet_not_found"
     assert "old_code was not found" in second.previous.error
     assert third.previous.output == SYNTAX_ERROR
     assert "never closed" in third.previous.error
-    # e, a partir da 3ª, o histórico das tentativas antes da anterior
+    # and, from the 3rd on, the history of the attempts before the previous one
     assert first.earlier == [] and second.earlier == []
     assert [a.reason for a in third.earlier] == ["snippet_not_found"]
 
-    # resultados gravados e commit no branch da execução
+    # results written and commit on the run's branch
     lines = lifecycle.output.outcomes_path.read_text("utf-8").splitlines()
     assert lines == [outcome.to_json_line()]
     attempts = [json.loads(line) for line in attempts_lines(lifecycle)]
@@ -110,7 +110,7 @@ def test_resolved_on_third_attempt(lifecycle):
         None,
     ]
     assert [a["attempt"] for a in attempts] == [1, 2, 3]
-    assert attempts[2]["output"]["plan"] == "plano"
+    assert attempts[2]["output"]["plan"] == "plan"
     assert attempts[2]["tokens"] == {"input": 100, "output": 20}
     assert attempts[2]["tool_calls"] == [
         "read_function(file='orders/service.py', name='x')"
@@ -124,7 +124,7 @@ def test_resolved_on_third_attempt(lifecycle):
         text=True,
     ).stdout
     assert message.startswith(MAGIC_10_ID)
-    assert "Constante nomeada para o frete base." in message
+    assert "Named constant for the base shipping." in message
     assert MAGIC_10_ID not in [o.occurrence_id for o in state["smells_after"]]
 
 
@@ -147,7 +147,7 @@ def test_unresolved_after_five_failures(lifecycle):
         "tests_failed",
         "smell_not_removed",
     ]
-    # tentativa sem resposta: nada é aplicado e a próxima recebe o erro
+    # attempt without an answer: nothing is applied and the next one gets the error
     assert agent.requests[3].previous.reason == "no_output"
     assert agent.requests[3].previous.output is None
     assert agent.requests[3].previous.error == NO_OUTPUT_ERROR
@@ -164,7 +164,7 @@ def test_unresolved_after_five_failures(lifecycle):
     assert outcome.smells_introduced == {}
     assert "test_shipping_cost" in agent.requests[4].previous.error
 
-    # nada fica no worktree nem no branch
+    # nothing is left in the worktree or on the branch
     assert workspace.head() == head
     assert workspace.changed_files() == []
     for file, data in originals.items():

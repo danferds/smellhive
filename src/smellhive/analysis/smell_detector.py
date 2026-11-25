@@ -1,8 +1,8 @@
-"""Detecção de code smells com o DPy.
+"""Code smell detection with DPy.
 
-Ferramenta: https://doi.org/10.5281/zenodo.14283946
-A configuração em config/dpy_config.json habilita apenas os implementation
-smells, com os limiares padrão da ferramenta.
+Tool: https://doi.org/10.5281/zenodo.14283946
+The configuration in config/dpy_config.json enables only the implementation
+smells, with the tool's default thresholds.
 """
 
 import json
@@ -43,14 +43,14 @@ def dpy_path() -> Path:
 
 
 def detect_smells(target: str | Path) -> list[Smell]:
-    """Roda o DPy sobre um arquivo ou diretório Python e retorna os smells."""
+    """Run DPy on a Python file or directory and return the smells."""
     target = Path(target).resolve()
     if not target.exists():
         raise FileNotFoundError(target)
     exe = dpy_path()
     if not exe.exists():
         raise FileNotFoundError(
-            f"DPy não encontrado em {exe}. Instale com: uv run scripts/install_dpy.py"
+            f"DPy not found at {exe}. Install it with: uv run scripts/install_dpy.py"
         )
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -81,7 +81,7 @@ def detect_smells(target: str | Path) -> list[Smell]:
 
         reports = list(output_dir.glob("*_implementation_smells.json"))
         if not reports:
-            raise RuntimeError(f"DPy não gerou relatório em {output_dir}")
+            raise RuntimeError(f"DPy did not write a report to {output_dir}")
         rows = json.loads(reports[0].read_text(encoding="utf-8"))
 
     smells = [_to_smell(row) for row in rows]
@@ -93,10 +93,10 @@ def detect_smells(target: str | Path) -> list[Smell]:
 def detect_occurrences(
     repo_root: str | Path, target_file: str | Path
 ) -> list[Occurrence]:
-    """Detecta os smells do arquivo alvo e atribui um occurrence_id a cada um.
+    """Detect the smells of the target file and give each one an occurrence_id.
 
-    O id segue o formato smell_type:function_name:line. Em Magic number, o
-    número entra no final, e um sufixo #n desempata ids que ainda se repetem.
+    The id has the format smell_type:function_name:line. For Magic number, the
+    number goes at the end, and a #n suffix tells apart ids that still repeat.
     """
     root = Path(repo_root).resolve()
     rel = _relative(root, target_file)
@@ -133,7 +133,7 @@ def detect_occurrences(
 def run_smell_detector(
     repo_root: str | Path, target_file: str | Path, out: str | Path, run_id: str
 ) -> SmellReport:
-    """Nó SmellDetector: detecta as ocorrências e grava o relatório em out
+    """SmellDetector node: detect the occurrences and write the report to out
     (smells_detected_run-<n>.json)."""
     occurrences = detect_occurrences(repo_root, target_file)
     report = SmellReport(
@@ -167,7 +167,7 @@ def _to_smell(row: dict) -> Smell:
 
 
 def _parse_lines(value: str) -> tuple[int | None, int | None]:
-    """Converte "15" em (15, 15) e "1 - 15" (smells de método) em (1, 15)."""
+    """Convert "15" to (15, 15) and "1 - 15" (method smells) to (1, 15)."""
     parts = [p.strip() for p in str(value).split("-")]
     if not all(p.isdigit() for p in parts) or len(parts) > 2:
         return None, None

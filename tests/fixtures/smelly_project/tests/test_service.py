@@ -18,12 +18,12 @@ from tests.factories import make_customer, make_order
 
 
 def test_create_invoice():
-    items = [Item("caneta", "papelaria", 10.0, 2)]
+    items = [Item("pen", "stationery", 10.0, 2)]
     invoice = create_invoice("P1", "Ana", items, 0.1, 0.2, "BRL")
     assert invoice == {
         "order_id": "P1",
         "customer": "Ana",
-        "lines": ["caneta"],
+        "lines": ["pen"],
         "total": 21.6,
         "currency": "BRL",
     }
@@ -45,14 +45,14 @@ def test_parse_quantity(text, expected):
 
 
 def test_status_label():
-    assert status_label("new") == "Novo"
-    assert status_label("paid") == "Pago"
-    assert status_label("shipped") == "Enviado"
+    assert status_label("new") == "New"
+    assert status_label("paid") == "Paid"
+    assert status_label("shipped") == "Shipped"
     assert status_label("lost") is None
 
 
 def test_has_free_shipping():
-    big = [Item("monitor", "eletronicos", 900.0)]
+    big = [Item("monitor", "electronics", 900.0)]
     assert has_free_shipping(make_order(items=big))
     assert not has_free_shipping(make_order(items=big, international=True))
     assert not has_free_shipping(make_order())
@@ -63,10 +63,10 @@ def test_has_free_shipping():
 
 def test_sort_items():
     items = [
-        Item("b", "Livros", 10.0),
-        Item("a", "livros", 10.0),
-        Item("c", "livros", 30.0),
-        Item("d", "Arte", 1.0),
+        Item("b", "Books", 10.0),
+        Item("a", "books", 10.0),
+        Item("c", "books", 30.0),
+        Item("d", "Art", 1.0),
     ]
     assert [item.name for item in sort_items(items)] == ["d", "c", "a", "b"]
 
@@ -76,7 +76,7 @@ def test_customer_region():
 
 
 def test_format_summary():
-    expected = "Pedido P1 de Ana: 2 itens, total 30.00 BRL"
+    expected = "Order P1 for Ana: 2 items, total 30.00 BRL"
     assert format_summary(make_order()) == expected
 
 
@@ -84,7 +84,7 @@ def test_discount_rate():
     assert discount_rate(make_order()) == 0.0
     vip = make_customer(is_vip=True)
     assert discount_rate(make_order(customer=vip)) == pytest.approx(0.1)
-    bulk = [Item("clipe", "papelaria", 0.1, 10)]
+    bulk = [Item("clip", "stationery", 0.1, 10)]
     assert discount_rate(make_order(items=bulk), "PROMO") == pytest.approx(0.2)
     assert discount_rate(make_order(international=True)) == 0.0
     everything = make_order(customer=vip, items=bulk)
@@ -95,7 +95,7 @@ def test_build_report():
     orders = [
         make_order("P1"),
         make_order("P2", customer=make_customer("Bia", is_vip=True), status="shipped"),
-        make_order("P3", items=[Item("tinta", "arte", 5.0, 2)], express=True),
+        make_order("P3", items=[Item("paint", "art", 5.0, 2)], express=True),
     ]
     report = build_report(orders)
     assert report["orders"] == 3
@@ -110,14 +110,14 @@ def test_build_report():
     assert report["vip_revenue"] == 30.0
     assert report["express_orders"] == 1
     assert report["international_orders"] == 0
-    assert report["categories"] == {"arte": 10.0, "papelaria": 60.0}
+    assert report["categories"] == {"art": 10.0, "stationery": 60.0}
     assert report["units"] == 12
     assert report["currencies"] == ["BRL"]
     assert report["single_currency"] is True
     assert report["pending"] == ["P1", "P3"]
     assert report["shipped"] == ["P2"]
     assert report["regions"] == {"SE": 3}
-    assert report["products"] == ["caderno", "caneta", "tinta"]
+    assert report["products"] == ["notebook", "paint", "pen"]
     assert report["unique_products"] == 3
 
 

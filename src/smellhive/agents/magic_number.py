@@ -1,4 +1,4 @@
-"""MagicNumberAgent: troca o número mágico por uma constante nomeada."""
+"""MagicNumberAgent: replaces the magic number with a named constant."""
 
 from smellhive.agents.prompts import Example, SmellPrompt
 from smellhive.agents.smell_agent import SmellAgent

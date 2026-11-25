@@ -1,5 +1,5 @@
-"""Execução do pytest para verificar se a refatoração de uma ocorrência de smell
-quebrou os testes dos arquivos modificados.
+"""Runs pytest to check whether the refactoring of a smell occurrence broke the
+tests of the modified files.
 """
 
 import json
@@ -39,11 +39,11 @@ def run_tests(
     python: str = sys.executable,
     timeout: int = 600,
 ) -> TestRun:
-    """Roda o pytest nos arquivos de teste, com o interpretador do projeto alvo."""
+    """Run pytest on the test files, with the target project's interpreter."""
     root = Path(project_root).resolve()
     files = [str(resolve_path(root, f)) for f in test_files]
     if not files:
-        return TestRun(test_files=[], exit_code=5, output="Nenhum teste relacionado.")
+        return TestRun(test_files=[], exit_code=5, output="No related tests.")
 
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "report.xml"
@@ -77,7 +77,7 @@ def run_tests(
             return TestRun(
                 test_files=files,
                 exit_code=-1,
-                output=f"pytest excedeu o tempo limite de {timeout}s.",
+                output=f"pytest exceeded the time limit of {timeout}s.",
             )
         outcomes = _parse_junit(report) if report.exists() else {}
 
@@ -86,11 +86,11 @@ def run_tests(
 
 
 class TestBaseline:
-    """Resultado dos testes antes da refatoração de uma ocorrência.
+    """Result of the tests before the refactoring of an occurrence.
 
-    Começa pelos testes relacionados ao arquivo alvo. Se a refatoração alterar
-    outros arquivos, os testes que faltarem rodam sobre o código sem as
-    alterações antes da comparação.
+    It starts with the tests related to the target file. If the refactoring
+    changes other files, the missing tests run on the code without the changes
+    before the comparison.
     """
 
     __test__ = False
@@ -128,8 +128,8 @@ class TestBaseline:
 
 
 def broken_tests(before: TestRun | TestBaseline, after: TestRun) -> list[str]:
-    """Testes que passavam antes da refatoração e não passam depois
-    (falharam, deram erro ou deixaram de ser coletados)."""
+    """Tests that passed before the refactoring and do not pass after it (they
+    failed, had an error or are no longer collected)."""
     return sorted(
         test
         for test, outcome in before.outcomes.items()
@@ -138,7 +138,7 @@ def broken_tests(before: TestRun | TestBaseline, after: TestRun) -> list[str]:
 
 
 def uncollected(run: TestRun) -> list[str]:
-    """Módulos de teste que o pytest não conseguiu importar (erro de coleta)."""
+    """Test modules that pytest could not import (collection error)."""
     return sorted(
         test.split("::", 1)[1]
         for test, outcome in run.outcomes.items()
@@ -147,12 +147,12 @@ def uncollected(run: TestRun) -> list[str]:
 
 
 def baseline_problem(target_file: str, run: TestRun) -> str | None:
-    """Por que os testes relacionados não validariam a refatoração do arquivo;
-    None se ao menos um deles passa antes dela."""
+    """Why the related tests would not validate the refactoring of the file; None if
+    at least one of them passes before it."""
     if not run.test_files:
         return (
-            f"Nenhum teste relacionado a {target_file}; a refatoração não teria "
-            "como ser validada."
+            f"No tests related to {target_file}; there would be no way to validate "
+            "the refactoring."
         )
     outcomes = list(run.outcomes.values())
     if "passed" in outcomes:
@@ -160,14 +160,14 @@ def baseline_problem(target_file: str, run: TestRun) -> str | None:
     if not outcomes or uncollected(run):
         cause = _first_error(run.output)
         return (
-            "Os testes relacionados não rodam antes da refatoração"
+            "The related tests do not run before the refactoring"
             + (f" ({cause})" if cause else "")
-            + ". Configure o ambiente virtual do projeto, com as dependências "
-            "e o pytest."
+            + ". Set up the project's virtual environment, with its dependencies "
+            "and pytest."
         )
     return (
-        f"Nenhum dos {len(outcomes)} testes relacionados passa antes da "
-        "refatoração; não há como saber se ela quebra algo."
+        f"None of the {len(outcomes)} related tests passes before the "
+        "refactoring; there is no way to know whether it breaks anything."
     )
 
 
@@ -180,8 +180,8 @@ def _first_error(output: str) -> str | None:
 
 
 def unstable_tests(root: Path) -> list[str]:
-    """Testes do projeto que passam ou falham por acaso e ficam de fora de todas
-    as rodadas (config/testes_instaveis.json, pelo nome do repositório)."""
+    """Tests of the project that pass or fail by chance and are left out of all the
+    test runs (config/testes_instaveis.json, by repository name)."""
     original = _original_repo(root)
     if original is None or not UNSTABLE_TESTS.is_file():
         return []
@@ -204,8 +204,8 @@ def project_env(root: Path | None = None, python: str | None = None) -> dict[str
 
 
 def _editable_dirs(root: Path, python: str) -> list[Path]:
-    """As pastas que os .pth do ambiente põem no caminho de importação e que
-    ficam no repositório original, trocadas pelas mesmas pastas em root."""
+    """The folders that the environment's .pth files put on the import path and that
+    are in the original repository, replaced by the same folders in root."""
     original = _original_repo(root)
     if original is None:
         return []
@@ -219,8 +219,8 @@ def _editable_dirs(root: Path, python: str) -> list[Path]:
 
 
 def _original_repo(root: Path) -> Path | None:
-    """O repositório de onde saiu a cópia de trabalho (git worktree), ou o
-    próprio root se ele for o repositório."""
+    """The repository that the working copy (git worktree) came from, or root itself
+    if it is the repository."""
     proc = subprocess.run(
         ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
         cwd=root,

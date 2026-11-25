@@ -1,5 +1,5 @@
-"""O exemplo de cada prompt (few-shot) precisa ser uma refatoração correta: ele
-passa pela mesma validação das respostas dos agentes."""
+"""The example of each prompt (few-shot) must be a correct refactoring: it goes
+through the same validation as the agents' answers."""
 
 import pytest
 from conftest import git, git_commit
@@ -12,7 +12,7 @@ from smellhive.transformation.targeted_test_runner import TestBaseline
 from smellhive.transformation.validation import validate
 from smellhive.workspace_manager import WorkspaceManager
 
-pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
+pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy not installed")
 
 
 def test_every_smell_type_has_an_agent():
@@ -26,7 +26,7 @@ def test_example_is_a_valid_refactoring(agent, tmp_path):
     assert occurrence.smell_type == agent.prompt.smell_type
     repo = example.write(tmp_path / "example")
     git(repo, "init", "-q")
-    git_commit(repo, "exemplo")
+    git_commit(repo, "example")
 
     with WorkspaceManager.create(repo, occurrence.file) as workspace:
         before = detect_occurrences(workspace.path, occurrence.file)

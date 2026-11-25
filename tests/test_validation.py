@@ -18,13 +18,13 @@ from smellhive.transformation.targeted_test_runner import TestBaseline
 from smellhive.transformation.validation import check_syntax, validate
 from smellhive.workspace_manager import WorkspaceManager
 
-pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
+pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy not installed")
 
 MODELS = "orders/models.py"
 
 
 def attempt(workspace, occurrence, *edits):
-    """Uma tentativa completa: baseline, aplicação e validação."""
+    """A complete attempt: baseline, application and validation."""
     before = detect_occurrences(workspace.path, SERVICE)
     baseline = TestBaseline.for_target(workspace, SERVICE)
     applied = apply_refactoring(workspace.path, refactoring(*edits), occurrence)
@@ -101,7 +101,7 @@ def test_check_syntax_rejects_what_python_rejects(tmp_path):
 
 @pytest.fixture
 def repo_with_model_tests(smelly_repo):
-    """Testes que dependem só de models.py: ficam fora do baseline inicial."""
+    """Tests that depend only on models.py: they are not in the initial baseline."""
     (smelly_repo / "tests" / "test_models.py").write_text(
         "from tests.factories import make_order\n\n\n"
         "def test_order_total():\n"
@@ -110,7 +110,7 @@ def repo_with_model_tests(smelly_repo):
         "    assert make_order().total == 0\n",
         "utf-8",
     )
-    git_commit(smelly_repo, "testes de models")
+    git_commit(smelly_repo, "models tests")
     return smelly_repo
 
 
@@ -118,7 +118,7 @@ def test_tests_of_other_changed_files_get_a_baseline(repo_with_model_tests):
     harmless = (MODELS, '    currency: str = "BRL"', '    currency: str = "B" "RL"')
     with WorkspaceManager.create(repo_with_model_tests, SERVICE) as workspace:
         result = attempt(workspace, MAGIC_10, BASE_CONSTANT, MAGIC_FIX, harmless)
-    # test_known_bug já falhava antes, então não conta como quebrado
+    # test_known_bug already failed before, so it does not count as broken
     assert result.success, result.error
     assert result.tests == TestSummary(selected=20, passed=19, failed=1, broken=0)
 

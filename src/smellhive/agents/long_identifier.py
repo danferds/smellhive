@@ -1,4 +1,4 @@
-"""LongIdentifierAgent: renomeia o identificador longo em todos os usos."""
+"""LongIdentifierAgent: renames the long identifier in all its uses."""
 
 from smellhive.agents.prompts import Example, SmellPrompt
 from smellhive.agents.smell_agent import SmellAgent

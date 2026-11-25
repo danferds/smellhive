@@ -1,4 +1,4 @@
-"""LongMethodAgent: divide o método longo com Extract Method."""
+"""LongMethodAgent: splits the long method with Extract Method."""
 
 from smellhive.agents.prompts import Example, SmellPrompt
 from smellhive.agents.smell_agent import SmellAgent

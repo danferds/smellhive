@@ -15,7 +15,7 @@ from smellhive.contracts import SMELL_TYPES, SmellReport
 FIXTURE = Path(__file__).parent / "fixtures" / "smelly.py"
 
 pytestmark = pytest.mark.skipif(
-    not dpy_path().exists(), reason="DPy não instalado (scripts/install_dpy.py)"
+    not dpy_path().exists(), reason="DPy not installed (scripts/install_dpy.py)"
 )
 
 

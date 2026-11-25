@@ -1,5 +1,5 @@
-# Imagem do SmellHive: o sistema, o DPy para Linux e as ferramentas para
-# instalar as dependências dos projetos alvo.
+# SmellHive image: the system, DPy for Linux and the tools to install the
+# dependencies of the target projects.
 FROM python:3.12-slim-bookworm
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.14 /uv /uvx /bin/
@@ -8,16 +8,16 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends git build-essential ripgrep \
     && rm -rf /var/lib/apt/lists/*
 
-# OpenCode, a condição de comparação da QP3, em versão fixa: o binário Linux do
-# pacote oficial no npm, sem precisar do Node.
+# OpenCode, the comparison condition of RQ3, at a fixed version: the Linux binary
+# of the official npm package, so Node is not needed.
 ARG OPENCODE_VERSION=1.19.5
 ADD https://registry.npmjs.org/opencode-linux-x64/-/opencode-linux-x64-${OPENCODE_VERSION}.tgz /tmp/opencode.tgz
 RUN tar -xzf /tmp/opencode.tgz -C /tmp \
     && install -m 755 /tmp/package/bin/opencode /usr/local/bin/opencode \
     && rm -rf /tmp/package /tmp/opencode.tgz
 
-# Identidade dos commits dos branches de refatoração; safe.directory porque os
-# projetos montados de fora do contêiner pertencem a outro usuário.
+# Identity of the commits on the refactoring branches; safe.directory because the
+# projects mounted from outside the container belong to another user.
 RUN git config --system user.name "smellhive" \
     && git config --system user.email "smellhive@localhost" \
     && git config --system --add safe.directory "*"

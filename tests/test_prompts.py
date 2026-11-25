@@ -27,7 +27,7 @@ def test_request_shows_occurrence_and_its_context(smelly_copy):
     assert "- scope: shipping_cost\n- line: 32" in text
     assert "  29 | def shipping_cost(weight):" in text
     assert "  32 |     return weight * 2.5 + 10" in text
-    assert "   1 | # Projeto de exemplo:" in text
+    assert "   1 | # Sample project:" in text
     assert "  10 | CENTS = 2" in text
     assert "def create_invoice(order_id," in text
     assert "- files that import orders/service.py: orders/checkout.py" in text

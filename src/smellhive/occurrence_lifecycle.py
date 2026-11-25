@@ -1,4 +1,4 @@
-"""Ciclo de vida de uma ocorrência como subgrafo LangGraph."""
+"""Lifecycle of an occurrence as a LangGraph subgraph."""
 
 import sys
 import time
@@ -46,37 +46,37 @@ class LifecycleContext:
 
 
 class OccurrenceState(TypedDict, total=False):
-    # entrada
-    occurrence: Occurrence  # na posição atual; o id é o da detecção inicial
-    smells_before: list[Occurrence]  # detecção atual do arquivo alvo
-    line: int | None  # linha da detecção inicial, para o outcome
-    # andamento
+    # input
+    occurrence: Occurrence  # at its current position; the id is the initial one
+    smells_before: list[Occurrence]  # current detection of the target file
+    line: int | None  # line of the initial detection, for the outcome
+    # progress
     started: float
     base_commit: str
     baseline_files: list[str]
     baseline_outcomes: dict[str, str]
     attempt: int
     attempt_reasons: list[Reason | None]
-    last_reason: Reason | None  # motivo da falha da tentativa atual
+    last_reason: Reason | None  # why the current attempt failed
     previous: PreviousAttempt | None
-    earlier: list[PreviousAttempt]  # tentativas antes da anterior
-    refactoring: RefactoringOutput | None  # None se o agente não respondeu
-    tool_calls: list[str]  # da tentativa atual
-    attempt_tokens: TokenUsage  # da tentativa atual
+    earlier: list[PreviousAttempt]  # attempts before the previous one
+    refactoring: RefactoringOutput | None  # None if the agent did not respond
+    tool_calls: list[str]  # of the current attempt
+    attempt_tokens: TokenUsage  # of the current attempt
     last_attempt: AttemptRecord
     files_changed: list[str]
-    validation: ValidationResult | None  # None se a tentativa falhou antes
-    tokens: TokenUsage  # soma das tentativas
-    # saída
+    validation: ValidationResult | None  # None if the attempt failed before it
+    tokens: TokenUsage  # sum of the attempts
+    # output
     outcome: OccurrenceOutcome
-    smells_after: list[Occurrence]  # detecção do arquivo alvo ao final
+    smells_after: list[Occurrence]  # detection of the target file at the end
 
 
 Ctx = Runtime[LifecycleContext]
 
 
 def baseline(state: OccurrenceState, runtime: Ctx) -> dict:
-    """Testes antes da 1ª tentativa; vale para todas as tentativas."""
+    """Tests before the 1st attempt; valid for all the attempts."""
     ctx = runtime.context
     tests = TestBaseline.for_target(ctx.workspace, state["occurrence"].file, ctx.python)
     return {
@@ -163,7 +163,7 @@ def revertendo(state: OccurrenceState, runtime: Ctx) -> dict:
 
 
 def resolvida(state: OccurrenceState, runtime: Ctx) -> dict:
-    """Sucesso: commit no branch da execução, diff e registro do outcome."""
+    """Success: commit on the run's branch, diff and outcome record."""
     ctx = runtime.context
     occurrence, refactoring = state["occurrence"], state["refactoring"]
     message = f"{occurrence.occurrence_id}\n\n{refactoring.justification}"
@@ -186,9 +186,9 @@ def _end_attempt(
     reason: Reason | None = None,
     error: str | None = None,
 ) -> dict:
-    """Fecha a tentativa: grava a resposta do agente no attempts_run-<n>.jsonl
-    e, se ela falhou, guarda o motivo e o erro para a próxima tentativa; a
-    tentativa anterior a ela passa para o histórico."""
+    """Close the attempt: write the agent's response to attempts_run-<n>.jsonl and,
+    if it failed, keep the reason and the error for the next attempt; the attempt
+    before it moves to the history."""
     record = AttemptRecord(
         run_id=ctx.output.run_id,
         occurrence_id=state["occurrence"].occurrence_id,
@@ -240,8 +240,8 @@ def _after_validation(state: OccurrenceState, runtime: Ctx) -> str:
 def _record(
     state: OccurrenceState, ctx: LifecycleContext, resolved: bool
 ) -> OccurrenceOutcome:
-    """Monta a linha do occurrence_outcomes e a grava. Os critérios e os testes
-    são os da última tentativa (ausentes se ela falhou antes de validar)."""
+    """Build the occurrence_outcomes line and write it. The criteria and the tests
+    are those of the last attempt (absent if it failed before the validation)."""
     occurrence = state["occurrence"]
     validation = state.get("validation")
     outcome = OccurrenceOutcome(
@@ -309,8 +309,9 @@ def run_occurrence(
     context: LifecycleContext,
     line: int | None = None,
 ) -> OccurrenceState:
-    """Processa uma ocorrência do início ao fim e devolve o estado final. Se as
-    linhas se deslocaram, line é a da detecção inicial (vai para o outcome)."""
+    """Process an occurrence from start to end and return the final state. If the
+    lines shifted, line is the one of the initial detection (it goes to the
+    outcome)."""
     return lifecycle_graph.invoke(
         {
             "occurrence": occurrence,

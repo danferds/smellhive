@@ -29,15 +29,15 @@ LONG_PARAMS = occurrence(
 )
 
 
-def refactoring(*edits, justification="teste"):
+def refactoring(*edits, justification="test"):
     return RefactoringOutput(
-        plan="plano",
+        plan="plan",
         edits=[Edit(file=f, old_code=old, new_code=new) for f, old, new in edits],
         justification=justification,
     )
 
 
-# Edições usadas em vários testes (Magic number 10 em shipping_cost)
+# Edits used in several tests (Magic number 10 in shipping_cost)
 MAGIC_FIX = (SERVICE, "weight * 2.5 + 10", "weight * 2.5 + BASE_SHIPPING")
 BASE_CONSTANT = (SERVICE, "CENTS = 2\n", "CENTS = 2\nBASE_SHIPPING = 10\n")
 RENAME_PARAM = [
@@ -54,8 +54,8 @@ NO_OUTPUT_ERROR = "No valid RefactoringOutput was returned."
 
 
 class ScriptedAgent:
-    """Agente simulado: devolve uma resposta pré-definida por tentativa (None =
-    sem resposta válida) e guarda as requisições recebidas."""
+    """Fake agent: returns one predefined answer per attempt (None = no valid
+    answer) and keeps the requests it received."""
 
     def __init__(self, *outputs):
         self.outputs = list(outputs)
@@ -73,7 +73,7 @@ class ScriptedAgent:
         )
 
 
-# Substitui o OpenCode: o modo (FAKE_OPENCODE_MODE) diz o que ele faz no projeto
+# Stands in for OpenCode: the mode (FAKE_OPENCODE_MODE) says what it does
 FAKE_OPENCODE = r"""
 import json, os, sys, time
 from pathlib import Path

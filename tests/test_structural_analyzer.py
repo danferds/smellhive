@@ -44,6 +44,6 @@ def test_outline_includes_classes_methods_and_decorators():
     assert outline.imports == ["from dataclasses import dataclass, field"]
     total = outline.symbol("Order.total")
     assert total.kind == "method"
-    assert total.line_start == 47  # linha do @property
+    assert total.line_start == 47  # line of the @property
     assert outline.symbol("Order").kind == "class"
     assert "    def total(self)  [47-49]  calls: sum" in outline.render()
