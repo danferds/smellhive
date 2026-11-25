@@ -10,13 +10,13 @@ from helpers import (
     refactoring,
 )
 
-from py_smell_agents.analysis.smell_detector import detect_occurrences, dpy_path
-from py_smell_agents.contracts import TestSummary
-from py_smell_agents.transformation.apply_refactoring import apply_refactoring
-from py_smell_agents.transformation.revert_refactoring import revert_refactoring
-from py_smell_agents.transformation.targeted_test_runner import TestBaseline
-from py_smell_agents.transformation.validation import check_syntax, validate
-from py_smell_agents.workspace_manager import WorkspaceManager
+from smellhive.analysis.smell_detector import detect_occurrences, dpy_path
+from smellhive.contracts import TestSummary
+from smellhive.transformation.apply_refactoring import apply_refactoring
+from smellhive.transformation.revert_refactoring import revert_refactoring
+from smellhive.transformation.targeted_test_runner import TestBaseline
+from smellhive.transformation.validation import check_syntax, validate
+from smellhive.workspace_manager import WorkspaceManager
 
 pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
 

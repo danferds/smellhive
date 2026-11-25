@@ -4,13 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from py_smell_agents.analysis.smell_detector import (
+from smellhive.analysis.smell_detector import (
     detect_occurrences,
     detect_smells,
     dpy_path,
     run_smell_detector,
 )
-from py_smell_agents.contracts import SMELL_TYPES, SmellReport
+from smellhive.contracts import SMELL_TYPES, SmellReport
 
 FIXTURE = Path(__file__).parent / "fixtures" / "smelly.py"
 

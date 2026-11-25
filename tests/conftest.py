@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from py_smell_agents.workspace_manager import WorkspaceManager
+from smellhive.workspace_manager import WorkspaceManager
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

@@ -1,4 +1,4 @@
-from py_smell_agents.transformation.edit_guard import weakened_tests
+from smellhive.transformation.edit_guard import weakened_tests
 
 BEFORE = '''
 import pytest

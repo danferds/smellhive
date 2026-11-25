@@ -1,6 +1,6 @@
 from helpers import occurrence
 
-from py_smell_agents.experiment.removal import removed_occurrences
+from smellhive.experiment.removal import removed_occurrences
 
 
 def magic(function, line, number):

@@ -9,9 +9,9 @@ from helpers import (
     refactoring,
 )
 
-from py_smell_agents.analysis.smell_detector import detect_occurrences, dpy_path
-from py_smell_agents.transformation.apply_refactoring import apply_refactoring
-from py_smell_agents.transformation.smell_recheck import occurrence_key, recheck_smell
+from smellhive.analysis.smell_detector import detect_occurrences, dpy_path
+from smellhive.transformation.apply_refactoring import apply_refactoring
+from smellhive.transformation.smell_recheck import occurrence_key, recheck_smell
 
 pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
 

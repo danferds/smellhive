@@ -1,13 +1,13 @@
 import pytest
 from helpers import MAGIC_10, MAGIC_FIX, occurrence, refactoring
 
-from py_smell_agents.agents.base import AgentRequest, PreviousAttempt
-from py_smell_agents.agents.magic_number import MagicNumberAgent
-from py_smell_agents.agents.prompts import render_request, system_prompt
-from py_smell_agents.analysis.structural_analyzer import analyze_structure
-from py_smell_agents.context_tools import CodeContext
-from py_smell_agents.contracts import Occurrence
-from py_smell_agents.refactor_supervisor import AGENTS
+from smellhive.agents.base import AgentRequest, PreviousAttempt
+from smellhive.agents.magic_number import MagicNumberAgent
+from smellhive.agents.prompts import render_request, system_prompt
+from smellhive.analysis.structural_analyzer import analyze_structure
+from smellhive.context_tools import CodeContext
+from smellhive.contracts import Occurrence
+from smellhive.refactor_supervisor import AGENTS
 
 
 def render(project, occurrence=MAGIC_10, attempt=1, previous=None, earlier=()):

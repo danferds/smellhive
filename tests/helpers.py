@@ -1,5 +1,5 @@
-from py_smell_agents.agents.base import AgentResponse
-from py_smell_agents.contracts import Edit, Occurrence, RefactoringOutput, TokenUsage
+from smellhive.agents.base import AgentResponse
+from smellhive.contracts import Edit, Occurrence, RefactoringOutput, TokenUsage
 
 SERVICE = "orders/service.py"
 

@@ -9,14 +9,14 @@ import pytest
 from fastapi.testclient import TestClient
 from helpers import BASE_CONSTANT, MAGIC_FIX, SERVICE, refactoring
 
-from py_smell_agents import refactor_supervisor
-from py_smell_agents.agents.base import AgentResponse
-from py_smell_agents.analysis.smell_detector import dpy_path
-from py_smell_agents.api import jobs
-from py_smell_agents.api.app import create_app
-from py_smell_agents.api.models import RefactorRequest
-from py_smell_agents.contracts import RunSummary, TokenUsage
-from py_smell_agents.graph import RunConfig, run_file
+from smellhive import refactor_supervisor
+from smellhive.agents.base import AgentResponse
+from smellhive.analysis.smell_detector import dpy_path
+from smellhive.api import jobs
+from smellhive.api.app import create_app
+from smellhive.api.models import RefactorRequest
+from smellhive.contracts import RunSummary, TokenUsage
+from smellhive.graph import RunConfig, run_file
 
 needs_dpy = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
 
@@ -207,7 +207,7 @@ def test_interface_is_served_at_the_root():
         page = client.get("/")
         script = client.get("/editor/monaco.js")
         docs = client.get("/docs")
-    assert page.status_code == 200 and "<title>py-smell-agents</title>" in page.text
+    assert page.status_code == 200 and "<title>SmellHive</title>" in page.text
     assert script.status_code == 200 and "monaco" in script.text
     assert script.headers["cache-control"] == "no-cache"
     assert docs.status_code == 200

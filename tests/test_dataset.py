@@ -7,18 +7,18 @@ import pytest
 from conftest import git, git_commit
 from helpers import SERVICE
 
-from py_smell_agents.analysis.smell_detector import dpy_path
-from py_smell_agents.experiment import cli, dataset
-from py_smell_agents.experiment.cli import main
-from py_smell_agents.experiment.dataset import (
+from smellhive.analysis.smell_detector import dpy_path
+from smellhive.experiment import cli, dataset
+from smellhive.experiment.cli import main
+from smellhive.experiment.dataset import (
     COLUMNS,
     environment,
     occurrence_covered,
     run_coverage,
     write_dataset,
 )
-from py_smell_agents.experiment.selection import head_commit
-from py_smell_agents.experiment.tables import read_csv, write_csv
+from smellhive.experiment.selection import head_commit
+from smellhive.experiment.tables import read_csv, write_csv
 
 TEN = "Magic number:shipping_cost:32:10"
 FEES = (

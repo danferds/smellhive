@@ -1,6 +1,6 @@
 from helpers import LONG_PARAMS, MAGIC_10, SERVICE, occurrence, refactoring
 
-from py_smell_agents.transformation.apply_refactoring import apply_refactoring
+from smellhive.transformation.apply_refactoring import apply_refactoring
 
 TEST_SERVICE = "tests/test_service.py"
 

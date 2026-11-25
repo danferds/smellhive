@@ -3,7 +3,7 @@ import subprocess
 from conftest import git, git_commit
 from helpers import SERVICE
 
-from py_smell_agents.workspace_manager import WorkspaceManager, uncommitted_python
+from smellhive.workspace_manager import WorkspaceManager, uncommitted_python
 
 
 def test_worktree_starts_from_repo_head_and_is_removed(smelly_repo):

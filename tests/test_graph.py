@@ -5,11 +5,11 @@ import pytest
 from conftest import git_commit
 from helpers import BASE_CONSTANT, MAGIC_FIX, SERVICE, refactoring
 
-from py_smell_agents import refactor_supervisor
-from py_smell_agents.agents.base import AgentResponse
-from py_smell_agents.analysis.smell_detector import dpy_path
-from py_smell_agents.contracts import RunSummary, TokenUsage
-from py_smell_agents.graph import RunConfig, run_file
+from smellhive import refactor_supervisor
+from smellhive.agents.base import AgentResponse
+from smellhive.analysis.smell_detector import dpy_path
+from smellhive.contracts import RunSummary, TokenUsage
+from smellhive.graph import RunConfig, run_file
 
 pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
 

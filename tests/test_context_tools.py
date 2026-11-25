@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from py_smell_agents import context_tools
-from py_smell_agents.context_tools import make_context_tools
+from smellhive import context_tools
+from smellhive.context_tools import make_context_tools
 
 PROJECT = Path(__file__).parent / "fixtures" / "smelly_project"
 

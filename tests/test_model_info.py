@@ -1,6 +1,6 @@
 import pytest
 
-from py_smell_agents.experiment.model_info import check_providers, model_snapshot
+from smellhive.experiment.model_info import check_providers, model_snapshot
 
 MODEL = "mistralai/devstral-2512"
 PRICING = {"prompt": "0.0000004", "completion": "0.000002"}

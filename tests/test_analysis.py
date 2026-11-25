@@ -4,7 +4,7 @@ from math import nan
 import pandas as pd
 import pytest
 
-from py_smell_agents.experiment.analysis import (
+from smellhive.experiment.analysis import (
     analyze,
     cliffs_delta,
     compare_srr_per_type,
@@ -17,13 +17,13 @@ from py_smell_agents.experiment.analysis import (
     pass_at,
     srr_type_changes,
 )
-from py_smell_agents.experiment.measure import (
+from smellhive.experiment.measure import (
     METRIC_COLUMNS,
     OCCURRENCE_COLUMNS,
     SMELL_COLUMNS,
 )
-from py_smell_agents.experiment.metrics import NAMES
-from py_smell_agents.experiment.tables import write_csv
+from smellhive.experiment.metrics import NAMES
+from smellhive.experiment.tables import write_csv
 
 LONG = "Long method:nightly_rate:12"
 # Exemplo usado na conversa sobre as métricas da QP1: A, B, C e D em 3 execuções

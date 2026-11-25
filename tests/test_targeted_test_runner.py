@@ -9,9 +9,9 @@ from pathlib import Path
 import pytest
 from conftest import git, git_commit
 
-from py_smell_agents.project_index import find_related_tests
-from py_smell_agents.transformation import targeted_test_runner
-from py_smell_agents.transformation.targeted_test_runner import (
+from smellhive.project_index import find_related_tests
+from smellhive.transformation import targeted_test_runner
+from smellhive.transformation.targeted_test_runner import (
     baseline_problem,
     broken_tests,
     run_tests,

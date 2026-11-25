@@ -1,4 +1,4 @@
-# Imagem do py-smell-agents: o sistema, o DPy para Linux e as ferramentas para
+# Imagem do SmellHive: o sistema, o DPy para Linux e as ferramentas para
 # instalar as dependências dos projetos alvo.
 FROM python:3.12-slim-bookworm
 
@@ -18,8 +18,8 @@ RUN tar -xzf /tmp/opencode.tgz -C /tmp \
 
 # Identidade dos commits dos branches de refatoração; safe.directory porque os
 # projetos montados de fora do contêiner pertencem a outro usuário.
-RUN git config --system user.name "py-smell-agents" \
-    && git config --system user.email "py-smell-agents@localhost" \
+RUN git config --system user.name "smellhive" \
+    && git config --system user.email "smellhive@localhost" \
     && git config --system --add safe.directory "*"
 
 ENV UV_LINK_MODE=copy \
@@ -41,4 +41,4 @@ RUN uv sync --frozen
 
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
-CMD ["py-smell-agents-api", "--host", "0.0.0.0"]
+CMD ["smellhive-api", "--host", "0.0.0.0"]

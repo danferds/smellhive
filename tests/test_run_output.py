@@ -1,8 +1,8 @@
 from helpers import SERVICE
 
-from py_smell_agents.contracts import AttemptRecord, OccurrenceOutcome, RunSummary
-from py_smell_agents.run_output import RunOutput, patch_name
-from py_smell_agents.workspace_manager import WorkspaceManager
+from smellhive.contracts import AttemptRecord, OccurrenceOutcome, RunSummary
+from smellhive.run_output import RunOutput, patch_name
+from smellhive.workspace_manager import WorkspaceManager
 
 
 def test_paths_follow_project_module_and_run(smelly_repo, tmp_path):

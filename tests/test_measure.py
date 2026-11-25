@@ -6,19 +6,19 @@ import pytest
 from conftest import git, git_commit
 from helpers import BASE_CONSTANT, FAKE_OPENCODE, MAGIC_FIX, SERVICE, refactoring
 
-from py_smell_agents import refactor_supervisor
-from py_smell_agents.agents.base import AgentResponse
-from py_smell_agents.analysis.smell_detector import dpy_path
-from py_smell_agents.experiment.analysis import analyze
-from py_smell_agents.experiment.measure import (
+from smellhive import refactor_supervisor
+from smellhive.agents.base import AgentResponse
+from smellhive.analysis.smell_detector import dpy_path
+from smellhive.experiment.analysis import analyze
+from smellhive.experiment.measure import (
     measure_experiment,
     measured_files,
     measured_scope,
 )
-from py_smell_agents.experiment.multiagent import run_multiagent
-from py_smell_agents.experiment.opencode import run_opencode
-from py_smell_agents.experiment.selection import Target
-from py_smell_agents.experiment.tables import read_csv
+from smellhive.experiment.multiagent import run_multiagent
+from smellhive.experiment.opencode import run_opencode
+from smellhive.experiment.selection import Target
+from smellhive.experiment.tables import read_csv
 
 needs_dpy = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
 

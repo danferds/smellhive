@@ -2,7 +2,7 @@ import pytest
 from radon.metrics import h_visit
 from radon.raw import analyze
 
-from py_smell_agents.experiment.metrics import (
+from smellhive.experiment.metrics import (
     function_complexities,
     function_lengths,
     measure,

@@ -1,4 +1,4 @@
-from py_smell_agents.config import MAX_TOKENS, get_llm, max_output_tokens
+from smellhive.config import MAX_TOKENS, get_llm, max_output_tokens
 
 
 def test_response_size_is_limited(monkeypatch):

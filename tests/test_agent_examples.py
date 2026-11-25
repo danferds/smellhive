@@ -4,13 +4,13 @@ passa pela mesma validação das respostas dos agentes."""
 import pytest
 from conftest import git, git_commit
 
-from py_smell_agents.analysis.smell_detector import detect_occurrences, dpy_path
-from py_smell_agents.contracts import SMELL_TYPES
-from py_smell_agents.refactor_supervisor import AGENTS
-from py_smell_agents.transformation.apply_refactoring import apply_refactoring
-from py_smell_agents.transformation.targeted_test_runner import TestBaseline
-from py_smell_agents.transformation.validation import validate
-from py_smell_agents.workspace_manager import WorkspaceManager
+from smellhive.analysis.smell_detector import detect_occurrences, dpy_path
+from smellhive.contracts import SMELL_TYPES
+from smellhive.refactor_supervisor import AGENTS
+from smellhive.transformation.apply_refactoring import apply_refactoring
+from smellhive.transformation.targeted_test_runner import TestBaseline
+from smellhive.transformation.validation import validate
+from smellhive.workspace_manager import WorkspaceManager
 
 pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
 

@@ -1,6 +1,6 @@
 from helpers import occurrence
 
-from py_smell_agents.refactor_supervisor import (
+from smellhive.refactor_supervisor import (
     TrackedOccurrence,
     follow,
     line_mapper,

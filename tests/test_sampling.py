@@ -3,10 +3,10 @@ from collections import Counter
 
 import pytest
 
-from py_smell_agents.experiment import cli
-from py_smell_agents.experiment.cli import main
-from py_smell_agents.experiment.dataset import COLUMNS, write_dataset
-from py_smell_agents.experiment.sampling import (
+from smellhive.experiment import cli
+from smellhive.experiment.cli import main
+from smellhive.experiment.dataset import COLUMNS, write_dataset
+from smellhive.experiment.sampling import (
     CANDIDATE_COLUMNS,
     EXCLUDED,
     INCLUDED,
@@ -17,8 +17,8 @@ from py_smell_agents.experiment.sampling import (
     order_candidates,
     quotas,
 )
-from py_smell_agents.experiment.selection import read_dataset
-from py_smell_agents.experiment.tables import read_csv, write_csv
+from smellhive.experiment.selection import read_dataset
+from smellhive.experiment.tables import read_csv, write_csv
 
 NAMES = ("a/mcp", "b/mcp", "c/tool", "d/lib", "e/app", "f/web", "k/pilot")
 PILOT = {"k/pilot": "usado no piloto"}

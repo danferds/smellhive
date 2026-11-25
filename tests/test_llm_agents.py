@@ -7,13 +7,13 @@ import sys
 import pytest
 from helpers import SERVICE
 
-from py_smell_agents.analysis.smell_detector import detect_occurrences, dpy_path
-from py_smell_agents.analysis.structural_analyzer import analyze_structure
-from py_smell_agents.config import get_llm
-from py_smell_agents.graph import RunConfig, run_file
-from py_smell_agents.occurrence_lifecycle import LifecycleContext, run_occurrence
-from py_smell_agents.refactor_supervisor import AGENTS
-from py_smell_agents.run_output import RunOutput, patch_name
+from smellhive.analysis.smell_detector import detect_occurrences, dpy_path
+from smellhive.analysis.structural_analyzer import analyze_structure
+from smellhive.config import get_llm
+from smellhive.graph import RunConfig, run_file
+from smellhive.occurrence_lifecycle import LifecycleContext, run_occurrence
+from smellhive.refactor_supervisor import AGENTS
+from smellhive.run_output import RunOutput, patch_name
 
 pytestmark = [
     pytest.mark.llm,

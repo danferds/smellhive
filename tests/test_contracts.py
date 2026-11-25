@@ -3,7 +3,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from py_smell_agents.contracts import (
+from smellhive.contracts import (
     MAX_ATTEMPTS,
     OccurrenceOutcome,
     RefactoringOutput,

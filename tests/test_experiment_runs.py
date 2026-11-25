@@ -4,14 +4,14 @@ import sys
 import pytest
 from helpers import BASE_CONSTANT, MAGIC_FIX, SERVICE, refactoring
 
-from py_smell_agents import refactor_supervisor
-from py_smell_agents.agents.base import AgentResponse
-from py_smell_agents.analysis.smell_detector import dpy_path
-from py_smell_agents.contracts import RunSummary
-from py_smell_agents.experiment import cli
-from py_smell_agents.experiment.cli import main
-from py_smell_agents.experiment.multiagent import run_multiagent
-from py_smell_agents.experiment.selection import (
+from smellhive import refactor_supervisor
+from smellhive.agents.base import AgentResponse
+from smellhive.analysis.smell_detector import dpy_path
+from smellhive.contracts import RunSummary
+from smellhive.experiment import cli
+from smellhive.experiment.cli import main
+from smellhive.experiment.multiagent import run_multiagent
+from smellhive.experiment.selection import (
     Target,
     completed_runs,
     dataset_projects,

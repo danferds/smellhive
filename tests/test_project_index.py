@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from py_smell_agents.project_index import find_related_tests
+from smellhive.project_index import find_related_tests
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_project"
 

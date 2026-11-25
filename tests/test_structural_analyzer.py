@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from py_smell_agents.analysis.structural_analyzer import (
+from smellhive.analysis.structural_analyzer import (
     analyze_structure,
     outline_module,
 )

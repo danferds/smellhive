@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from helpers import FAKE_OPENCODE, SERVICE, occurrence
 
-from py_smell_agents.analysis.smell_detector import MODULE_SCOPE, dpy_path
-from py_smell_agents.contracts import TokenUsage
-from py_smell_agents.experiment.opencode import (
+from smellhive.analysis.smell_detector import MODULE_SCOPE, dpy_path
+from smellhive.contracts import TokenUsage
+from smellhive.experiment.opencode import (
     opencode_config,
     pinned_provider,
     reasoning_effort,
@@ -16,7 +16,7 @@ from py_smell_agents.experiment.opencode import (
     run_opencode,
     session_tokens,
 )
-from py_smell_agents.experiment.selection import Target
+from smellhive.experiment.selection import Target
 
 TEN = "Magic number:shipping_cost:32:10"
 RATE = "Magic number:shipping_cost:32:2.5"
@@ -157,7 +157,7 @@ def test_opencode_session_is_created_in_the_working_copy(opencode, monkeypatch):
     monkeypatch.setenv("PWD", "/app")
     called = opencode("fix")[4]
     assert Path(called["pwd"]).resolve() == Path(called["cwd"]).resolve()
-    assert "py-smell-" in called["pwd"]
+    assert "smellhive-" in called["pwd"]
 
 
 def test_session_without_token_counts_has_no_tokens():

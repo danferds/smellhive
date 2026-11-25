@@ -8,11 +8,11 @@ from langchain.agents.middleware import model_retry
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 
-from py_smell_agents.agents.base import AgentRequest
-from py_smell_agents.agents.magic_number import MagicNumberAgent
-from py_smell_agents.agents.smell_agent import ProviderError
-from py_smell_agents.analysis.structural_analyzer import analyze_structure
-from py_smell_agents.contracts import TokenUsage
+from smellhive.agents.base import AgentRequest
+from smellhive.agents.magic_number import MagicNumberAgent
+from smellhive.agents.smell_agent import ProviderError
+from smellhive.analysis.structural_analyzer import analyze_structure
+from smellhive.contracts import TokenUsage
 
 ANSWER = {
     "plan": "Constante para o frete base.",

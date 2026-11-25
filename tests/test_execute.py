@@ -1,16 +1,16 @@
 import pytest
 from helpers import SERVICE
 
-from py_smell_agents.contracts import RunSummary
-from py_smell_agents.experiment import cli, execute
-from py_smell_agents.experiment.cli import main
-from py_smell_agents.experiment.execute import (
+from smellhive.contracts import RunSummary
+from smellhive.experiment import cli, execute
+from smellhive.experiment.cli import main
+from smellhive.experiment.execute import (
     RETRY_WAIT_S,
     progress_table,
     project_order,
     run_all,
 )
-from py_smell_agents.experiment.selection import Target
+from smellhive.experiment.selection import Target
 
 TEN = "Magic number:shipping_cost:32:10"
 UNLIMITED = {"usage": 1.5, "limit_remaining": None}

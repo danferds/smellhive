@@ -1,4 +1,4 @@
-# py-smell-agents
+# SmellHive
 
 Sistema multiagente que refatora *code smells* em Python. O [DPy](https://doi.org/10.5281/zenodo.14283946)
 detecta os smells de um arquivo, e cada ocorrência vai para um agente especializado no tipo
@@ -120,8 +120,8 @@ uv venv .venv && uv pip install --python .venv -e . pytest
 ## Execução
 
 ```bash
-uv run py-smell-agents caminho/do/repo pacote/modulo.py   # refatora um arquivo
-uv run py-smell-agents-api                                # API e interface em http://127.0.0.1:8000
+uv run smellhive caminho/do/repo pacote/modulo.py   # refatora um arquivo
+uv run smellhive-api                                # API e interface em http://127.0.0.1:8000
 ```
 
 O código refatorado fica no branch `refactor/<módulo>/run-<n>` do projeto, e os resultados, em
@@ -143,10 +143,10 @@ projetos, com 3 execuções de cada. Roda no Docker, com os projetos no volume `
 
 ```bash
 docker compose build
-docker compose run --rm -d --name experimento app py-smell-agents-experiment executar --projetos /projects
-docker compose run --rm app py-smell-agents-experiment executar --situacao
-docker compose run --rm app py-smell-agents-experiment medir --projetos /projects
-docker compose run --rm app py-smell-agents-experiment analisar
+docker compose run --rm -d --name experimento app smellhive-experiment executar --projetos /projects
+docker compose run --rm app smellhive-experiment executar --situacao
+docker compose run --rm app smellhive-experiment medir --projetos /projects
+docker compose run --rm app smellhive-experiment analisar
 ```
 
 | Subcomando | O que faz |
@@ -209,7 +209,7 @@ runs/experimento/          dados do experimento
   opencode/                saídas de cada execução do OpenCode
   resultados/              tabelas da análise
 scripts/                   instalação do DPy
-src/py_smell_agents/       código do sistema
+src/smellhive/             código do sistema
   agents/                  11 agentes, um por tipo de smell, e os prompts
   analysis/                detecção dos smells (DPy) e estrutura do código (AST)
   api/                     API (FastAPI) e interface web

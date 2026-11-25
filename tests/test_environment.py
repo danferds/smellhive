@@ -2,8 +2,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from py_smell_agents.api import environment
-from py_smell_agents.api.environment import check_python, find_python
+from smellhive.api import environment
+from smellhive.api.environment import check_python, find_python
 
 BIN = "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
 

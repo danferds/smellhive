@@ -12,12 +12,12 @@ from helpers import (
     refactoring,
 )
 
-from py_smell_agents.analysis.smell_detector import detect_occurrences, dpy_path
-from py_smell_agents.analysis.structural_analyzer import analyze_structure
-from py_smell_agents.contracts import TestSummary, TokenUsage
-from py_smell_agents.occurrence_lifecycle import LifecycleContext, run_occurrence
-from py_smell_agents.run_output import RunOutput
-from py_smell_agents.transformation import targeted_test_runner
+from smellhive.analysis.smell_detector import detect_occurrences, dpy_path
+from smellhive.analysis.structural_analyzer import analyze_structure
+from smellhive.contracts import TestSummary, TokenUsage
+from smellhive.occurrence_lifecycle import LifecycleContext, run_occurrence
+from smellhive.run_output import RunOutput
+from smellhive.transformation import targeted_test_runner
 
 pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
 
