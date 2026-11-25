@@ -1,0 +1,34 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/middleware/_tts_middleware.py
+[0m✱ [0mGrep "class TTSResponse"[90m in src/agentscope · 1 match[0m
+[0m→ [0mRead src/agentscope/tts/_tts_response.py
+[0m✱ [0mGrep "class DataBlock"[90m in src/agentscope · 4 matches[0m
+[0m→ [0mRead src/agentscope/message/_block.py[90m [offset=80, limit=40][0m
+The chain at line 160 is `tts_res.content.source.media_type` and `tts_res.content.source.data` (4 levels). I'll extract the intermediate `source` into a local variable.
+[0m
+[0m← [0mEdit src/agentscope/middleware/_tts_middleware.py
+Index: /tmp/py-smell-9ppy4ac9/worktree/src/agentscope/middleware/_tts_middleware.py
+===================================================================
+--- /tmp/py-smell-9ppy4ac9/worktree/src/agentscope/middleware/_tts_middleware.py
++++ /tmp/py-smell-9ppy4ac9/worktree/src/agentscope/middleware/_tts_middleware.py
+@@ -156,10 +156,11 @@
+ """Emit one TTSResponse chunk as ``DATA_BLOCK_START`` (if needed)
+ followed by ``DATA_BLOCK_DELTA``."""
+ if tts_res is None or tts_res.content is None:
+     return
+-media_type = tts_res.content.source.media_type
+-data = tts_res.content.source.data
++src = tts_res.content.source
++media_type = src.media_type
++data = src.data
+ if not data:
+     return
+ 
+ if audio_block_id is None:
+
+[0m
+[0m→ [0mRead src/agentscope/middleware/_tts_middleware.py[90m [offset=149, limit=15][0m
+Let me verify the change looks correct:
+Done. The long message chain `tts_res.content.source.media_type` / `tts_res.content.source.data` (4 levels) at line 160 is now broken by extracting `tts_res.content.source` into a local variable `src`, reducing the chain to just 2 levels (`src.media_type`, `src.data`).

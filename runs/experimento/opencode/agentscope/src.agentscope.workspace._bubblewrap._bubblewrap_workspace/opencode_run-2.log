@@ -1,0 +1,65 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/workspace/_bubblewrap/_bubblewrap_workspace.py[90m [offset=475, limit=20][0m
+[0m→ [0mRead src/agentscope/workspace/_bubblewrap/_bubblewrap_workspace.py[90m [limit=60][0m
+[0m✱ [0mGrep "BWRAP_SMOKE_PROBE_TIMEOUT|class BubblewrapWorkspace|_SMOKE|_TIMEOUT"[90m in src/agentscope/workspace/_bubblewrap/_bubblewrap_workspace.py · 4 matches[0m
+[0m→ [0mRead src/agentscope/workspace/_bubblewrap/_constants.py
+[0m
+[0m← [0mEdit src/agentscope/workspace/_bubblewrap/_constants.py
+Index: /tmp/py-smell-j26ul9h3/worktree/src/agentscope/workspace/_bubblewrap/_constants.py
+===================================================================
+--- /tmp/py-smell-j26ul9h3/worktree/src/agentscope/workspace/_bubblewrap/_constants.py
++++ /tmp/py-smell-j26ul9h3/worktree/src/agentscope/workspace/_bubblewrap/_constants.py
+@@ -7,8 +7,10 @@
+ SANDBOX_TMPDIR = "/tmp"
+ SANDBOX_CACHE_DIR = f"{SANDBOX_TMPDIR}/.agentscope-cache"
+ GATEWAY_HOME = f"{SANDBOX_WORKDIR}/.agentscope"
+ 
++BWRAP_SMOKE_PROBE_TIMEOUT = 5.0
++
+ BWRAP_SMOKE_PROBE_ARGV = [
+     "bwrap",
+     "--die-with-parent",
+     "--new-session",
+
+[0m
+[0m← [0mEdit src/agentscope/workspace/_bubblewrap/_bubblewrap_workspace.py
+Index: /tmp/py-smell-j26ul9h3/worktree/src/agentscope/workspace/_bubblewrap/_bubblewrap_workspace.py
+===================================================================
+--- /tmp/py-smell-j26ul9h3/worktree/src/agentscope/workspace/_bubblewrap/_bubblewrap_workspace.py
++++ /tmp/py-smell-j26ul9h3/worktree/src/agentscope/workspace/_bubblewrap/_bubblewrap_workspace.py
+@@ -26,8 +26,9 @@
+ )
+ from ._bubblewrap_backend import BubblewrapBackend
+ from ._constants import (
+     BWRAP_SMOKE_PROBE_ARGV,
++    BWRAP_SMOKE_PROBE_TIMEOUT,
+     DEFAULT_GATEWAY_PORT,
+     GATEWAY_HOME,
+     SANDBOX_CACHE_DIR,
+     SANDBOX_WORKDIR,
+
+[0m
+[0m← [0mEdit src/agentscope/workspace/_bubblewrap/_bubblewrap_workspace.py
+Index: /tmp/py-smell-j26ul9h3/worktree/src/agentscope/workspace/_bubblewrap/_bubblewrap_workspace.py
+===================================================================
+--- /tmp/py-smell-j26ul9h3/worktree/src/agentscope/workspace/_bubblewrap/_bubblewrap_workspace.py
++++ /tmp/py-smell-j26ul9h3/worktree/src/agentscope/workspace/_bubblewrap/_bubblewrap_workspace.py
+@@ -480,9 +480,9 @@
+         **kwargs,
+     )
+     stdout, stderr = await asyncio.wait_for(
+         proc.communicate(),
+-        timeout=5.0,
++        timeout=BWRAP_SMOKE_PROBE_TIMEOUT,
+     )
+ except asyncio.TimeoutError as exc:
+     if proc is not None:
+         await BubblewrapBackend._terminate_process_tree(
+
+[0m
+[0m→ [0mRead src/agentscope/workspace/_bubblewrap/_constants.py
+[0m→ [0mRead src/agentscope/workspace/_bubblewrap/_bubblewrap_workspace.py[90m [offset=480, limit=6][0m
+[0m→ [0mRead src/agentscope/workspace/_bubblewrap/_bubblewrap_workspace.py[90m [offset=28, limit=10][0m
+Done. The magic number `5.0` on line 483 has been replaced with the named constant `BWRAP_SMOKE_PROBE_TIMEOUT`, defined in `_constants.py:11` and imported in `_bubblewrap_workspace.py:30`.

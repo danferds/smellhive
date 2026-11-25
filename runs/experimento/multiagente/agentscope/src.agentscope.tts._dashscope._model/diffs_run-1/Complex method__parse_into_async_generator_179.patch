@@ -1,0 +1,104 @@
+diff --git a/src/agentscope/tts/_dashscope/_model.py b/src/agentscope/tts/_dashscope/_model.py
+index 8f63a60b..198a336f 100644
+--- a/src/agentscope/tts/_dashscope/_model.py
++++ b/src/agentscope/tts/_dashscope/_model.py
+@@ -48,6 +48,54 @@ def _parse_usage(usage: Any, elapsed: float) -> TTSUsage | None:
+     )
+ 
+ 
++def _process_audio_chunk(
++    chunk: Any,
++    header_sent: bool,
++) -> tuple[bytes | None, bool]:
++    """Process a single chunk and return (payload, header_sent).
++
++    Returns (None, header_sent) if the chunk should be skipped.
++    """
++    if chunk.output is None:
++        return None, header_sent
++    audio = chunk.output.audio
++    if not audio or not audio.data:
++        return None, header_sent
++    delta_bytes = base64.b64decode(audio.data)
++    if not delta_bytes:
++        return None, header_sent
++    if not header_sent:
++        payload = (
++            _build_streaming_wav_header(
++                sample_rate=_TTS_SAMPLE_RATE,
++                channels=_TTS_CHANNELS,
++                bits_per_sample=_TTS_BITS_PER_SAMPLE,
++            )
++            + delta_bytes
++        )
++        header_sent = True
++    else:
++        payload = delta_bytes
++    return payload, header_sent
++
++
++def _build_final_response(
++    pending: TTSResponse | None,
++    usage: Any,
++    elapsed: float,
++) -> TTSResponse:
++    """Build the final TTSResponse, either from pending or a new one."""
++    if pending is not None:
++        pending.is_last = True
++        pending.usage = _parse_usage(usage, elapsed)
++        return pending
++    return TTSResponse(
++        content=None,
++        is_last=True,
++        usage=_parse_usage(usage, elapsed),
++    )
++
++
+ class DashScopeTTSModel(TTSModelBase):
+     """DashScope TTS model implementation using the MultiModalConversation
+     API. For more details please see the `official document
+@@ -207,26 +255,9 @@ class DashScopeTTSModel(TTSModelBase):
+                 break
+             if chunk.usage is not None:
+                 usage = chunk.usage
+-            if chunk.output is None:
+-                continue
+-            audio = chunk.output.audio
+-            if not audio or not audio.data:
++            payload, header_sent = _process_audio_chunk(chunk, header_sent)
++            if payload is None:
+                 continue
+-            delta_bytes = base64.b64decode(audio.data)
+-            if not delta_bytes:
+-                continue
+-            if not header_sent:
+-                payload = (
+-                    _build_streaming_wav_header(
+-                        sample_rate=_TTS_SAMPLE_RATE,
+-                        channels=_TTS_CHANNELS,
+-                        bits_per_sample=_TTS_BITS_PER_SAMPLE,
+-                    )
+-                    + delta_bytes
+-                )
+-                header_sent = True
+-            else:
+-                payload = delta_bytes
+             if pending is not None:
+                 yield pending
+             pending = TTSResponse(
+@@ -239,14 +270,4 @@ class DashScopeTTSModel(TTSModelBase):
+                 is_last=False,
+             )
+         elapsed = (datetime.now() - start_datetime).total_seconds()
+-
+-        if pending is not None:
+-            pending.is_last = True
+-            pending.usage = _parse_usage(usage, elapsed)
+-            yield pending
+-        else:
+-            yield TTSResponse(
+-                content=None,
+-                is_last=True,
+-                usage=_parse_usage(usage, elapsed),
+-            )
++        yield _build_final_response(pending, usage, elapsed)

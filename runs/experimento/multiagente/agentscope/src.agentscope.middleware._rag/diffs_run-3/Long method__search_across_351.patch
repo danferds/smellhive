@@ -1,0 +1,65 @@
+diff --git a/src/agentscope/middleware/_rag.py b/src/agentscope/middleware/_rag.py
+index e3b6fb8f..2d731161 100644
+--- a/src/agentscope/middleware/_rag.py
++++ b/src/agentscope/middleware/_rag.py
+@@ -349,6 +349,31 @@ class _SearchKnowledgeTool(ToolBase):
+ # ---------------------------------------------------------------------
+ 
+ 
++async def _try_rerank(
++    rerank_model: "ChatModelBase",
++    queries_list: list[str | TextBlock | DataBlock],
++    results: list["VectorSearchResult"],
++    top_k: int,
++    rerank_prompt: str,
++) -> list["VectorSearchResult"]:
++    """Rerank candidates or fall back to the top-k of vector order."""
++    try:
++        return await _rerank_results(
++            rerank_model=rerank_model,
++            queries=queries_list,
++            candidates=results,
++            top_k=top_k,
++            prompt=rerank_prompt,
++        )
++    except Exception as e:  # pylint: disable=broad-except
++        logger.warning(
++            "Knowledge-base rerank failed (%s); falling back to vector "
++            "order.",
++            e,
++        )
++        return results[:top_k]
++
++
+ async def _search_across(
+     knowledge_bases: Sequence["KnowledgeBase"],
+     queries: Sequence[str | TextBlock | DataBlock],
+@@ -429,21 +454,13 @@ async def _search_across(
+     if rerank_model is None or not results:
+         return results
+ 
+-    try:
+-        return await _rerank_results(
+-            rerank_model=rerank_model,
+-            queries=queries_list,
+-            candidates=results,
+-            top_k=top_k,
+-            prompt=rerank_prompt,
+-        )
+-    except Exception as e:  # pylint: disable=broad-except
+-        logger.warning(
+-            "Knowledge-base rerank failed (%s); falling back to vector "
+-            "order.",
+-            e,
+-        )
+-        return results[:top_k]
++    return await _try_rerank(
++        rerank_model=rerank_model,
++        queries_list=queries_list,
++        results=results,
++        top_k=top_k,
++        rerank_prompt=rerank_prompt,
++    )
+ 
+ 
+ class _RerankOutput(BaseModel):

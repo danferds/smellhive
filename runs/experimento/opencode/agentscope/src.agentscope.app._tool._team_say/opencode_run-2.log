@@ -1,0 +1,52 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/app/_tool/_team_say.py[90m [offset=290, limit=30][0m
+[0m→ [0mRead src/agentscope/app/_tool/_team_say.py[90m [offset=260, limit=50][0m
+[0m✱ [0mGrep "^\s+try:"[90m in src/agentscope/app/_tool/_team_say.py · 5 matches[0m
+[0m→ [0mRead src/agentscope/app/_tool/_team_say.py[90m [limit=50, offset=145][0m
+[0m→ [0mRead src/agentscope/app/_tool/_team_say.py[90m [limit=170, offset=195][0m
+[0m✱ [0mGrep "except"[90m in src/agentscope/app/_tool/_team_say.py · 6 matches[0m
+[0m→ [0mRead src/agentscope/app/_tool/_team_say.py[90m [limit=30, offset=1][0m
+[0m✱ [0mGrep "import logging|logger.*=.*getLogger|logging\.getLogger"[90m in src/agentscope/app/_tool · 0 matches[0m
+[0m✱ [0mGrep "import logging"[90m in src/agentscope/app · 1 match[0m
+[0m✱ [0mGrep "logging\.getLogger|logger\s*=""[90m in src/agentscope/app/rag/index_worker/__main__.py · 0 matches[0m
+[0m→ [0mRead src/agentscope/app/_tool/_agent_invite.py[90m [limit=10, offset=448][0m
+The DPy tool considers the except block "empty" because it catches a broad exception without logging it. I'll add logging to address this while preserving the existing error-returning behavior.
+[0m
+[0m← [0mEdit src/agentscope/app/_tool/_team_say.py
+Index: /tmp/py-smell-j11of_bl/worktree/src/agentscope/app/_tool/_team_say.py
+===================================================================
+--- /tmp/py-smell-j11of_bl/worktree/src/agentscope/app/_tool/_team_say.py
++++ /tmp/py-smell-j11of_bl/worktree/src/agentscope/app/_tool/_team_say.py
+@@ -1,7 +1,8 @@
+ # -*- coding: utf-8 -*-
+ """The TeamSay tool — sends a message to one or all team members."""
+ import json
++import logging
+ from typing import Any
+ 
+ from pydantic import Field
+ 
+
+[0m
+[0m← [0mEdit src/agentscope/app/_tool/_team_say.py
+Index: /tmp/py-smell-j11of_bl/worktree/src/agentscope/app/_tool/_team_say.py
+===================================================================
+--- /tmp/py-smell-j11of_bl/worktree/src/agentscope/app/_tool/_team_say.py
++++ /tmp/py-smell-j11of_bl/worktree/src/agentscope/app/_tool/_team_say.py
+@@ -301,8 +301,9 @@
+             ),
+         ],
+     )
+ except Exception as e:  # pylint: disable=broad-except
++    logging.exception("TeamSay failed")
+     return ToolChunk(
+         content=[TextBlock(text=f"TeamSay failed: {e}")],
+         state=ToolResultState.ERROR,
+     )
+
+[0m
+Let me verify the change looks correct:
+[0m→ [0mRead src/agentscope/app/_tool/_team_say.py[90m [limit=15, offset=300][0m
+The fix is applied. The change adds `import logging` at the top of the file and a `logging.exception("TeamSay failed")` call in the except block at line 305. This addresses the "empty catch block" code smell by ensuring the exception is logged before returning the error ToolChunk, preserving the original behavior.

@@ -1,0 +1,22 @@
+diff --git a/src/agentscope/app/_service/_knowledge_base.py b/src/agentscope/app/_service/_knowledge_base.py
+index a2d12b62..133c17cf 100644
+--- a/src/agentscope/app/_service/_knowledge_base.py
++++ b/src/agentscope/app/_service/_knowledge_base.py
+@@ -54,6 +54,8 @@ if TYPE_CHECKING:
+     )
+     from ...rag import ChunkerBase, VectorSearchResult
+ 
++STREAM_CHUNK_SIZE = 1 << 20
++
+ 
+ class KnowledgeBaseService:
+     """HTTP service for knowledge bases.
+@@ -738,7 +740,7 @@ class KnowledgeBaseService:
+         async def _iter_content() -> AsyncIterator[bytes]:
+             async with self._blob_store.open(blob_uri) as fp:
+                 while True:
+-                    data = await fp.read(1 << 20)
++                    data = await fp.read(STREAM_CHUNK_SIZE)
+                     if not data:
+                         break
+                     yield data

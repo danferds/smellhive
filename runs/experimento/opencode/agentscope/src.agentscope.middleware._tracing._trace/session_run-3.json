@@ -1,0 +1,1928 @@
+{
+  "info": {
+    "id": "ses_df0ac4e95ffec62bWnJCozev2h",
+    "slug": "curious-knight",
+    "projectID": "5c0acfe14583772b0723b3caf34fa2c061a3fa4a",
+    "directory": "/tmp/py-smell-swup0_ee/worktree",
+    "path": "",
+    "title": "Refactor long method in _trace.py",
+    "agent": "build",
+    "model": {
+      "id": "deepseek/deepseek-v4-flash",
+      "providerID": "openrouter",
+      "variant": "default"
+    },
+    "version": "1.19.5",
+    "summary": {
+      "additions": 0,
+      "deletions": 0,
+      "files": 0
+    },
+    "cost": 0.006105024,
+    "tokens": {
+      "input": 20280,
+      "output": 3897,
+      "reasoning": 1371,
+      "cache": {
+        "read": 185088,
+        "write": 0
+      }
+    },
+    "permission": [
+      {
+        "permission": "question",
+        "pattern": "*",
+        "action": "deny"
+      },
+      {
+        "permission": "plan_enter",
+        "pattern": "*",
+        "action": "deny"
+      },
+      {
+        "permission": "plan_exit",
+        "pattern": "*",
+        "action": "deny"
+      }
+    ],
+    "time": {
+      "created": 1795553472875,
+      "updated": 1795553553250
+    }
+  },
+  "messages": [
+    {
+      "info": {
+        "role": "user",
+        "time": {
+          "created": 1795553472987
+        },
+        "agent": "build",
+        "model": {
+          "providerID": "openrouter",
+          "modelID": "deepseek/deepseek-v4-flash"
+        },
+        "id": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "text",
+          "text": "\"Refactor the file src/agentscope/middleware/_tracing/_trace.py to remove the code smells listed below.\nThey were reported by DPy, a static analysis tool for Python. The refactoring\nmust preserve the behavior of the program.\n\n## Code smells\n\n1. Long method\n   - DPy: Method 'on_reply' is too long (100 lines).\n   - scope: TracingMiddleware.on_reply\n   - lines: 137-254\n\nOnly these occurrences are in scope. Edit the files in this repository directly.\n\"",
+          "id": "prt_20f53b1e6001CFtS02kpiTUGhR",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f53b1db001X1FBNdfLkz4vEx"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-swup0_ee/worktree",
+          "root": "/tmp/py-smell-swup0_ee/worktree"
+        },
+        "cost": 0.000452016,
+        "tokens": {
+          "total": 6361,
+          "input": 4474,
+          "output": 71,
+          "reasoning": 24,
+          "cache": {
+            "write": 0,
+            "read": 1792
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795553474213,
+          "completed": 1795553479653
+        },
+        "finish": "tool-calls",
+        "id": "msg_20f53b6a4001Z6NQhtIstGsjyL",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_20f53c92b001rIOxg7oRGCJOgo",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f53b6a4001Z6NQhtIstGsjyL"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me start by reading the file to understand the code structure and the long method that needs to be refactored.",
+          "time": {
+            "start": 1795553478963,
+            "end": 1795553479605
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me start by reading the file to understand the code structure and the long method that needs to be refactored.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f53c933001hJWLea1x420Ad2",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f53b6a4001Z6NQhtIstGsjyL"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_f605786008ff44a8bbc3044f",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py"
+            },
+            "output": "<path>/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py</path>\n<type>file</type>\n<content>\n1: # -*- coding: utf-8 -*-\n2: \"\"\"TracingMiddleware and supporting utilities for OpenTelemetry tracing.\"\"\"\n3: import json\n4: from typing import (\n5:     Any,\n6:     AsyncGenerator,\n7:     Callable,\n8:     Awaitable,\n9:     Union,\n10:     TypeVar,\n11:     TYPE_CHECKING,\n12: )\n13: \n14: import aioitertools\n15: \n16: from opentelemetry import context as otel_context\n17: from opentelemetry import trace as otel_trace\n18: from opentelemetry.trace import StatusCode\n19: \n20: from .._base import MiddlewareBase\n21: from ...event import (\n22:     ExternalExecutionResultEvent,\n23:     RequireExternalExecutionEvent,\n24:     RequireUserConfirmEvent,\n25:     ReplyStartEvent,\n26: )\n27: from ...message import Msg, ToolCallBlock\n28: from ...model import ChatModelBase\n29: \n30: from ._attributes import SpanAttributes, OperationNameValues\n31: from ._extractor import (\n32:     _get_common_attributes,\n33:     _get_agent_request_attributes,\n34:     _get_agent_span_name,\n35:     _get_agent_response_attributes,\n36:     _get_llm_request_attributes,\n37:     _get_llm_span_name,\n38:     _get_llm_response_attributes,\n39:     _get_tool_request_attributes,\n40:     _get_tool_span_name,\n41:     _get_tool_response_attributes,\n42: )\n43: from ._setup import _get_tracer\n44: from ._utils import _serialize_to_str\n45: \n46: if TYPE_CHECKING:\n47:     from opentelemetry.trace import Span\n48:     from ...agent import Agent\n49:     from ...model import ChatResponse\n50: \n51: T = TypeVar(\"T\")\n52: \n53: \n54: # ---------------------------------------------------------------------------\n55: # Utility helpers\n56: # ---------------------------------------------------------------------------\n57: \n58: \n59: def _check_tracing_enabled() -> bool:\n60:     \"\"\"Check if the OpenTelemetry tracer is initialised with a real SDK\n61:     TracerProvider (i.e. ``setup_tracing`` was called).  Returns ``False``\n62:     when only the default no-op proxy provider is active or when the SDK\n63:     package is not installed.\n64:     \"\"\"\n65:     try:\n66:         from opentelemetry.sdk.trace import TracerProvider\n67:     except ImportError:\n68:         return False\n69: \n70:     return isinstance(otel_trace.get_tracer_provider(), TracerProvider)\n71: \n72: \n73: def _set_span_success_status(span: \"Span\") -> None:\n74:     \"\"\"Set the span status to OK and end it.\"\"\"\n75:     span.set_status(StatusCode.OK)\n76:     span.end()\n77: \n78: \n79: def _set_span_error_status(span: \"Span\", e: BaseException) -> None:\n80:     \"\"\"Set the span status to ERROR, record the exception and end it.\"\"\"\n81:     span.set_status(StatusCode.ERROR, str(e))\n82:     span.record_exception(e)\n83:     span.end()\n84: \n85: \n86: async def _trace_async_generator_wrapper(\n87:     res: AsyncGenerator[T, None],\n88:     span: \"Span\",\n89: ) -> AsyncGenerator[T, None]:\n90:     \"\"\"Wrap an async generator so that response attributes are captured from\n91:     the last yielded chunk before the span is closed.\"\"\"\n92:     has_error = False\n93: \n94:     try:\n95:         last_chunk = None\n96:         async for chunk in aioitertools.iter(res):\n97:             last_chunk = chunk\n98:             yield chunk\n99: \n100:     except BaseException as e:\n101:         has_error = True\n102:         _set_span_error_status(span, e)\n103:         raise\n104: \n105:     finally:\n106:         if not has_error:\n107:             response_attributes = _get_llm_response_attributes(last_chunk)\n108:             span.set_attributes(response_attributes)\n109:             _set_span_success_status(span)\n110: \n111: \n112: # ---------------------------------------------------------------------------\n113: # TracingMiddleware\n114: # ---------------------------------------------------------------------------\n115: \n116: \n117: class TracingMiddleware(MiddlewareBase):\n118:     \"\"\"Agent middleware that adds OpenTelemetry tracing to the reply,\n119:     model-call and tool-execution lifecycles.\n120: \n121:     When tracing has not been configured (``setup_tracing`` was not called),\n122:     every hook short-circuits to ``next_handler`` with near-zero overhead.\n123: \n124:     Example::\n125: \n126:         from agentscope.middleware import TracingMiddleware\n127: \n128:         agent = Agent(\n129:             ...,\n130:             middlewares=[TracingMiddleware()],\n131:         )\n132:     \"\"\"\n133: \n134:     # ------------------------------------------------------------------\n135:     # on_reply\n136:     # ------------------------------------------------------------------\n137:     async def on_reply(\n138:         self,\n139:         agent: \"Agent\",\n140:         input_kwargs: dict,\n141:         next_handler: Callable[..., AsyncGenerator],\n142:     ) -> AsyncGenerator:\n143:         if not _check_tracing_enabled():\n144:             async for item in next_handler(**input_kwargs):\n145:                 yield item\n146:             return\n147: \n148:         session_id = agent.state.session_id\n149:         common_attrs = _get_common_attributes(session_id)\n150: \n151:         tracer = _get_tracer()\n152:         request_attributes = _get_agent_request_attributes(\n153:             agent,\n154:             input_kwargs,\n155:         )\n156:         span_name = _get_agent_span_name(request_attributes)\n157: \n158:         span = tracer.start_span(\n159:             name=span_name,\n160:             attributes={\n161:                 **request_attributes,\n162:                 **common_attrs,\n163:             },\n164:         )\n165:         # Keep the reply span as parent for downstream spans, but do NOT hold\n166:         # it as the current OTel context across ``yield`` boundaries.  The\n167:         # context is only attached while advancing ``next_handler`` and is\n168:         # detached again within the same ``__anext__`` step, so the token is\n169:         # always detached in the context it was created in even when this\n170:         # async generator is closed from another asyncio task (issue #2076).\n171:         span_context = otel_trace.set_span_in_context(span)\n172: \n173:         # Synthetic execute_tool spans for externally executed tools\n174:         event_arg = input_kwargs.get(\"inputs\")\n175:         if isinstance(event_arg, ExternalExecutionResultEvent):\n176:             for result in event_arg.execution_results:\n177:                 tool_attrs: dict[str, Any] = {\n178:                     SpanAttributes.GEN_AI_OPERATION_NAME: (\n179:                         OperationNameValues.EXECUTE_TOOL\n180:                     ),\n181:                     SpanAttributes.GEN_AI_TOOL_CALL_ID: result.id,\n182:                     SpanAttributes.GEN_AI_TOOL_NAME: result.name,\n183:                     SpanAttributes.AGENTSCOPE_IS_EXTERNAL_EXECUTION: (True),\n184:                     **common_attrs,\n185:                 }\n186:                 if result.output is not None:\n187:                     tool_attrs[\n188:                         SpanAttributes.GEN_AI_TOOL_CALL_RESULT\n189:                     ] = _serialize_to_str(result.output)\n190:                 with tracer.start_as_current_span(\n191:                     name=(\n192:                         f\"{OperationNameValues.EXECUTE_TOOL}\" f\" {result.name}\"\n193:                     ),\n194:                     attributes=tool_attrs,\n195:                     context=span_context,\n196:                 ):\n197:                     pass\n198: \n199:         has_error = False\n200:         error_exc: BaseException | None = None\n201:         last_msg: Msg | None = None\n202:         hitl_pending: list[str] = []\n203:         external_pending: list[str] = []\n204:         observed_reply_id: str | None = None\n205: \n206:         gen = next_handler(**input_kwargs)\n207:         try:\n208:             while True:\n209:                 token = otel_context.attach(span_context)\n210:                 try:\n211:                     item = await anext(gen)\n212:                 except StopAsyncIteration:\n213:                     break\n214:                 finally:\n215:                     otel_context.detach(token)\n216: \n217:                 if isinstance(item, ReplyStartEvent):\n218:                     observed_reply_id = item.reply_id\n219:                 elif isinstance(item, RequireUserConfirmEvent):\n220:                     hitl_pending.extend(t.name for t in item.tool_calls)\n221:                 elif isinstance(item, RequireExternalExecutionEvent):\n222:                     external_pending.extend(t.name for t in item.tool_calls)\n223:                 if isinstance(item, Msg):\n224:                     last_msg = item\n225:                 yield item\n226:         except BaseException as e:\n227:             has_error = True\n228:             error_exc = e\n229:             raise\n230:         finally:\n231:             reply_id = observed_reply_id or agent.state.reply_id\n232:             if reply_id:\n233:                 span.set_attribute(\n234:                     SpanAttributes.AGENTSCOPE_REPLY_ID,\n235:                     reply_id,\n236:                 )\n237:             if hitl_pending:\n238:                 span.set_attribute(\n239:                     SpanAttributes.AGENTSCOPE_HITL_PENDING_TOOLS,\n240:                     json.dumps(hitl_pending, ensure_ascii=False),\n241:                 )\n242:             if external_pending:\n243:                 span.set_attribute(\n244:                     SpanAttributes.AGENTSCOPE_EXTERNAL_EXECUTION_PENDING_TOOLS,  # noqa\n245:                     json.dumps(external_pending, ensure_ascii=False),\n246:                 )\n247:             if has_error and error_exc is not None:\n248:                 _set_span_error_status(span, error_exc)\n249:             else:\n250:                 if last_msg is not None:\n251:                     span.set_attributes(\n252:                         _get_agent_response_attributes(last_msg),\n253:                     )\n254:                 _set_span_success_status(span)\n255: \n256:     # ------------------------------------------------------------------\n257:     # on_model_call\n258:     # ------------------------------------------------------------------\n259:     async def on_model_call(\n260:         self,\n261:         agent: \"Agent\",\n262:         input_kwargs: dict,\n263:         next_handler: Callable[\n264:             ...,\n265:             Awaitable[\"ChatResponse\" | AsyncGenerator[\"ChatResponse\", None]],\n266:         ],\n267:     ) -> Union[\"ChatResponse\", AsyncGenerator[\"ChatResponse\", None]]:\n268:         if not _check_tracing_enabled():\n269:             return await next_handler(**input_kwargs)\n270: \n271:         model = input_kwargs.get(\"current_model\")\n272:         if not isinstance(model, ChatModelBase):\n273:             return await next_handler(**input_kwargs)\n274: \n275:         tracer = _get_tracer()\n276: \n277:         combined_kwargs = {\n278:             **getattr(model, \"generate_kwargs\", {}),\n279:             **input_kwargs,\n280:         }\n281:         request_attributes = _get_llm_request_attributes(\n282:             model,\n283:             combined_kwargs,\n284:         )\n285:         span_name = _get_llm_span_name(request_attributes)\n286: \n287:         with tracer.start_as_current_span(\n288:             name=span_name,\n289:             attributes={\n290:                 **request_attributes,\n291:                 **_get_common_attributes(agent.state.session_id),\n292:             },\n293:             end_on_exit=False,\n294:         ) as span:\n295:             try:\n296:                 result = await next_handler(**input_kwargs)\n297: \n298:                 if isinstance(result, AsyncGenerator):\n299:                     return _trace_async_generator_wrapper(result, span)\n300: \n301:                 span.set_attributes(_get_llm_response_attributes(result))\n302:                 _set_span_success_status(span)\n303:                 return result\n304: \n305:             except BaseException as e:\n306:                 _set_span_error_status(span, e)\n307:                 raise\n308: \n309:     # ------------------------------------------------------------------\n310:     # on_acting\n311:     # ------------------------------------------------------------------\n312:     async def on_acting(\n313:         self,\n314:         agent: \"Agent\",\n315:         input_kwargs: dict,\n316:         next_handler: Callable[..., AsyncGenerator],\n317:     ) -> AsyncGenerator:\n318:         if not _check_tracing_enabled():\n319:             async for item in next_handler(**input_kwargs):\n320:                 yield item\n321:             return\n322: \n323:         tool_call = input_kwargs.get(\"tool_call\")\n324:         if not isinstance(tool_call, ToolCallBlock):\n325:             async for item in next_handler(**input_kwargs):\n326:                 yield item\n327:             return\n328: \n329:         tracer = _get_tracer()\n330: \n331:         request_attributes = _get_tool_request_attributes(\n332:             agent.toolkit,\n333:             tool_call,\n334:         )\n335:         span_name = _get_tool_span_name(request_attributes)\n336: \n337:         span = tracer.start_span(\n338:             name=span_name,\n339:             attributes={\n340:                 **request_attributes,\n341:                 **_get_common_attributes(agent.state.session_id),\n342:             },\n343:         )\n344:         # See ``on_reply``: keep the span as parent for nested spans without\n345:         # holding it as the current context across ``yield`` boundaries, so a\n346:         # cross-task generator close does not raise OTel detach errors\n347:         # (issue #2076).\n348:         span_context = otel_trace.set_span_in_context(span)\n349: \n350:         has_error = False\n351:         last_item = None\n352:         gen = next_handler(**input_kwargs)\n353:         try:\n354:             while True:\n355:                 token = otel_context.attach(span_context)\n356:                 try:\n357:                     item = await anext(gen)\n358:                 except StopAsyncIteration:\n359:                     break\n360:                 finally:\n361:                     otel_context.detach(token)\n362:                 last_item = item\n363:                 yield item\n364:         except BaseException as e:\n365:             has_error = True\n366:             _set_span_error_status(span, e)\n367:             raise\n368:         finally:\n369:             if not has_error:\n370:                 if last_item is not None:\n371:                     span.set_attributes(\n372:                         _get_tool_response_attributes(last_item),\n373:                     )\n374:                 _set_span_success_status(span)\n\n(End of file - total 374 lines)\n</content>",
+            "metadata": {
+              "preview": "# -*- coding: utf-8 -*-\n\"\"\"TracingMiddleware and supporting utilities for OpenTelemetry tracing.\"\"\"\nimport json\nfrom typing import (\n    Any,\n    AsyncGenerator,\n    Callable,\n    Awaitable,\n    Union,\n    TypeVar,\n    TYPE_CHECKING,\n)\n\nimport aioitertools\n\nfrom opentelemetry import context as otel_context\nfrom opentelemetry import trace as otel_trace\nfrom opentelemetry.trace import StatusCode\n\nfrom .._base import MiddlewareBase",
+              "truncated": false,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py",
+                "text": "# -*- coding: utf-8 -*-\n\"\"\"TracingMiddleware and supporting utilities for OpenTelemetry tracing.\"\"\"\nimport json\nfrom typing import (\n    Any,\n    AsyncGenerator,\n    Callable,\n    Awaitable,\n    Union,\n    TypeVar,\n    TYPE_CHECKING,\n)\n\nimport aioitertools\n\nfrom opentelemetry import context as otel_context\nfrom opentelemetry import trace as otel_trace\nfrom opentelemetry.trace import StatusCode\n\nfrom .._base import MiddlewareBase\nfrom ...event import (\n    ExternalExecutionResultEvent,\n    RequireExternalExecutionEvent,\n    RequireUserConfirmEvent,\n    ReplyStartEvent,\n)\nfrom ...message import Msg, ToolCallBlock\nfrom ...model import ChatModelBase\n\nfrom ._attributes import SpanAttributes, OperationNameValues\nfrom ._extractor import (\n    _get_common_attributes,\n    _get_agent_request_attributes,\n    _get_agent_span_name,\n    _get_agent_response_attributes,\n    _get_llm_request_attributes,\n    _get_llm_span_name,\n    _get_llm_response_attributes,\n    _get_tool_request_attributes,\n    _get_tool_span_name,\n    _get_tool_response_attributes,\n)\nfrom ._setup import _get_tracer\nfrom ._utils import _serialize_to_str\n\nif TYPE_CHECKING:\n    from opentelemetry.trace import Span\n    from ...agent import Agent\n    from ...model import ChatResponse\n\nT = TypeVar(\"T\")\n\n\n# ---------------------------------------------------------------------------\n# Utility helpers\n# ---------------------------------------------------------------------------\n\n\ndef _check_tracing_enabled() -> bool:\n    \"\"\"Check if the OpenTelemetry tracer is initialised with a real SDK\n    TracerProvider (i.e. ``setup_tracing`` was called).  Returns ``False``\n    when only the default no-op proxy provider is active or when the SDK\n    package is not installed.\n    \"\"\"\n    try:\n        from opentelemetry.sdk.trace import TracerProvider\n    except ImportError:\n        return False\n\n    return isinstance(otel_trace.get_tracer_provider(), TracerProvider)\n\n\ndef _set_span_success_status(span: \"Span\") -> None:\n    \"\"\"Set the span status to OK and end it.\"\"\"\n    span.set_status(StatusCode.OK)\n    span.end()\n\n\ndef _set_span_error_status(span: \"Span\", e: BaseException) -> None:\n    \"\"\"Set the span status to ERROR, record the exception and end it.\"\"\"\n    span.set_status(StatusCode.ERROR, str(e))\n    span.record_exception(e)\n    span.end()\n\n\nasync def _trace_async_generator_wrapper(\n    res: AsyncGenerator[T, None],\n    span: \"Span\",\n) -> AsyncGenerator[T, None]:\n    \"\"\"Wrap an async generator so that response attributes are captured from\n    the last yielded chunk before the span is closed.\"\"\"\n    has_error = False\n\n    try:\n        last_chunk = None\n        async for chunk in aioitertools.iter(res):\n            last_chunk = chunk\n            yield chunk\n\n    except BaseException as e:\n        has_error = True\n        _set_span_error_status(span, e)\n        raise\n\n    finally:\n        if not has_error:\n            response_attributes = _get_llm_response_attributes(last_chunk)\n            span.set_attributes(response_attributes)\n            _set_span_success_status(span)\n\n\n# ---------------------------------------------------------------------------\n# TracingMiddleware\n# ---------------------------------------------------------------------------\n\n\nclass TracingMiddleware(MiddlewareBase):\n    \"\"\"Agent middleware that adds OpenTelemetry tracing to the reply,\n    model-call and tool-execution lifecycles.\n\n    When tracing has not been configured (``setup_tracing`` was not called),\n    every hook short-circuits to ``next_handler`` with near-zero overhead.\n\n    Example::\n\n        from agentscope.middleware import TracingMiddleware\n\n        agent = Agent(\n            ...,\n            middlewares=[TracingMiddleware()],\n        )\n    \"\"\"\n\n    # ------------------------------------------------------------------\n    # on_reply\n    # ------------------------------------------------------------------\n    async def on_reply(\n        self,\n        agent: \"Agent\",\n        input_kwargs: dict,\n        next_handler: Callable[..., AsyncGenerator],\n    ) -> AsyncGenerator:\n        if not _check_tracing_enabled():\n            async for item in next_handler(**input_kwargs):\n                yield item\n            return\n\n        session_id = agent.state.session_id\n        common_attrs = _get_common_attributes(session_id)\n\n        tracer = _get_tracer()\n        request_attributes = _get_agent_request_attributes(\n            agent,\n            input_kwargs,\n        )\n        span_name = _get_agent_span_name(request_attributes)\n\n        span = tracer.start_span(\n            name=span_name,\n            attributes={\n                **request_attributes,\n                **common_attrs,\n            },\n        )\n        # Keep the reply span as parent for downstream spans, but do NOT hold\n        # it as the current OTel context across ``yield`` boundaries.  The\n        # context is only attached while advancing ``next_handler`` and is\n        # detached again within the same ``__anext__`` step, so the token is\n        # always detached in the context it was created in even when this\n        # async generator is closed from another asyncio task (issue #2076).\n        span_context = otel_trace.set_span_in_context(span)\n\n        # Synthetic execute_tool spans for externally executed tools\n        event_arg = input_kwargs.get(\"inputs\")\n        if isinstance(event_arg, ExternalExecutionResultEvent):\n            for result in event_arg.execution_results:\n                tool_attrs: dict[str, Any] = {\n                    SpanAttributes.GEN_AI_OPERATION_NAME: (\n                        OperationNameValues.EXECUTE_TOOL\n                    ),\n                    SpanAttributes.GEN_AI_TOOL_CALL_ID: result.id,\n                    SpanAttributes.GEN_AI_TOOL_NAME: result.name,\n                    SpanAttributes.AGENTSCOPE_IS_EXTERNAL_EXECUTION: (True),\n                    **common_attrs,\n                }\n                if result.output is not None:\n                    tool_attrs[\n                        SpanAttributes.GEN_AI_TOOL_CALL_RESULT\n                    ] = _serialize_to_str(result.output)\n                with tracer.start_as_current_span(\n                    name=(\n                        f\"{OperationNameValues.EXECUTE_TOOL}\" f\" {result.name}\"\n                    ),\n                    attributes=tool_attrs,\n                    context=span_context,\n                ):\n                    pass\n\n        has_error = False\n        error_exc: BaseException | None = None\n        last_msg: Msg | None = None\n        hitl_pending: list[str] = []\n        external_pending: list[str] = []\n        observed_reply_id: str | None = None\n\n        gen = next_handler(**input_kwargs)\n        try:\n            while True:\n                token = otel_context.attach(span_context)\n                try:\n                    item = await anext(gen)\n                except StopAsyncIteration:\n                    break\n                finally:\n                    otel_context.detach(token)\n\n                if isinstance(item, ReplyStartEvent):\n                    observed_reply_id = item.reply_id\n                elif isinstance(item, RequireUserConfirmEvent):\n                    hitl_pending.extend(t.name for t in item.tool_calls)\n                elif isinstance(item, RequireExternalExecutionEvent):\n                    external_pending.extend(t.name for t in item.tool_calls)\n                if isinstance(item, Msg):\n                    last_msg = item\n                yield item\n        except BaseException as e:\n            has_error = True\n            error_exc = e\n            raise\n        finally:\n            reply_id = observed_reply_id or agent.state.reply_id\n            if reply_id:\n                span.set_attribute(\n                    SpanAttributes.AGENTSCOPE_REPLY_ID,\n                    reply_id,\n                )\n            if hitl_pending:\n                span.set_attribute(\n                    SpanAttributes.AGENTSCOPE_HITL_PENDING_TOOLS,\n                    json.dumps(hitl_pending, ensure_ascii=False),\n                )\n            if external_pending:\n                span.set_attribute(\n                    SpanAttributes.AGENTSCOPE_EXTERNAL_EXECUTION_PENDING_TOOLS,  # noqa\n                    json.dumps(external_pending, ensure_ascii=False),\n                )\n            if has_error and error_exc is not None:\n                _set_span_error_status(span, error_exc)\n            else:\n                if last_msg is not None:\n                    span.set_attributes(\n                        _get_agent_response_attributes(last_msg),\n                    )\n                _set_span_success_status(span)\n\n    # ------------------------------------------------------------------\n    # on_model_call\n    # ------------------------------------------------------------------\n    async def on_model_call(\n        self,\n        agent: \"Agent\",\n        input_kwargs: dict,\n        next_handler: Callable[\n            ...,\n            Awaitable[\"ChatResponse\" | AsyncGenerator[\"ChatResponse\", None]],\n        ],\n    ) -> Union[\"ChatResponse\", AsyncGenerator[\"ChatResponse\", None]]:\n        if not _check_tracing_enabled():\n            return await next_handler(**input_kwargs)\n\n        model = input_kwargs.get(\"current_model\")\n        if not isinstance(model, ChatModelBase):\n            return await next_handler(**input_kwargs)\n\n        tracer = _get_tracer()\n\n        combined_kwargs = {\n            **getattr(model, \"generate_kwargs\", {}),\n            **input_kwargs,\n        }\n        request_attributes = _get_llm_request_attributes(\n            model,\n            combined_kwargs,\n        )\n        span_name = _get_llm_span_name(request_attributes)\n\n        with tracer.start_as_current_span(\n            name=span_name,\n            attributes={\n                **request_attributes,\n                **_get_common_attributes(agent.state.session_id),\n            },\n            end_on_exit=False,\n        ) as span:\n            try:\n                result = await next_handler(**input_kwargs)\n\n                if isinstance(result, AsyncGenerator):\n                    return _trace_async_generator_wrapper(result, span)\n\n                span.set_attributes(_get_llm_response_attributes(result))\n                _set_span_success_status(span)\n                return result\n\n            except BaseException as e:\n                _set_span_error_status(span, e)\n                raise\n\n    # ------------------------------------------------------------------\n    # on_acting\n    # ------------------------------------------------------------------\n    async def on_acting(\n        self,\n        agent: \"Agent\",\n        input_kwargs: dict,\n        next_handler: Callable[..., AsyncGenerator],\n    ) -> AsyncGenerator:\n        if not _check_tracing_enabled():\n            async for item in next_handler(**input_kwargs):\n                yield item\n            return\n\n        tool_call = input_kwargs.get(\"tool_call\")\n        if not isinstance(tool_call, ToolCallBlock):\n            async for item in next_handler(**input_kwargs):\n                yield item\n            return\n\n        tracer = _get_tracer()\n\n        request_attributes = _get_tool_request_attributes(\n            agent.toolkit,\n            tool_call,\n        )\n        span_name = _get_tool_span_name(request_attributes)\n\n        span = tracer.start_span(\n            name=span_name,\n            attributes={\n                **request_attributes,\n                **_get_common_attributes(agent.state.session_id),\n            },\n        )\n        # See ``on_reply``: keep the span as parent for nested spans without\n        # holding it as the current context across ``yield`` boundaries, so a\n        # cross-task generator close does not raise OTel detach errors\n        # (issue #2076).\n        span_context = otel_trace.set_span_in_context(span)\n\n        has_error = False\n        last_item = None\n        gen = next_handler(**input_kwargs)\n        try:\n            while True:\n                token = otel_context.attach(span_context)\n                try:\n                    item = await anext(gen)\n                except StopAsyncIteration:\n                    break\n                finally:\n                    otel_context.detach(token)\n                last_item = item\n                yield item\n        except BaseException as e:\n            has_error = True\n            _set_span_error_status(span, e)\n            raise\n        finally:\n            if not has_error:\n                if last_item is not None:\n                    span.set_attributes(\n                        _get_tool_response_attributes(last_item),\n                    )\n                _set_span_success_status(span)",
+                "lineStart": 1,
+                "lineEnd": 374,
+                "totalLines": 374,
+                "truncated": false
+              }
+            },
+            "title": "src/agentscope/middleware/_tracing/_trace.py",
+            "time": {
+              "start": 1795553479597,
+              "end": 1795553479632
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me start by reading the file to understand the code structure and the long method that needs to be refactored.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f53cb9e001aVyvXJLdNLRHmW",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f53b6a4001Z6NQhtIstGsjyL"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 6361,
+            "input": 4474,
+            "output": 71,
+            "reasoning": 24,
+            "cache": {
+              "write": 0,
+              "read": 1792
+            }
+          },
+          "cost": 0.000452016,
+          "id": "prt_20f53cbdb0016FliCwsguftTzQ",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f53b6a4001Z6NQhtIstGsjyL"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-swup0_ee/worktree",
+          "root": "/tmp/py-smell-swup0_ee/worktree"
+        },
+        "cost": 0.000591102,
+        "tokens": {
+          "total": 10680,
+          "input": 3733,
+          "output": 145,
+          "reasoning": 658,
+          "cache": {
+            "write": 0,
+            "read": 6144
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795553479669,
+          "completed": 1795553492119
+        },
+        "finish": "tool-calls",
+        "id": "msg_20f53cbf5001NuNuz04YhvhyKE",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_20f53d3e0001Eugudcx0DKB8Ps",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f53cbf5001NuNuz04YhvhyKE"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me analyze the `on_reply` method (lines 137-254, 117 lines total, but DPy says 100 lines from 137-254). Let me understand the structure:\n\n1. Lines 143-146: Early return if tracing not enabled\n2. Lines 148-171: Setup - session_id, common_attrs, tracer, request_attributes, span_name, span, span_context\n3. Lines 173-197: Handle ExternalExecutionResultEvent - create synthetic spans\n4. Lines 199-204: Initialize variables\n5. Lines 206-229: Main loop - iterate over next_handler results\n6. Lines 230-254: Finally block - set attributes and close span\n\nI can extract several helper methods from this. Let me think about what makes sense:\n\n1. `_handle_external_execution_events` - lines 173-197\n2. `_process_reply_item` - lines 217-224 (the isinstance checks)\n3. `_set_reply_span_attributes` - lines 231-254 (the finally block attribute setting)\n\nLet me also look at the `on_acting` method since it has a similar pattern - I could potentially refactor the common async generator pattern too.\n\nActually, let me focus only on the `on_reply` method as specified. Let me think about the best extraction:\n\n1. **Extract the ExternalExecutionResultEvent handling** (lines 173-197) into `_handle_external_execution_events`\n2. **Extract the finally-block attribute setting** (lines 231-254) into `_set_reply_final_attributes`\n3. **Extract the main loop body** (lines 206-229) - but this is an async generator loop, so it's tricky\n\nActually, looking more carefully:\n\nThe structure of `on_reply`:\n- Early return (3 lines)\n- Setup variables (22 lines)\n- External execution handling (25 lines)\n- More variable initialization (7 lines)\n- Main loop with try/except/finally (48 lines)\n\nI think extracting:\n1. `_handle_external_execution_events` (lines 173-197)\n2. `_finalize_reply_span` (lines 231-254)\n\nWould be good. Let me also look at whether I can extract the variable initialization and the setup.\n\nActually, let me think about this differently. The 100 lines is from line 137 to 254. Let me count the actual lines of code (not blank lines or comments):\n\nLines with code: 137-254 = 117 lines total, but 13 lines are blank/comment lines, so ~104 lines of actual code. The refactoring needs to bring this under some threshold.\n\nLet me extract these logical sections:\n\n1. `_handle_external_execution_events` - the ExternalExecutionResultEvent handling\n2. `_finalize_reply_span` - the finally block logic\n\nThis should bring the method down to about 60-70 lines, which should be well under any reasonable \"too long\" threshold.\n\nLet me write the refactored code.",
+          "time": {
+            "start": 1795553481700,
+            "end": 1795553492104
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me analyze the `on_reply` method (lines 137-254, 117 lines total, but DPy says 100 lines from 137-254). Let me understand the structure:\n\n1. Lines 143-146: Early return if tracing not enabled\n2. Lines 148-171: Setup - session_id, common_attrs, tracer, request_attributes, span_name, span, span_context\n3. Lines 173-197: Handle ExternalExecutionResultEvent - create synthetic spans\n4. Lines 199-204: Initialize variables\n5. Lines 206-229: Main loop - iterate over next_handler results\n6. Lines 230-254: Finally block - set attributes and close span\n\nI can extract several helper methods from this. Let me think about what makes sense:\n\n1. `_handle_external_execution_events` - lines 173-197\n2. `_process_reply_item` - lines 217-224 (the isinstance checks)\n3. `_set_reply_span_attributes` - lines 231-254 (the finally block attribute setting)\n\nLet me also look at the `on_acting` method since it has a similar pattern - I could potentially refactor the common async generator pattern too.\n\nActually, let me focus only on the `on_reply` method as specified. Let me think about the best extraction:\n\n1. **Extract the ExternalExecutionResultEvent handling** (lines 173-197) into `_handle_external_execution_events`\n2. **Extract the finally-block attribute setting** (lines 231-254) into `_set_reply_final_attributes`\n3. **Extract the main loop body** (lines 206-229) - but this is an async generator loop, so it's tricky\n\nActually, looking more carefully:\n\nThe structure of `on_reply`:\n- Early return (3 lines)\n- Setup variables (22 lines)\n- External execution handling (25 lines)\n- More variable initialization (7 lines)\n- Main loop with try/except/finally (48 lines)\n\nI think extracting:\n1. `_handle_external_execution_events` (lines 173-197)\n2. `_finalize_reply_span` (lines 231-254)\n\nWould be good. Let me also look at whether I can extract the variable initialization and the setup.\n\nActually, let me think about this differently. The 100 lines is from line 137 to 254. Let me count the actual lines of code (not blank lines or comments):\n\nLines with code: 137-254 = 117 lines total, but 13 lines are blank/comment lines, so ~104 lines of actual code. The refactoring needs to bring this under some threshold.\n\nLet me extract these logical sections:\n\n1. `_handle_external_execution_events` - the ExternalExecutionResultEvent handling\n2. `_finalize_reply_span` - the finally block logic\n\nThis should bring the method down to about 60-70 lines, which should be well under any reasonable \"too long\" threshold.\n\nLet me write the refactored code.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f53d3e4001GEAUsr2SZSt5IE",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f53cbf5001NuNuz04YhvhyKE"
+        },
+        {
+          "type": "tool",
+          "tool": "todowrite",
+          "callID": "call_4fbd9d868c48469886585f82",
+          "state": {
+            "status": "completed",
+            "input": {
+              "todos": [
+                {
+                  "content": "Extract ExternalExecutionResultEvent handling into _handle_external_execution_events",
+                  "status": "in_progress",
+                  "priority": "high"
+                },
+                {
+                  "content": "Extract finally-block span finalization into _finalize_reply_span",
+                  "status": "pending",
+                  "priority": "high"
+                },
+                {
+                  "content": "Verify the refactored on_reply method is under the length threshold",
+                  "status": "pending",
+                  "priority": "medium"
+                }
+              ]
+            },
+            "output": "[\n  {\n    \"content\": \"Extract ExternalExecutionResultEvent handling into _handle_external_execution_events\",\n    \"status\": \"in_progress\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"Extract finally-block span finalization into _finalize_reply_span\",\n    \"status\": \"pending\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"Verify the refactored on_reply method is under the length threshold\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  }\n]",
+            "metadata": {
+              "todos": [
+                {
+                  "content": "Extract ExternalExecutionResultEvent handling into _handle_external_execution_events",
+                  "status": "in_progress",
+                  "priority": "high"
+                },
+                {
+                  "content": "Extract finally-block span finalization into _finalize_reply_span",
+                  "status": "pending",
+                  "priority": "high"
+                },
+                {
+                  "content": "Verify the refactored on_reply method is under the length threshold",
+                  "status": "pending",
+                  "priority": "medium"
+                }
+              ],
+              "truncated": false
+            },
+            "title": "3 todos",
+            "time": {
+              "start": 1795553492091,
+              "end": 1795553492099
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me analyze the `on_reply` method (lines 137-254, 117 lines total, but DPy says 100 lines from 137-254). Let me understand the structure:\n\n1. Lines 143-146: Early return if tracing not enabled\n2. Lines 148-171: Setup - session_id, common_attrs, tracer, request_attributes, span_name, span, span_context\n3. Lines 173-197: Handle ExternalExecutionResultEvent - create synthetic spans\n4. Lines 199-204: Initialize variables\n5. Lines 206-229: Main loop - iterate over next_handler results\n6. Lines 230-254: Finally block - set attributes and close span\n\nI can extract several helper methods from this. Let me think about what makes sense:\n\n1. `_handle_external_execution_events` - lines 173-197\n2. `_process_reply_item` - lines 217-224 (the isinstance checks)\n3. `_set_reply_span_attributes` - lines 231-254 (the finally block attribute setting)\n\nLet me also look at the `on_acting` method since it has a similar pattern - I could potentially refactor the common async generator pattern too.\n\nActually, let me focus only on the `on_reply` method as specified. Let me think about the best extraction:\n\n1. **Extract the ExternalExecutionResultEvent handling** (lines 173-197) into `_handle_external_execution_events`\n2. **Extract the finally-block attribute setting** (lines 231-254) into `_set_reply_final_attributes`\n3. **Extract the main loop body** (lines 206-229) - but this is an async generator loop, so it's tricky\n\nActually, looking more carefully:\n\nThe structure of `on_reply`:\n- Early return (3 lines)\n- Setup variables (22 lines)\n- External execution handling (25 lines)\n- More variable initialization (7 lines)\n- Main loop with try/except/finally (48 lines)\n\nI think extracting:\n1. `_handle_external_execution_events` (lines 173-197)\n2. `_finalize_reply_span` (lines 231-254)\n\nWould be good. Let me also look at whether I can extract the variable initialization and the setup.\n\nActually, let me think about this differently. The 100 lines is from line 137 to 254. Let me count the actual lines of code (not blank lines or comments):\n\nLines with code: 137-254 = 117 lines total, but 13 lines are blank/comment lines, so ~104 lines of actual code. The refactoring needs to bring this under some threshold.\n\nLet me extract these logical sections:\n\n1. `_handle_external_execution_events` - the ExternalExecutionResultEvent handling\n2. `_finalize_reply_span` - the finally block logic\n\nThis should bring the method down to about 60-70 lines, which should be well under any reasonable \"too long\" threshold.\n\nLet me write the refactored code.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f53fc54001OAfI7NW5bHXkax",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f53cbf5001NuNuz04YhvhyKE"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 10680,
+            "input": 3733,
+            "output": 145,
+            "reasoning": 658,
+            "cache": {
+              "write": 0,
+              "read": 6144
+            }
+          },
+          "cost": 0.000591102,
+          "id": "prt_20f53fc8f0012WVhfQfuEMeBmj",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f53cbf5001NuNuz04YhvhyKE"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-swup0_ee/worktree",
+          "root": "/tmp/py-smell-swup0_ee/worktree"
+        },
+        "cost": 0.000601884,
+        "tokens": {
+          "total": 12641,
+          "input": 1084,
+          "output": 1757,
+          "reasoning": 72,
+          "cache": {
+            "write": 0,
+            "read": 9728
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795553492126,
+          "completed": 1795553511105
+        },
+        "finish": "tool-calls",
+        "id": "msg_20f53fc9e001Koj5bMO2hDgBcn",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_20f540082001GftdmsxfRFvP9y",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f53fc9e001Koj5bMO2hDgBcn"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me now implement the refactoring. I'll extract two helper methods from `on_reply`:\n\n1. `_handle_external_execution_events` - handles the ExternalExecutionResultEvent logic\n2. `_finalize_reply_span` - handles the finally block attribute setting and span closing\n\nLet me write the edits.",
+          "time": {
+            "start": 1795553493129,
+            "end": 1795553493758
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me now implement the refactoring. I'll extract two helper methods from `on_reply`:\n\n1. `_handle_external_execution_events` - handles the ExternalExecutionResultEvent logic\n2. `_finalize_reply_span` - handles the finally block attribute setting and span closing\n\nLet me write the edits.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f540089001ftSJXQOeJpzN73",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f53fc9e001Koj5bMO2hDgBcn"
+        },
+        {
+          "type": "text",
+          "text": "I'll extract two helper methods from `on_reply` to bring its length down. Let me first replace the `on_reply` method body, then add the helpers.\n\n",
+          "time": {
+            "start": 1795553493762,
+            "end": 1795553511019
+          },
+          "id": "prt_20f540302001l9IHioXJLPcN8v",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f53fc9e001Koj5bMO2hDgBcn"
+        },
+        {
+          "type": "tool",
+          "tool": "edit",
+          "callID": "call_946f58c46a5f414780ba3ebe",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py",
+              "oldString": "async def on_reply(\n        self,\n        agent: \"Agent\",\n        input_kwargs: dict,\n        next_handler: Callable[..., AsyncGenerator],\n    ) -> AsyncGenerator:\n        if not _check_tracing_enabled():\n            async for item in next_handler(**input_kwargs):\n                yield item\n            return\n\n        session_id = agent.state.session_id\n        common_attrs = _get_common_attributes(session_id)\n\n        tracer = _get_tracer()\n        request_attributes = _get_agent_request_attributes(\n            agent,\n            input_kwargs,\n        )\n        span_name = _get_agent_span_name(request_attributes)\n\n        span = tracer.start_span(\n            name=span_name,\n            attributes={\n                **request_attributes,\n                **common_attrs,\n            },\n        )\n        # Keep the reply span as parent for downstream spans, but do NOT hold\n        # it as the current OTel context across ``yield`` boundaries.  The\n        # context is only attached while advancing ``next_handler`` and is\n        # detached again within the same ``__anext__`` step, so the token is\n        # always detached in the context it was created in even when this\n        # async generator is closed from another asyncio task (issue #2076).\n        span_context = otel_trace.set_span_in_context(span)\n\n        # Synthetic execute_tool spans for externally executed tools\n        event_arg = input_kwargs.get(\"inputs\")\n        if isinstance(event_arg, ExternalExecutionResultEvent):\n            for result in event_arg.execution_results:\n                tool_attrs: dict[str, Any] = {\n                    SpanAttributes.GEN_AI_OPERATION_NAME: (\n                        OperationNameValues.EXECUTE_TOOL\n                    ),\n                    SpanAttributes.GEN_AI_TOOL_CALL_ID: result.id,\n                    SpanAttributes.GEN_AI_TOOL_NAME: result.name,\n                    SpanAttributes.AGENTSCOPE_IS_EXTERNAL_EXECUTION: (True),\n                    **common_attrs,\n                }\n                if result.output is not None:\n                    tool_attrs[\n                        SpanAttributes.GEN_AI_TOOL_CALL_RESULT\n                    ] = _serialize_to_str(result.output)\n                with tracer.start_as_current_span(\n                    name=(\n                        f\"{OperationNameValues.EXECUTE_TOOL}\" f\" {result.name}\"\n                    ),\n                    attributes=tool_attrs,\n                    context=span_context,\n                ):\n                    pass\n\n        has_error = False\n        error_exc: BaseException | None = None\n        last_msg: Msg | None = None\n        hitl_pending: list[str] = []\n        external_pending: list[str] = []\n        observed_reply_id: str | None = None\n\n        gen = next_handler(**input_kwargs)\n        try:\n            while True:\n                token = otel_context.attach(span_context)\n                try:\n                    item = await anext(gen)\n                except StopAsyncIteration:\n                    break\n                finally:\n                    otel_context.detach(token)\n\n                if isinstance(item, ReplyStartEvent):\n                    observed_reply_id = item.reply_id\n                elif isinstance(item, RequireUserConfirmEvent):\n                    hitl_pending.extend(t.name for t in item.tool_calls)\n                elif isinstance(item, RequireExternalExecutionEvent):\n                    external_pending.extend(t.name for t in item.tool_calls)\n                if isinstance(item, Msg):\n                    last_msg = item\n                yield item\n        except BaseException as e:\n            has_error = True\n            error_exc = e\n            raise\n        finally:\n            reply_id = observed_reply_id or agent.state.reply_id\n            if reply_id:\n                span.set_attribute(\n                    SpanAttributes.AGENTSCOPE_REPLY_ID,\n                    reply_id,\n                )\n            if hitl_pending:\n                span.set_attribute(\n                    SpanAttributes.AGENTSCOPE_HITL_PENDING_TOOLS,\n                    json.dumps(hitl_pending, ensure_ascii=False),\n                )\n            if external_pending:\n                span.set_attribute(\n                    SpanAttributes.AGENTSCOPE_EXTERNAL_EXECUTION_PENDING_TOOLS,  # noqa\n                    json.dumps(external_pending, ensure_ascii=False),\n                )\n            if has_error and error_exc is not None:\n                _set_span_error_status(span, error_exc)\n            else:\n                if last_msg is not None:\n                    span.set_attributes(\n                        _get_agent_response_attributes(last_msg),\n                    )\n                _set_span_success_status(span)",
+              "newString": "async def on_reply(\n        self,\n        agent: \"Agent\",\n        input_kwargs: dict,\n        next_handler: Callable[..., AsyncGenerator],\n    ) -> AsyncGenerator:\n        if not _check_tracing_enabled():\n            async for item in next_handler(**input_kwargs):\n                yield item\n            return\n\n        session_id = agent.state.session_id\n        common_attrs = _get_common_attributes(session_id)\n\n        tracer = _get_tracer()\n        request_attributes = _get_agent_request_attributes(\n            agent,\n            input_kwargs,\n        )\n        span_name = _get_agent_span_name(request_attributes)\n\n        span = tracer.start_span(\n            name=span_name,\n            attributes={\n                **request_attributes,\n                **common_attrs,\n            },\n        )\n        # Keep the reply span as parent for downstream spans, but do NOT hold\n        # it as the current OTel context across ``yield`` boundaries.  The\n        # context is only attached while advancing ``next_handler`` and is\n        # detached again within the same ``__anext__`` step, so the token is\n        # always detached in the context it was created in even when this\n        # async generator is closed from another asyncio task (issue #2076).\n        span_context = otel_trace.set_span_in_context(span)\n\n        self._handle_external_execution_events(input_kwargs, common_attrs,\n                                               tracer, span_context)\n\n        has_error = False\n        error_exc: BaseException | None = None\n        last_msg: Msg | None = None\n        hitl_pending: list[str] = []\n        external_pending: list[str] = []\n        observed_reply_id: str | None = None\n\n        gen = next_handler(**input_kwargs)\n        try:\n            while True:\n                token = otel_context.attach(span_context)\n                try:\n                    item = await anext(gen)\n                except StopAsyncIteration:\n                    break\n                finally:\n                    otel_context.detach(token)\n\n                if isinstance(item, ReplyStartEvent):\n                    observed_reply_id = item.reply_id\n                elif isinstance(item, RequireUserConfirmEvent):\n                    hitl_pending.extend(t.name for t in item.tool_calls)\n                elif isinstance(item, RequireExternalExecutionEvent):\n                    external_pending.extend(t.name for t in item.tool_calls)\n                if isinstance(item, Msg):\n                    last_msg = item\n                yield item\n        except BaseException as e:\n            has_error = True\n            error_exc = e\n            raise\n        finally:\n            self._finalize_reply_span(\n                span=span,\n                agent=agent,\n                observed_reply_id=observed_reply_id,\n                hitl_pending=hitl_pending,\n                external_pending=external_pending,\n                has_error=has_error,\n                error_exc=error_exc,\n                last_msg=last_msg,\n            )"
+            },
+            "output": "Edit applied successfully.",
+            "metadata": {
+              "diagnostics": {},
+              "diff": "Index: /tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py\n===================================================================\n--- /tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py\n+++ /tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py\n@@ -169,33 +169,10 @@\n     # always detached in the context it was created in even when this\n     # async generator is closed from another asyncio task (issue #2076).\n     span_context = otel_trace.set_span_in_context(span)\n \n-    # Synthetic execute_tool spans for externally executed tools\n-    event_arg = input_kwargs.get(\"inputs\")\n-    if isinstance(event_arg, ExternalExecutionResultEvent):\n-        for result in event_arg.execution_results:\n-            tool_attrs: dict[str, Any] = {\n-                SpanAttributes.GEN_AI_OPERATION_NAME: (\n-                    OperationNameValues.EXECUTE_TOOL\n-                ),\n-                SpanAttributes.GEN_AI_TOOL_CALL_ID: result.id,\n-                SpanAttributes.GEN_AI_TOOL_NAME: result.name,\n-                SpanAttributes.AGENTSCOPE_IS_EXTERNAL_EXECUTION: (True),\n-                **common_attrs,\n-            }\n-            if result.output is not None:\n-                tool_attrs[\n-                    SpanAttributes.GEN_AI_TOOL_CALL_RESULT\n-                ] = _serialize_to_str(result.output)\n-            with tracer.start_as_current_span(\n-                name=(\n-                    f\"{OperationNameValues.EXECUTE_TOOL}\" f\" {result.name}\"\n-                ),\n-                attributes=tool_attrs,\n-                context=span_context,\n-            ):\n-                pass\n+    self._handle_external_execution_events(input_kwargs, common_attrs,\n+                                           tracer, span_context)\n \n     has_error = False\n     error_exc: BaseException | None = None\n     last_msg: Msg | None = None\n@@ -227,32 +204,18 @@\n         has_error = True\n         error_exc = e\n         raise\n     finally:\n-        reply_id = observed_reply_id or agent.state.reply_id\n-        if reply_id:\n-            span.set_attribute(\n-                SpanAttributes.AGENTSCOPE_REPLY_ID,\n-                reply_id,\n-            )\n-        if hitl_pending:\n-            span.set_attribute(\n-                SpanAttributes.AGENTSCOPE_HITL_PENDING_TOOLS,\n-                json.dumps(hitl_pending, ensure_ascii=False),\n-            )\n-        if external_pending:\n-            span.set_attribute(\n-                SpanAttributes.AGENTSCOPE_EXTERNAL_EXECUTION_PENDING_TOOLS,  # noqa\n-                json.dumps(external_pending, ensure_ascii=False),\n-            )\n-        if has_error and error_exc is not None:\n-            _set_span_error_status(span, error_exc)\n-        else:\n-            if last_msg is not None:\n-                span.set_attributes(\n-                    _get_agent_response_attributes(last_msg),\n-                )\n-            _set_span_success_status(span)\n+        self._finalize_reply_span(\n+            span=span,\n+            agent=agent,\n+            observed_reply_id=observed_reply_id,\n+            hitl_pending=hitl_pending,\n+            external_pending=external_pending,\n+            has_error=has_error,\n+            error_exc=error_exc,\n+            last_msg=last_msg,\n+        )\n \n # ------------------------------------------------------------------\n # on_model_call\n # ------------------------------------------------------------------\n",
+              "filediff": {
+                "file": "/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py",
+                "patch": "Index: /tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py\n===================================================================\n--- /tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py\n+++ /tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py\n@@ -169,33 +169,10 @@\n     # always detached in the context it was created in even when this\n     # async generator is closed from another asyncio task (issue #2076).\n     span_context = otel_trace.set_span_in_context(span)\n \n-    # Synthetic execute_tool spans for externally executed tools\n-    event_arg = input_kwargs.get(\"inputs\")\n-    if isinstance(event_arg, ExternalExecutionResultEvent):\n-        for result in event_arg.execution_results:\n-            tool_attrs: dict[str, Any] = {\n-                SpanAttributes.GEN_AI_OPERATION_NAME: (\n-                    OperationNameValues.EXECUTE_TOOL\n-                ),\n-                SpanAttributes.GEN_AI_TOOL_CALL_ID: result.id,\n-                SpanAttributes.GEN_AI_TOOL_NAME: result.name,\n-                SpanAttributes.AGENTSCOPE_IS_EXTERNAL_EXECUTION: (True),\n-                **common_attrs,\n-            }\n-            if result.output is not None:\n-                tool_attrs[\n-                    SpanAttributes.GEN_AI_TOOL_CALL_RESULT\n-                ] = _serialize_to_str(result.output)\n-            with tracer.start_as_current_span(\n-                name=(\n-                    f\"{OperationNameValues.EXECUTE_TOOL}\" f\" {result.name}\"\n-                ),\n-                attributes=tool_attrs,\n-                context=span_context,\n-            ):\n-                pass\n+    self._handle_external_execution_events(input_kwargs, common_attrs,\n+                                           tracer, span_context)\n \n     has_error = False\n     error_exc: BaseException | None = None\n     last_msg: Msg | None = None\n@@ -227,32 +204,18 @@\n         has_error = True\n         error_exc = e\n         raise\n     finally:\n-        reply_id = observed_reply_id or agent.state.reply_id\n-        if reply_id:\n-            span.set_attribute(\n-                SpanAttributes.AGENTSCOPE_REPLY_ID,\n-                reply_id,\n-            )\n-        if hitl_pending:\n-            span.set_attribute(\n-                SpanAttributes.AGENTSCOPE_HITL_PENDING_TOOLS,\n-                json.dumps(hitl_pending, ensure_ascii=False),\n-            )\n-        if external_pending:\n-            span.set_attribute(\n-                SpanAttributes.AGENTSCOPE_EXTERNAL_EXECUTION_PENDING_TOOLS,  # noqa\n-                json.dumps(external_pending, ensure_ascii=False),\n-            )\n-        if has_error and error_exc is not None:\n-            _set_span_error_status(span, error_exc)\n-        else:\n-            if last_msg is not None:\n-                span.set_attributes(\n-                    _get_agent_response_attributes(last_msg),\n-                )\n-            _set_span_success_status(span)\n+        self._finalize_reply_span(\n+            span=span,\n+            agent=agent,\n+            observed_reply_id=observed_reply_id,\n+            hitl_pending=hitl_pending,\n+            external_pending=external_pending,\n+            has_error=has_error,\n+            error_exc=error_exc,\n+            last_msg=last_msg,\n+        )\n \n # ------------------------------------------------------------------\n # on_model_call\n # ------------------------------------------------------------------\n",
+                "additions": 12,
+                "deletions": 49
+              },
+              "truncated": false
+            },
+            "title": "src/agentscope/middleware/_tracing/_trace.py",
+            "time": {
+              "start": 1795553511009,
+              "end": 1795553511078
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me now implement the refactoring. I'll extract two helper methods from `on_reply`:\n\n1. `_handle_external_execution_events` - handles the ExternalExecutionResultEvent logic\n2. `_finalize_reply_span` - handles the finally block attribute setting and span closing\n\nLet me write the edits.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f5446290016EUUVFm2HuoFUn",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f53fc9e001Koj5bMO2hDgBcn"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 12641,
+            "input": 1084,
+            "output": 1757,
+            "reasoning": 72,
+            "cache": {
+              "write": 0,
+              "read": 9728
+            }
+          },
+          "cost": 0.000601884,
+          "id": "prt_20f5446b2001iX7Ivq7kYL6zEC",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f53fc9e001Koj5bMO2hDgBcn"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-swup0_ee/worktree",
+          "root": "/tmp/py-smell-swup0_ee/worktree"
+        },
+        "cost": 0.000400626,
+        "tokens": {
+          "total": 12853,
+          "input": 1901,
+          "output": 146,
+          "reasoning": 54,
+          "cache": {
+            "write": 0,
+            "read": 10752
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795553511122,
+          "completed": 1795553514238
+        },
+        "finish": "tool-calls",
+        "id": "msg_20f5446d2001tXChafFpWHIKFZ",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_20f544abf00139aZjihsdb096B",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5446d2001tXChafFpWHIKFZ"
+        },
+        {
+          "type": "reasoning",
+          "text": "Now I need to add the two new helper methods to the `TracingMiddleware` class. Let me add them after the `on_reply` method, before the `on_model_call` method.\n\nLet me read the current state of the file around that area.",
+          "time": {
+            "start": 1795553512132,
+            "end": 1795553514219
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Now I need to add the two new helper methods to the `TracingMiddleware` class. Let me add them after the `on_reply` method, before the `on_model_call` method.\n\nLet me read the current state of the file around that area.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f544ac4001zxvTyZz9OuX1R8",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5446d2001tXChafFpWHIKFZ"
+        },
+        {
+          "type": "tool",
+          "tool": "todowrite",
+          "callID": "call_8338a6ebea8c43c3b916e1fe",
+          "state": {
+            "status": "completed",
+            "input": {
+              "todos": [
+                {
+                  "content": "Extract ExternalExecutionResultEvent handling into _handle_external_execution_events",
+                  "priority": "high",
+                  "status": "completed"
+                },
+                {
+                  "content": "Extract finally-block span finalization into _finalize_reply_span",
+                  "priority": "high",
+                  "status": "in_progress"
+                },
+                {
+                  "content": "Verify the refactored on_reply method is under the length threshold",
+                  "priority": "medium",
+                  "status": "pending"
+                }
+              ]
+            },
+            "output": "[\n  {\n    \"content\": \"Extract ExternalExecutionResultEvent handling into _handle_external_execution_events\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"Extract finally-block span finalization into _finalize_reply_span\",\n    \"status\": \"in_progress\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"Verify the refactored on_reply method is under the length threshold\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  }\n]",
+            "metadata": {
+              "todos": [
+                {
+                  "content": "Extract ExternalExecutionResultEvent handling into _handle_external_execution_events",
+                  "status": "completed",
+                  "priority": "high"
+                },
+                {
+                  "content": "Extract finally-block span finalization into _finalize_reply_span",
+                  "status": "in_progress",
+                  "priority": "high"
+                },
+                {
+                  "content": "Verify the refactored on_reply method is under the length threshold",
+                  "status": "pending",
+                  "priority": "medium"
+                }
+              ],
+              "truncated": false
+            },
+            "title": "2 todos",
+            "time": {
+              "start": 1795553514204,
+              "end": 1795553514212
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Now I need to add the two new helper methods to the `TracingMiddleware` class. Let me add them after the `on_reply` method, before the `on_model_call` method.\n\nLet me read the current state of the file around that area.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f5452c2001epPNxrazUYgZnr",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5446d2001tXChafFpWHIKFZ"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 12853,
+            "input": 1901,
+            "output": 146,
+            "reasoning": 54,
+            "cache": {
+              "write": 0,
+              "read": 10752
+            }
+          },
+          "cost": 0.000400626,
+          "id": "prt_20f5452f1001iJhCn96plrGtQk",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5446d2001tXChafFpWHIKFZ"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-swup0_ee/worktree",
+          "root": "/tmp/py-smell-swup0_ee/worktree"
+        },
+        "cost": 0.000292482,
+        "tokens": {
+          "total": 13135,
+          "input": 441,
+          "output": 123,
+          "reasoning": 27,
+          "cache": {
+            "write": 0,
+            "read": 12544
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795553514253,
+          "completed": 1795553516459
+        },
+        "finish": "tool-calls",
+        "id": "msg_20f54530d001eOZ4FALLUjB5Y7",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_20f545780001K6nxRXRvocbEPi",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54530d001eOZ4FALLUjB5Y7"
+        },
+        {
+          "type": "reasoning",
+          "text": "Now I need to add the two helper methods. Let me read the current state of the file to see where to insert them.",
+          "time": {
+            "start": 1795553515397,
+            "end": 1795553515635
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Now I need to add the two helper methods. Let me read the current state of the file to see where to insert them.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f545785001G0x6YN92GtorSS",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54530d001eOZ4FALLUjB5Y7"
+        },
+        {
+          "type": "text",
+          "text": "Now I need to add the two helper methods. Let me read the current state to find the insertion point.\n\n",
+          "time": {
+            "start": 1795553515639,
+            "end": 1795553516415
+          },
+          "id": "prt_20f545876001eRT3NNdCAwOpm0",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54530d001eOZ4FALLUjB5Y7"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_899110b71fcd4207aea2e065",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py",
+              "offset": 230,
+              "limit": 50
+            },
+            "output": "<path>/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py</path>\n<type>file</type>\n<content>\n230:     ) -> Union[\"ChatResponse\", AsyncGenerator[\"ChatResponse\", None]]:\n231:         if not _check_tracing_enabled():\n232:             return await next_handler(**input_kwargs)\n233: \n234:         model = input_kwargs.get(\"current_model\")\n235:         if not isinstance(model, ChatModelBase):\n236:             return await next_handler(**input_kwargs)\n237: \n238:         tracer = _get_tracer()\n239: \n240:         combined_kwargs = {\n241:             **getattr(model, \"generate_kwargs\", {}),\n242:             **input_kwargs,\n243:         }\n244:         request_attributes = _get_llm_request_attributes(\n245:             model,\n246:             combined_kwargs,\n247:         )\n248:         span_name = _get_llm_span_name(request_attributes)\n249: \n250:         with tracer.start_as_current_span(\n251:             name=span_name,\n252:             attributes={\n253:                 **request_attributes,\n254:                 **_get_common_attributes(agent.state.session_id),\n255:             },\n256:             end_on_exit=False,\n257:         ) as span:\n258:             try:\n259:                 result = await next_handler(**input_kwargs)\n260: \n261:                 if isinstance(result, AsyncGenerator):\n262:                     return _trace_async_generator_wrapper(result, span)\n263: \n264:                 span.set_attributes(_get_llm_response_attributes(result))\n265:                 _set_span_success_status(span)\n266:                 return result\n267: \n268:             except BaseException as e:\n269:                 _set_span_error_status(span, e)\n270:                 raise\n271: \n272:     # ------------------------------------------------------------------\n273:     # on_acting\n274:     # ------------------------------------------------------------------\n275:     async def on_acting(\n276:         self,\n277:         agent: \"Agent\",\n278:         input_kwargs: dict,\n279:         next_handler: Callable[..., AsyncGenerator],\n\n(Showing lines 230-279 of 337. Use offset=280 to continue.)\n</content>",
+            "metadata": {
+              "preview": "    ) -> Union[\"ChatResponse\", AsyncGenerator[\"ChatResponse\", None]]:\n        if not _check_tracing_enabled():\n            return await next_handler(**input_kwargs)\n\n        model = input_kwargs.get(\"current_model\")\n        if not isinstance(model, ChatModelBase):\n            return await next_handler(**input_kwargs)\n\n        tracer = _get_tracer()\n\n        combined_kwargs = {\n            **getattr(model, \"generate_kwargs\", {}),\n            **input_kwargs,\n        }\n        request_attributes = _get_llm_request_attributes(\n            model,\n            combined_kwargs,\n        )\n        span_name = _get_llm_span_name(request_attributes)\n",
+              "truncated": true,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py",
+                "text": "    ) -> Union[\"ChatResponse\", AsyncGenerator[\"ChatResponse\", None]]:\n        if not _check_tracing_enabled():\n            return await next_handler(**input_kwargs)\n\n        model = input_kwargs.get(\"current_model\")\n        if not isinstance(model, ChatModelBase):\n            return await next_handler(**input_kwargs)\n\n        tracer = _get_tracer()\n\n        combined_kwargs = {\n            **getattr(model, \"generate_kwargs\", {}),\n            **input_kwargs,\n        }\n        request_attributes = _get_llm_request_attributes(\n            model,\n            combined_kwargs,\n        )\n        span_name = _get_llm_span_name(request_attributes)\n\n        with tracer.start_as_current_span(\n            name=span_name,\n            attributes={\n                **request_attributes,\n                **_get_common_attributes(agent.state.session_id),\n            },\n            end_on_exit=False,\n        ) as span:\n            try:\n                result = await next_handler(**input_kwargs)\n\n                if isinstance(result, AsyncGenerator):\n                    return _trace_async_generator_wrapper(result, span)\n\n                span.set_attributes(_get_llm_response_attributes(result))\n                _set_span_success_status(span)\n                return result\n\n            except BaseException as e:\n                _set_span_error_status(span, e)\n                raise\n\n    # ------------------------------------------------------------------\n    # on_acting\n    # ------------------------------------------------------------------\n    async def on_acting(\n        self,\n        agent: \"Agent\",\n        input_kwargs: dict,\n        next_handler: Callable[..., AsyncGenerator],",
+                "lineStart": 230,
+                "lineEnd": 279,
+                "totalLines": 337,
+                "truncated": true
+              }
+            },
+            "title": "src/agentscope/middleware/_tracing/_trace.py",
+            "time": {
+              "start": 1795553516410,
+              "end": 1795553516443
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Now I need to add the two helper methods. Let me read the current state of the file to see where to insert them.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f545b6b0011GsJXXlV4txzOY",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54530d001eOZ4FALLUjB5Y7"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 13135,
+            "input": 441,
+            "output": 123,
+            "reasoning": 27,
+            "cache": {
+              "write": 0,
+              "read": 12544
+            }
+          },
+          "cost": 0.000292482,
+          "id": "prt_20f545ba2001QIOr6gJhpJkB4D",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54530d001eOZ4FALLUjB5Y7"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-swup0_ee/worktree",
+          "root": "/tmp/py-smell-swup0_ee/worktree"
+        },
+        "cost": 0.00033147,
+        "tokens": {
+          "total": 13789,
+          "input": 855,
+          "output": 101,
+          "reasoning": 33,
+          "cache": {
+            "write": 0,
+            "read": 12800
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795553516464,
+          "completed": 1795553519847
+        },
+        "finish": "tool-calls",
+        "id": "msg_20f545bb0001QERFVTjZm4OxaL",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_20f54611c001LYHig6YEj4EYNF",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f545bb0001QERFVTjZm4OxaL"
+        },
+        {
+          "type": "reasoning",
+          "text": "I need to see where the `on_reply` method ends and the `on_model_call` method starts. Let me check the area between them.",
+          "time": {
+            "start": 1795553517857,
+            "end": 1795553518861
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "I need to see where the `on_reply` method ends and the `on_model_call` method starts. Let me check the area between them.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f546121001zWqwY8YKsw2w5a",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f545bb0001QERFVTjZm4OxaL"
+        },
+        {
+          "type": "text",
+          "text": "\n\n",
+          "time": {
+            "start": 1795553518867,
+            "end": 1795553519829
+          },
+          "id": "prt_20f546513001pbbT0zj67NQ14N",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f545bb0001QERFVTjZm4OxaL"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_4cfd60217dba4d2286d8162f",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py",
+              "limit": 20,
+              "offset": 196
+            },
+            "output": "<path>/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py</path>\n<type>file</type>\n<content>\n196:                 elif isinstance(item, RequireUserConfirmEvent):\n197:                     hitl_pending.extend(t.name for t in item.tool_calls)\n198:                 elif isinstance(item, RequireExternalExecutionEvent):\n199:                     external_pending.extend(t.name for t in item.tool_calls)\n200:                 if isinstance(item, Msg):\n201:                     last_msg = item\n202:                 yield item\n203:         except BaseException as e:\n204:             has_error = True\n205:             error_exc = e\n206:             raise\n207:         finally:\n208:             self._finalize_reply_span(\n209:                 span=span,\n210:                 agent=agent,\n211:                 observed_reply_id=observed_reply_id,\n212:                 hitl_pending=hitl_pending,\n213:                 external_pending=external_pending,\n214:                 has_error=has_error,\n215:                 error_exc=error_exc,\n\n(Showing lines 196-215 of 337. Use offset=216 to continue.)\n</content>",
+            "metadata": {
+              "preview": "                elif isinstance(item, RequireUserConfirmEvent):\n                    hitl_pending.extend(t.name for t in item.tool_calls)\n                elif isinstance(item, RequireExternalExecutionEvent):\n                    external_pending.extend(t.name for t in item.tool_calls)\n                if isinstance(item, Msg):\n                    last_msg = item\n                yield item\n        except BaseException as e:\n            has_error = True\n            error_exc = e\n            raise\n        finally:\n            self._finalize_reply_span(\n                span=span,\n                agent=agent,\n                observed_reply_id=observed_reply_id,\n                hitl_pending=hitl_pending,\n                external_pending=external_pending,\n                has_error=has_error,\n                error_exc=error_exc,",
+              "truncated": true,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py",
+                "text": "                elif isinstance(item, RequireUserConfirmEvent):\n                    hitl_pending.extend(t.name for t in item.tool_calls)\n                elif isinstance(item, RequireExternalExecutionEvent):\n                    external_pending.extend(t.name for t in item.tool_calls)\n                if isinstance(item, Msg):\n                    last_msg = item\n                yield item\n        except BaseException as e:\n            has_error = True\n            error_exc = e\n            raise\n        finally:\n            self._finalize_reply_span(\n                span=span,\n                agent=agent,\n                observed_reply_id=observed_reply_id,\n                hitl_pending=hitl_pending,\n                external_pending=external_pending,\n                has_error=has_error,\n                error_exc=error_exc,",
+                "lineStart": 196,
+                "lineEnd": 215,
+                "totalLines": 337,
+                "truncated": true
+              }
+            },
+            "title": "src/agentscope/middleware/_tracing/_trace.py",
+            "time": {
+              "start": 1795553519825,
+              "end": 1795553519841
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "I need to see where the `on_reply` method ends and the `on_model_call` method starts. Let me check the area between them.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f5468c7001SVCOULq97ugePB",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f545bb0001QERFVTjZm4OxaL"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 13789,
+            "input": 855,
+            "output": 101,
+            "reasoning": 33,
+            "cache": {
+              "write": 0,
+              "read": 12800
+            }
+          },
+          "cost": 0.00033147,
+          "id": "prt_20f5468e3001Rfg1ZPCO3wwIan",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f545bb0001QERFVTjZm4OxaL"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-swup0_ee/worktree",
+          "root": "/tmp/py-smell-swup0_ee/worktree"
+        },
+        "cost": 0.000312174,
+        "tokens": {
+          "total": 14195,
+          "input": 499,
+          "output": 103,
+          "reasoning": 25,
+          "cache": {
+            "write": 0,
+            "read": 13568
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795553519852,
+          "completed": 1795553521762
+        },
+        "finish": "tool-calls",
+        "id": "msg_20f5468ec001ajUAABx7MijKHX",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_20f546dbd001oiCGyou7jebegy",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5468ec001ajUAABx7MijKHX"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me see the full area around where `on_reply` ends to find the right insertion point for the helper methods.",
+          "time": {
+            "start": 1795553521114,
+            "end": 1795553521687
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me see the full area around where `on_reply` ends to find the right insertion point for the helper methods.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f546dda001OKi2VtI6pYSNfz",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5468ec001ajUAABx7MijKHX"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_7a578bd00e6748a7ad8eee7d",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py",
+              "limit": 25,
+              "offset": 210
+            },
+            "output": "<path>/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py</path>\n<type>file</type>\n<content>\n210:                 agent=agent,\n211:                 observed_reply_id=observed_reply_id,\n212:                 hitl_pending=hitl_pending,\n213:                 external_pending=external_pending,\n214:                 has_error=has_error,\n215:                 error_exc=error_exc,\n216:                 last_msg=last_msg,\n217:             )\n218: \n219:     # ------------------------------------------------------------------\n220:     # on_model_call\n221:     # ------------------------------------------------------------------\n222:     async def on_model_call(\n223:         self,\n224:         agent: \"Agent\",\n225:         input_kwargs: dict,\n226:         next_handler: Callable[\n227:             ...,\n228:             Awaitable[\"ChatResponse\" | AsyncGenerator[\"ChatResponse\", None]],\n229:         ],\n230:     ) -> Union[\"ChatResponse\", AsyncGenerator[\"ChatResponse\", None]]:\n231:         if not _check_tracing_enabled():\n232:             return await next_handler(**input_kwargs)\n233: \n234:         model = input_kwargs.get(\"current_model\")\n\n(Showing lines 210-234 of 337. Use offset=235 to continue.)\n</content>",
+            "metadata": {
+              "preview": "                agent=agent,\n                observed_reply_id=observed_reply_id,\n                hitl_pending=hitl_pending,\n                external_pending=external_pending,\n                has_error=has_error,\n                error_exc=error_exc,\n                last_msg=last_msg,\n            )\n\n    # ------------------------------------------------------------------\n    # on_model_call\n    # ------------------------------------------------------------------\n    async def on_model_call(\n        self,\n        agent: \"Agent\",\n        input_kwargs: dict,\n        next_handler: Callable[\n            ...,\n            Awaitable[\"ChatResponse\" | AsyncGenerator[\"ChatResponse\", None]],\n        ],",
+              "truncated": true,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py",
+                "text": "                agent=agent,\n                observed_reply_id=observed_reply_id,\n                hitl_pending=hitl_pending,\n                external_pending=external_pending,\n                has_error=has_error,\n                error_exc=error_exc,\n                last_msg=last_msg,\n            )\n\n    # ------------------------------------------------------------------\n    # on_model_call\n    # ------------------------------------------------------------------\n    async def on_model_call(\n        self,\n        agent: \"Agent\",\n        input_kwargs: dict,\n        next_handler: Callable[\n            ...,\n            Awaitable[\"ChatResponse\" | AsyncGenerator[\"ChatResponse\", None]],\n        ],\n    ) -> Union[\"ChatResponse\", AsyncGenerator[\"ChatResponse\", None]]:\n        if not _check_tracing_enabled():\n            return await next_handler(**input_kwargs)\n\n        model = input_kwargs.get(\"current_model\")",
+                "lineStart": 210,
+                "lineEnd": 234,
+                "totalLines": 337,
+                "truncated": true
+              }
+            },
+            "title": "src/agentscope/middleware/_tracing/_trace.py",
+            "time": {
+              "start": 1795553521670,
+              "end": 1795553521743
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me see the full area around where `on_reply` ends to find the right insertion point for the helper methods.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f546fed001xdKzRBkVY759Be",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5468ec001ajUAABx7MijKHX"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 14195,
+            "input": 499,
+            "output": 103,
+            "reasoning": 25,
+            "cache": {
+              "write": 0,
+              "read": 13568
+            }
+          },
+          "cost": 0.000312174,
+          "id": "prt_20f547058001idbfz3FxPnnq6X",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5468ec001ajUAABx7MijKHX"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-swup0_ee/worktree",
+          "root": "/tmp/py-smell-swup0_ee/worktree"
+        },
+        "cost": 0.000446382,
+        "tokens": {
+          "total": 15258,
+          "input": 673,
+          "output": 722,
+          "reasoning": 39,
+          "cache": {
+            "write": 0,
+            "read": 13824
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795553521789,
+          "completed": 1795553527654
+        },
+        "finish": "tool-calls",
+        "id": "msg_20f54707d001QzqRpwRYZsbo0c",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_20f5474d0001oOJvf1Ui3bxzis",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54707d001QzqRpwRYZsbo0c"
+        },
+        {
+          "type": "reasoning",
+          "text": "I'll insert the two helper methods between line 217 (end of `on_reply`) and line 219 (the comment for `on_model_call`). Let me add them there.",
+          "time": {
+            "start": 1795553523050,
+            "end": 1795553523195
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "I'll insert the two helper methods between line 217 (end of `on_reply`) and line 219 (the comment for `on_model_call`). Let me add them there.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f54756a0011MypyVqzgX8R6H",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54707d001QzqRpwRYZsbo0c"
+        },
+        {
+          "type": "text",
+          "text": "Now I'll add the two helper methods between `on_reply` and `on_model_call`:\n\n",
+          "time": {
+            "start": 1795553523200,
+            "end": 1795553527486
+          },
+          "id": "prt_20f547600001Pq2do3G3wWgH94",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54707d001QzqRpwRYZsbo0c"
+        },
+        {
+          "type": "tool",
+          "tool": "edit",
+          "callID": "call_d06fa03858e1420fa98db231",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py",
+              "oldString": "last_msg=last_msg,\n            )\n\n    # ------------------------------------------------------------------\n    # on_model_call\n    # ------------------------------------------------------------------",
+              "newString": "last_msg=last_msg,\n            )\n\n    @staticmethod\n    def _handle_external_execution_events(\n        input_kwargs: dict,\n        common_attrs: dict,\n        tracer: Any,\n        span_context,\n    ) -> None:\n        event_arg = input_kwargs.get(\"inputs\")\n        if isinstance(event_arg, ExternalExecutionResultEvent):\n            for result in event_arg.execution_results:\n                tool_attrs: dict[str, Any] = {\n                    SpanAttributes.GEN_AI_OPERATION_NAME: (\n                        OperationNameValues.EXECUTE_TOOL\n                    ),\n                    SpanAttributes.GEN_AI_TOOL_CALL_ID: result.id,\n                    SpanAttributes.GEN_AI_TOOL_NAME: result.name,\n                    SpanAttributes.AGENTSCOPE_IS_EXTERNAL_EXECUTION: (True),\n                    **common_attrs,\n                }\n                if result.output is not None:\n                    tool_attrs[\n                        SpanAttributes.GEN_AI_TOOL_CALL_RESULT\n                    ] = _serialize_to_str(result.output)\n                with tracer.start_as_current_span(\n                    name=(\n                        f\"{OperationNameValues.EXECUTE_TOOL}\" f\" {result.name}\"\n                    ),\n                    attributes=tool_attrs,\n                    context=span_context,\n                ):\n                    pass\n\n    @staticmethod\n    def _finalize_reply_span(\n        *,\n        span: \"Span\",\n        agent: \"Agent\",\n        observed_reply_id: str | None,\n        hitl_pending: list[str],\n        external_pending: list[str],\n        has_error: bool,\n        error_exc: BaseException | None,\n        last_msg: Msg | None,\n    ) -> None:\n        reply_id = observed_reply_id or agent.state.reply_id\n        if reply_id:\n            span.set_attribute(\n                SpanAttributes.AGENTSCOPE_REPLY_ID,\n                reply_id,\n            )\n        if hitl_pending:\n            span.set_attribute(\n                SpanAttributes.AGENTSCOPE_HITL_PENDING_TOOLS,\n                json.dumps(hitl_pending, ensure_ascii=False),\n            )\n        if external_pending:\n            span.set_attribute(\n                SpanAttributes.AGENTSCOPE_EXTERNAL_EXECUTION_PENDING_TOOLS,\n                json.dumps(external_pending, ensure_ascii=False),\n            )\n        if has_error and error_exc is not None:\n            _set_span_error_status(span, error_exc)\n        else:\n            if last_msg is not None:\n                span.set_attributes(\n                    _get_agent_response_attributes(last_msg),\n                )\n            _set_span_success_status(span)\n\n    # ------------------------------------------------------------------\n    # on_model_call\n    # ------------------------------------------------------------------"
+            },
+            "output": "Edit applied successfully.",
+            "metadata": {
+              "diagnostics": {},
+              "diff": "Index: /tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py\n===================================================================\n--- /tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py\n+++ /tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py\n@@ -215,8 +215,77 @@\n             error_exc=error_exc,\n             last_msg=last_msg,\n         )\n \n+@staticmethod\n+def _handle_external_execution_events(\n+    input_kwargs: dict,\n+    common_attrs: dict,\n+    tracer: Any,\n+    span_context,\n+) -> None:\n+    event_arg = input_kwargs.get(\"inputs\")\n+    if isinstance(event_arg, ExternalExecutionResultEvent):\n+        for result in event_arg.execution_results:\n+            tool_attrs: dict[str, Any] = {\n+                SpanAttributes.GEN_AI_OPERATION_NAME: (\n+                    OperationNameValues.EXECUTE_TOOL\n+                ),\n+                SpanAttributes.GEN_AI_TOOL_CALL_ID: result.id,\n+                SpanAttributes.GEN_AI_TOOL_NAME: result.name,\n+                SpanAttributes.AGENTSCOPE_IS_EXTERNAL_EXECUTION: (True),\n+                **common_attrs,\n+            }\n+            if result.output is not None:\n+                tool_attrs[\n+                    SpanAttributes.GEN_AI_TOOL_CALL_RESULT\n+                ] = _serialize_to_str(result.output)\n+            with tracer.start_as_current_span(\n+                name=(\n+                    f\"{OperationNameValues.EXECUTE_TOOL}\" f\" {result.name}\"\n+                ),\n+                attributes=tool_attrs,\n+                context=span_context,\n+            ):\n+                pass\n+\n+@staticmethod\n+def _finalize_reply_span(\n+    *,\n+    span: \"Span\",\n+    agent: \"Agent\",\n+    observed_reply_id: str | None,\n+    hitl_pending: list[str],\n+    external_pending: list[str],\n+    has_error: bool,\n+    error_exc: BaseException | None,\n+    last_msg: Msg | None,\n+) -> None:\n+    reply_id = observed_reply_id or agent.state.reply_id\n+    if reply_id:\n+        span.set_attribute(\n+            SpanAttributes.AGENTSCOPE_REPLY_ID,\n+            reply_id,\n+        )\n+    if hitl_pending:\n+        span.set_attribute(\n+            SpanAttributes.AGENTSCOPE_HITL_PENDING_TOOLS,\n+            json.dumps(hitl_pending, ensure_ascii=False),\n+        )\n+    if external_pending:\n+        span.set_attribute(\n+            SpanAttributes.AGENTSCOPE_EXTERNAL_EXECUTION_PENDING_TOOLS,\n+            json.dumps(external_pending, ensure_ascii=False),\n+        )\n+    if has_error and error_exc is not None:\n+        _set_span_error_status(span, error_exc)\n+    else:\n+        if last_msg is not None:\n+            span.set_attributes(\n+                _get_agent_response_attributes(last_msg),\n+            )\n+        _set_span_success_status(span)\n+\n # ------------------------------------------------------------------\n # on_model_call\n # ------------------------------------------------------------------\n async def on_model_call(\n",
+              "filediff": {
+                "file": "/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py",
+                "patch": "Index: /tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py\n===================================================================\n--- /tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py\n+++ /tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py\n@@ -215,8 +215,77 @@\n             error_exc=error_exc,\n             last_msg=last_msg,\n         )\n \n+@staticmethod\n+def _handle_external_execution_events(\n+    input_kwargs: dict,\n+    common_attrs: dict,\n+    tracer: Any,\n+    span_context,\n+) -> None:\n+    event_arg = input_kwargs.get(\"inputs\")\n+    if isinstance(event_arg, ExternalExecutionResultEvent):\n+        for result in event_arg.execution_results:\n+            tool_attrs: dict[str, Any] = {\n+                SpanAttributes.GEN_AI_OPERATION_NAME: (\n+                    OperationNameValues.EXECUTE_TOOL\n+                ),\n+                SpanAttributes.GEN_AI_TOOL_CALL_ID: result.id,\n+                SpanAttributes.GEN_AI_TOOL_NAME: result.name,\n+                SpanAttributes.AGENTSCOPE_IS_EXTERNAL_EXECUTION: (True),\n+                **common_attrs,\n+            }\n+            if result.output is not None:\n+                tool_attrs[\n+                    SpanAttributes.GEN_AI_TOOL_CALL_RESULT\n+                ] = _serialize_to_str(result.output)\n+            with tracer.start_as_current_span(\n+                name=(\n+                    f\"{OperationNameValues.EXECUTE_TOOL}\" f\" {result.name}\"\n+                ),\n+                attributes=tool_attrs,\n+                context=span_context,\n+            ):\n+                pass\n+\n+@staticmethod\n+def _finalize_reply_span(\n+    *,\n+    span: \"Span\",\n+    agent: \"Agent\",\n+    observed_reply_id: str | None,\n+    hitl_pending: list[str],\n+    external_pending: list[str],\n+    has_error: bool,\n+    error_exc: BaseException | None,\n+    last_msg: Msg | None,\n+) -> None:\n+    reply_id = observed_reply_id or agent.state.reply_id\n+    if reply_id:\n+        span.set_attribute(\n+            SpanAttributes.AGENTSCOPE_REPLY_ID,\n+            reply_id,\n+        )\n+    if hitl_pending:\n+        span.set_attribute(\n+            SpanAttributes.AGENTSCOPE_HITL_PENDING_TOOLS,\n+            json.dumps(hitl_pending, ensure_ascii=False),\n+        )\n+    if external_pending:\n+        span.set_attribute(\n+            SpanAttributes.AGENTSCOPE_EXTERNAL_EXECUTION_PENDING_TOOLS,\n+            json.dumps(external_pending, ensure_ascii=False),\n+        )\n+    if has_error and error_exc is not None:\n+        _set_span_error_status(span, error_exc)\n+    else:\n+        if last_msg is not None:\n+            span.set_attributes(\n+                _get_agent_response_attributes(last_msg),\n+            )\n+        _set_span_success_status(span)\n+\n # ------------------------------------------------------------------\n # on_model_call\n # ------------------------------------------------------------------\n async def on_model_call(\n",
+                "additions": 69,
+                "deletions": 0
+              },
+              "truncated": false
+            },
+            "title": "src/agentscope/middleware/_tracing/_trace.py",
+            "time": {
+              "start": 1795553527422,
+              "end": 1795553527597
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "I'll insert the two helper methods between line 217 (end of `on_reply`) and line 219 (the comment for `on_model_call`). Let me add them there.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f548617001i8jL8PL2VXaDlE",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54707d001QzqRpwRYZsbo0c"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 15258,
+            "input": 673,
+            "output": 722,
+            "reasoning": 39,
+            "cache": {
+              "write": 0,
+              "read": 13824
+            }
+          },
+          "cost": 0.000446382,
+          "id": "prt_20f548739001OXtXpiHZYJP5tE",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54707d001QzqRpwRYZsbo0c"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-swup0_ee/worktree",
+          "root": "/tmp/py-smell-swup0_ee/worktree"
+        },
+        "cost": 0.000373788,
+        "tokens": {
+          "total": 15446,
+          "input": 934,
+          "output": 146,
+          "reasoning": 30,
+          "cache": {
+            "write": 0,
+            "read": 14336
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795553527666,
+          "completed": 1795553530152
+        },
+        "finish": "tool-calls",
+        "id": "msg_20f5487720011nauVOKdh2ozk5",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_20f548c5a001HwFpOA6DzAfBBz",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5487720011nauVOKdh2ozk5"
+        },
+        {
+          "type": "reasoning",
+          "text": "Now let me verify the file looks correct and check the length of the `on_reply` method. Let me read the final file to verify.",
+          "time": {
+            "start": 1795553528946,
+            "end": 1795553530121
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Now let me verify the file looks correct and check the length of the `on_reply` method. Let me read the final file to verify.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f548c72001JVE7kDjVSnAiQM",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5487720011nauVOKdh2ozk5"
+        },
+        {
+          "type": "tool",
+          "tool": "todowrite",
+          "callID": "call_4e3601fe760d42629a1b4c4b",
+          "state": {
+            "status": "completed",
+            "input": {
+              "todos": [
+                {
+                  "content": "Extract ExternalExecutionResultEvent handling into _handle_external_execution_events",
+                  "priority": "high",
+                  "status": "completed"
+                },
+                {
+                  "content": "Extract finally-block span finalization into _finalize_reply_span",
+                  "priority": "high",
+                  "status": "completed"
+                },
+                {
+                  "content": "Verify the refactored on_reply method is under the length threshold",
+                  "priority": "medium",
+                  "status": "in_progress"
+                }
+              ]
+            },
+            "output": "[\n  {\n    \"content\": \"Extract ExternalExecutionResultEvent handling into _handle_external_execution_events\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"Extract finally-block span finalization into _finalize_reply_span\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"Verify the refactored on_reply method is under the length threshold\",\n    \"status\": \"in_progress\",\n    \"priority\": \"medium\"\n  }\n]",
+            "metadata": {
+              "todos": [
+                {
+                  "content": "Extract ExternalExecutionResultEvent handling into _handle_external_execution_events",
+                  "status": "completed",
+                  "priority": "high"
+                },
+                {
+                  "content": "Extract finally-block span finalization into _finalize_reply_span",
+                  "status": "completed",
+                  "priority": "high"
+                },
+                {
+                  "content": "Verify the refactored on_reply method is under the length threshold",
+                  "status": "in_progress",
+                  "priority": "medium"
+                }
+              ],
+              "truncated": false
+            },
+            "title": "1 todos",
+            "time": {
+              "start": 1795553530072,
+              "end": 1795553530101
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Now let me verify the file looks correct and check the length of the `on_reply` method. Let me read the final file to verify.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f5490c2001nZPiFqCeSDlda8",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5487720011nauVOKdh2ozk5"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 15446,
+            "input": 934,
+            "output": 146,
+            "reasoning": 30,
+            "cache": {
+              "write": 0,
+              "read": 14336
+            }
+          },
+          "cost": 0.000373788,
+          "id": "prt_20f54911300151m7fplrAHkzaA",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5487720011nauVOKdh2ozk5"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-swup0_ee/worktree",
+          "root": "/tmp/py-smell-swup0_ee/worktree"
+        },
+        "cost": 0.000331452,
+        "tokens": {
+          "total": 15672,
+          "input": 474,
+          "output": 70,
+          "reasoning": 24,
+          "cache": {
+            "write": 0,
+            "read": 15104
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795553530167,
+          "completed": 1795553531851
+        },
+        "finish": "tool-calls",
+        "id": "msg_20f549137001tsXT2UulkqWRb6",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_20f54957b001JOwesnqviC7X2X",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f549137001tsXT2UulkqWRb6"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me verify the file is correct and count the lines of the refactored `on_reply` method.",
+          "time": {
+            "start": 1795553531282,
+            "end": 1795553531763
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me verify the file is correct and count the lines of the refactored `on_reply` method.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f5495920012UdqU6HVe4wQvc",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f549137001tsXT2UulkqWRb6"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_89f3b963c4ec4a028f51912c",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py"
+            },
+            "output": "<path>/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py</path>\n<type>file</type>\n<content>\n1: # -*- coding: utf-8 -*-\n2: \"\"\"TracingMiddleware and supporting utilities for OpenTelemetry tracing.\"\"\"\n3: import json\n4: from typing import (\n5:     Any,\n6:     AsyncGenerator,\n7:     Callable,\n8:     Awaitable,\n9:     Union,\n10:     TypeVar,\n11:     TYPE_CHECKING,\n12: )\n13: \n14: import aioitertools\n15: \n16: from opentelemetry import context as otel_context\n17: from opentelemetry import trace as otel_trace\n18: from opentelemetry.trace import StatusCode\n19: \n20: from .._base import MiddlewareBase\n21: from ...event import (\n22:     ExternalExecutionResultEvent,\n23:     RequireExternalExecutionEvent,\n24:     RequireUserConfirmEvent,\n25:     ReplyStartEvent,\n26: )\n27: from ...message import Msg, ToolCallBlock\n28: from ...model import ChatModelBase\n29: \n30: from ._attributes import SpanAttributes, OperationNameValues\n31: from ._extractor import (\n32:     _get_common_attributes,\n33:     _get_agent_request_attributes,\n34:     _get_agent_span_name,\n35:     _get_agent_response_attributes,\n36:     _get_llm_request_attributes,\n37:     _get_llm_span_name,\n38:     _get_llm_response_attributes,\n39:     _get_tool_request_attributes,\n40:     _get_tool_span_name,\n41:     _get_tool_response_attributes,\n42: )\n43: from ._setup import _get_tracer\n44: from ._utils import _serialize_to_str\n45: \n46: if TYPE_CHECKING:\n47:     from opentelemetry.trace import Span\n48:     from ...agent import Agent\n49:     from ...model import ChatResponse\n50: \n51: T = TypeVar(\"T\")\n52: \n53: \n54: # ---------------------------------------------------------------------------\n55: # Utility helpers\n56: # ---------------------------------------------------------------------------\n57: \n58: \n59: def _check_tracing_enabled() -> bool:\n60:     \"\"\"Check if the OpenTelemetry tracer is initialised with a real SDK\n61:     TracerProvider (i.e. ``setup_tracing`` was called).  Returns ``False``\n62:     when only the default no-op proxy provider is active or when the SDK\n63:     package is not installed.\n64:     \"\"\"\n65:     try:\n66:         from opentelemetry.sdk.trace import TracerProvider\n67:     except ImportError:\n68:         return False\n69: \n70:     return isinstance(otel_trace.get_tracer_provider(), TracerProvider)\n71: \n72: \n73: def _set_span_success_status(span: \"Span\") -> None:\n74:     \"\"\"Set the span status to OK and end it.\"\"\"\n75:     span.set_status(StatusCode.OK)\n76:     span.end()\n77: \n78: \n79: def _set_span_error_status(span: \"Span\", e: BaseException) -> None:\n80:     \"\"\"Set the span status to ERROR, record the exception and end it.\"\"\"\n81:     span.set_status(StatusCode.ERROR, str(e))\n82:     span.record_exception(e)\n83:     span.end()\n84: \n85: \n86: async def _trace_async_generator_wrapper(\n87:     res: AsyncGenerator[T, None],\n88:     span: \"Span\",\n89: ) -> AsyncGenerator[T, None]:\n90:     \"\"\"Wrap an async generator so that response attributes are captured from\n91:     the last yielded chunk before the span is closed.\"\"\"\n92:     has_error = False\n93: \n94:     try:\n95:         last_chunk = None\n96:         async for chunk in aioitertools.iter(res):\n97:             last_chunk = chunk\n98:             yield chunk\n99: \n100:     except BaseException as e:\n101:         has_error = True\n102:         _set_span_error_status(span, e)\n103:         raise\n104: \n105:     finally:\n106:         if not has_error:\n107:             response_attributes = _get_llm_response_attributes(last_chunk)\n108:             span.set_attributes(response_attributes)\n109:             _set_span_success_status(span)\n110: \n111: \n112: # ---------------------------------------------------------------------------\n113: # TracingMiddleware\n114: # ---------------------------------------------------------------------------\n115: \n116: \n117: class TracingMiddleware(MiddlewareBase):\n118:     \"\"\"Agent middleware that adds OpenTelemetry tracing to the reply,\n119:     model-call and tool-execution lifecycles.\n120: \n121:     When tracing has not been configured (``setup_tracing`` was not called),\n122:     every hook short-circuits to ``next_handler`` with near-zero overhead.\n123: \n124:     Example::\n125: \n126:         from agentscope.middleware import TracingMiddleware\n127: \n128:         agent = Agent(\n129:             ...,\n130:             middlewares=[TracingMiddleware()],\n131:         )\n132:     \"\"\"\n133: \n134:     # ------------------------------------------------------------------\n135:     # on_reply\n136:     # ------------------------------------------------------------------\n137:     async def on_reply(\n138:         self,\n139:         agent: \"Agent\",\n140:         input_kwargs: dict,\n141:         next_handler: Callable[..., AsyncGenerator],\n142:     ) -> AsyncGenerator:\n143:         if not _check_tracing_enabled():\n144:             async for item in next_handler(**input_kwargs):\n145:                 yield item\n146:             return\n147: \n148:         session_id = agent.state.session_id\n149:         common_attrs = _get_common_attributes(session_id)\n150: \n151:         tracer = _get_tracer()\n152:         request_attributes = _get_agent_request_attributes(\n153:             agent,\n154:             input_kwargs,\n155:         )\n156:         span_name = _get_agent_span_name(request_attributes)\n157: \n158:         span = tracer.start_span(\n159:             name=span_name,\n160:             attributes={\n161:                 **request_attributes,\n162:                 **common_attrs,\n163:             },\n164:         )\n165:         # Keep the reply span as parent for downstream spans, but do NOT hold\n166:         # it as the current OTel context across ``yield`` boundaries.  The\n167:         # context is only attached while advancing ``next_handler`` and is\n168:         # detached again within the same ``__anext__`` step, so the token is\n169:         # always detached in the context it was created in even when this\n170:         # async generator is closed from another asyncio task (issue #2076).\n171:         span_context = otel_trace.set_span_in_context(span)\n172: \n173:         self._handle_external_execution_events(input_kwargs, common_attrs,\n174:                                                tracer, span_context)\n175: \n176:         has_error = False\n177:         error_exc: BaseException | None = None\n178:         last_msg: Msg | None = None\n179:         hitl_pending: list[str] = []\n180:         external_pending: list[str] = []\n181:         observed_reply_id: str | None = None\n182: \n183:         gen = next_handler(**input_kwargs)\n184:         try:\n185:             while True:\n186:                 token = otel_context.attach(span_context)\n187:                 try:\n188:                     item = await anext(gen)\n189:                 except StopAsyncIteration:\n190:                     break\n191:                 finally:\n192:                     otel_context.detach(token)\n193: \n194:                 if isinstance(item, ReplyStartEvent):\n195:                     observed_reply_id = item.reply_id\n196:                 elif isinstance(item, RequireUserConfirmEvent):\n197:                     hitl_pending.extend(t.name for t in item.tool_calls)\n198:                 elif isinstance(item, RequireExternalExecutionEvent):\n199:                     external_pending.extend(t.name for t in item.tool_calls)\n200:                 if isinstance(item, Msg):\n201:                     last_msg = item\n202:                 yield item\n203:         except BaseException as e:\n204:             has_error = True\n205:             error_exc = e\n206:             raise\n207:         finally:\n208:             self._finalize_reply_span(\n209:                 span=span,\n210:                 agent=agent,\n211:                 observed_reply_id=observed_reply_id,\n212:                 hitl_pending=hitl_pending,\n213:                 external_pending=external_pending,\n214:                 has_error=has_error,\n215:                 error_exc=error_exc,\n216:                 last_msg=last_msg,\n217:             )\n218: \n219:     @staticmethod\n220:     def _handle_external_execution_events(\n221:         input_kwargs: dict,\n222:         common_attrs: dict,\n223:         tracer: Any,\n224:         span_context,\n225:     ) -> None:\n226:         event_arg = input_kwargs.get(\"inputs\")\n227:         if isinstance(event_arg, ExternalExecutionResultEvent):\n228:             for result in event_arg.execution_results:\n229:                 tool_attrs: dict[str, Any] = {\n230:                     SpanAttributes.GEN_AI_OPERATION_NAME: (\n231:                         OperationNameValues.EXECUTE_TOOL\n232:                     ),\n233:                     SpanAttributes.GEN_AI_TOOL_CALL_ID: result.id,\n234:                     SpanAttributes.GEN_AI_TOOL_NAME: result.name,\n235:                     SpanAttributes.AGENTSCOPE_IS_EXTERNAL_EXECUTION: (True),\n236:                     **common_attrs,\n237:                 }\n238:                 if result.output is not None:\n239:                     tool_attrs[\n240:                         SpanAttributes.GEN_AI_TOOL_CALL_RESULT\n241:                     ] = _serialize_to_str(result.output)\n242:                 with tracer.start_as_current_span(\n243:                     name=(\n244:                         f\"{OperationNameValues.EXECUTE_TOOL}\" f\" {result.name}\"\n245:                     ),\n246:                     attributes=tool_attrs,\n247:                     context=span_context,\n248:                 ):\n249:                     pass\n250: \n251:     @staticmethod\n252:     def _finalize_reply_span(\n253:         *,\n254:         span: \"Span\",\n255:         agent: \"Agent\",\n256:         observed_reply_id: str | None,\n257:         hitl_pending: list[str],\n258:         external_pending: list[str],\n259:         has_error: bool,\n260:         error_exc: BaseException | None,\n261:         last_msg: Msg | None,\n262:     ) -> None:\n263:         reply_id = observed_reply_id or agent.state.reply_id\n264:         if reply_id:\n265:             span.set_attribute(\n266:                 SpanAttributes.AGENTSCOPE_REPLY_ID,\n267:                 reply_id,\n268:             )\n269:         if hitl_pending:\n270:             span.set_attribute(\n271:                 SpanAttributes.AGENTSCOPE_HITL_PENDING_TOOLS,\n272:                 json.dumps(hitl_pending, ensure_ascii=False),\n273:             )\n274:         if external_pending:\n275:             span.set_attribute(\n276:                 SpanAttributes.AGENTSCOPE_EXTERNAL_EXECUTION_PENDING_TOOLS,\n277:                 json.dumps(external_pending, ensure_ascii=False),\n278:             )\n279:         if has_error and error_exc is not None:\n280:             _set_span_error_status(span, error_exc)\n281:         else:\n282:             if last_msg is not None:\n283:                 span.set_attributes(\n284:                     _get_agent_response_attributes(last_msg),\n285:                 )\n286:             _set_span_success_status(span)\n287: \n288:     # ------------------------------------------------------------------\n289:     # on_model_call\n290:     # ------------------------------------------------------------------\n291:     async def on_model_call(\n292:         self,\n293:         agent: \"Agent\",\n294:         input_kwargs: dict,\n295:         next_handler: Callable[\n296:             ...,\n297:             Awaitable[\"ChatResponse\" | AsyncGenerator[\"ChatResponse\", None]],\n298:         ],\n299:     ) -> Union[\"ChatResponse\", AsyncGenerator[\"ChatResponse\", None]]:\n300:         if not _check_tracing_enabled():\n301:             return await next_handler(**input_kwargs)\n302: \n303:         model = input_kwargs.get(\"current_model\")\n304:         if not isinstance(model, ChatModelBase):\n305:             return await next_handler(**input_kwargs)\n306: \n307:         tracer = _get_tracer()\n308: \n309:         combined_kwargs = {\n310:             **getattr(model, \"generate_kwargs\", {}),\n311:             **input_kwargs,\n312:         }\n313:         request_attributes = _get_llm_request_attributes(\n314:             model,\n315:             combined_kwargs,\n316:         )\n317:         span_name = _get_llm_span_name(request_attributes)\n318: \n319:         with tracer.start_as_current_span(\n320:             name=span_name,\n321:             attributes={\n322:                 **request_attributes,\n323:                 **_get_common_attributes(agent.state.session_id),\n324:             },\n325:             end_on_exit=False,\n326:         ) as span:\n327:             try:\n328:                 result = await next_handler(**input_kwargs)\n329: \n330:                 if isinstance(result, AsyncGenerator):\n331:                     return _trace_async_generator_wrapper(result, span)\n332: \n333:                 span.set_attributes(_get_llm_response_attributes(result))\n334:                 _set_span_success_status(span)\n335:                 return result\n336: \n337:             except BaseException as e:\n338:                 _set_span_error_status(span, e)\n339:                 raise\n340: \n341:     # ------------------------------------------------------------------\n342:     # on_acting\n343:     # ------------------------------------------------------------------\n344:     async def on_acting(\n345:         self,\n346:         agent: \"Agent\",\n347:         input_kwargs: dict,\n348:         next_handler: Callable[..., AsyncGenerator],\n349:     ) -> AsyncGenerator:\n350:         if not _check_tracing_enabled():\n351:             async for item in next_handler(**input_kwargs):\n352:                 yield item\n353:             return\n354: \n355:         tool_call = input_kwargs.get(\"tool_call\")\n356:         if not isinstance(tool_call, ToolCallBlock):\n357:             async for item in next_handler(**input_kwargs):\n358:                 yield item\n359:             return\n360: \n361:         tracer = _get_tracer()\n362: \n363:         request_attributes = _get_tool_request_attributes(\n364:             agent.toolkit,\n365:             tool_call,\n366:         )\n367:         span_name = _get_tool_span_name(request_attributes)\n368: \n369:         span = tracer.start_span(\n370:             name=span_name,\n371:             attributes={\n372:                 **request_attributes,\n373:                 **_get_common_attributes(agent.state.session_id),\n374:             },\n375:         )\n376:         # See ``on_reply``: keep the span as parent for nested spans without\n377:         # holding it as the current context across ``yield`` boundaries, so a\n378:         # cross-task generator close does not raise OTel detach errors\n379:         # (issue #2076).\n380:         span_context = otel_trace.set_span_in_context(span)\n381: \n382:         has_error = False\n383:         last_item = None\n384:         gen = next_handler(**input_kwargs)\n385:         try:\n386:             while True:\n387:                 token = otel_context.attach(span_context)\n388:                 try:\n389:                     item = await anext(gen)\n390:                 except StopAsyncIteration:\n391:                     break\n392:                 finally:\n393:                     otel_context.detach(token)\n394:                 last_item = item\n395:                 yield item\n396:         except BaseException as e:\n397:             has_error = True\n398:             _set_span_error_status(span, e)\n399:             raise\n400:         finally:\n401:             if not has_error:\n402:                 if last_item is not None:\n403:                     span.set_attributes(\n404:                         _get_tool_response_attributes(last_item),\n405:                     )\n406:                 _set_span_success_status(span)\n\n(End of file - total 406 lines)\n</content>",
+            "metadata": {
+              "preview": "# -*- coding: utf-8 -*-\n\"\"\"TracingMiddleware and supporting utilities for OpenTelemetry tracing.\"\"\"\nimport json\nfrom typing import (\n    Any,\n    AsyncGenerator,\n    Callable,\n    Awaitable,\n    Union,\n    TypeVar,\n    TYPE_CHECKING,\n)\n\nimport aioitertools\n\nfrom opentelemetry import context as otel_context\nfrom opentelemetry import trace as otel_trace\nfrom opentelemetry.trace import StatusCode\n\nfrom .._base import MiddlewareBase",
+              "truncated": false,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-swup0_ee/worktree/src/agentscope/middleware/_tracing/_trace.py",
+                "text": "# -*- coding: utf-8 -*-\n\"\"\"TracingMiddleware and supporting utilities for OpenTelemetry tracing.\"\"\"\nimport json\nfrom typing import (\n    Any,\n    AsyncGenerator,\n    Callable,\n    Awaitable,\n    Union,\n    TypeVar,\n    TYPE_CHECKING,\n)\n\nimport aioitertools\n\nfrom opentelemetry import context as otel_context\nfrom opentelemetry import trace as otel_trace\nfrom opentelemetry.trace import StatusCode\n\nfrom .._base import MiddlewareBase\nfrom ...event import (\n    ExternalExecutionResultEvent,\n    RequireExternalExecutionEvent,\n    RequireUserConfirmEvent,\n    ReplyStartEvent,\n)\nfrom ...message import Msg, ToolCallBlock\nfrom ...model import ChatModelBase\n\nfrom ._attributes import SpanAttributes, OperationNameValues\nfrom ._extractor import (\n    _get_common_attributes,\n    _get_agent_request_attributes,\n    _get_agent_span_name,\n    _get_agent_response_attributes,\n    _get_llm_request_attributes,\n    _get_llm_span_name,\n    _get_llm_response_attributes,\n    _get_tool_request_attributes,\n    _get_tool_span_name,\n    _get_tool_response_attributes,\n)\nfrom ._setup import _get_tracer\nfrom ._utils import _serialize_to_str\n\nif TYPE_CHECKING:\n    from opentelemetry.trace import Span\n    from ...agent import Agent\n    from ...model import ChatResponse\n\nT = TypeVar(\"T\")\n\n\n# ---------------------------------------------------------------------------\n# Utility helpers\n# ---------------------------------------------------------------------------\n\n\ndef _check_tracing_enabled() -> bool:\n    \"\"\"Check if the OpenTelemetry tracer is initialised with a real SDK\n    TracerProvider (i.e. ``setup_tracing`` was called).  Returns ``False``\n    when only the default no-op proxy provider is active or when the SDK\n    package is not installed.\n    \"\"\"\n    try:\n        from opentelemetry.sdk.trace import TracerProvider\n    except ImportError:\n        return False\n\n    return isinstance(otel_trace.get_tracer_provider(), TracerProvider)\n\n\ndef _set_span_success_status(span: \"Span\") -> None:\n    \"\"\"Set the span status to OK and end it.\"\"\"\n    span.set_status(StatusCode.OK)\n    span.end()\n\n\ndef _set_span_error_status(span: \"Span\", e: BaseException) -> None:\n    \"\"\"Set the span status to ERROR, record the exception and end it.\"\"\"\n    span.set_status(StatusCode.ERROR, str(e))\n    span.record_exception(e)\n    span.end()\n\n\nasync def _trace_async_generator_wrapper(\n    res: AsyncGenerator[T, None],\n    span: \"Span\",\n) -> AsyncGenerator[T, None]:\n    \"\"\"Wrap an async generator so that response attributes are captured from\n    the last yielded chunk before the span is closed.\"\"\"\n    has_error = False\n\n    try:\n        last_chunk = None\n        async for chunk in aioitertools.iter(res):\n            last_chunk = chunk\n            yield chunk\n\n    except BaseException as e:\n        has_error = True\n        _set_span_error_status(span, e)\n        raise\n\n    finally:\n        if not has_error:\n            response_attributes = _get_llm_response_attributes(last_chunk)\n            span.set_attributes(response_attributes)\n            _set_span_success_status(span)\n\n\n# ---------------------------------------------------------------------------\n# TracingMiddleware\n# ---------------------------------------------------------------------------\n\n\nclass TracingMiddleware(MiddlewareBase):\n    \"\"\"Agent middleware that adds OpenTelemetry tracing to the reply,\n    model-call and tool-execution lifecycles.\n\n    When tracing has not been configured (``setup_tracing`` was not called),\n    every hook short-circuits to ``next_handler`` with near-zero overhead.\n\n    Example::\n\n        from agentscope.middleware import TracingMiddleware\n\n        agent = Agent(\n            ...,\n            middlewares=[TracingMiddleware()],\n        )\n    \"\"\"\n\n    # ------------------------------------------------------------------\n    # on_reply\n    # ------------------------------------------------------------------\n    async def on_reply(\n        self,\n        agent: \"Agent\",\n        input_kwargs: dict,\n        next_handler: Callable[..., AsyncGenerator],\n    ) -> AsyncGenerator:\n        if not _check_tracing_enabled():\n            async for item in next_handler(**input_kwargs):\n                yield item\n            return\n\n        session_id = agent.state.session_id\n        common_attrs = _get_common_attributes(session_id)\n\n        tracer = _get_tracer()\n        request_attributes = _get_agent_request_attributes(\n            agent,\n            input_kwargs,\n        )\n        span_name = _get_agent_span_name(request_attributes)\n\n        span = tracer.start_span(\n            name=span_name,\n            attributes={\n                **request_attributes,\n                **common_attrs,\n            },\n        )\n        # Keep the reply span as parent for downstream spans, but do NOT hold\n        # it as the current OTel context across ``yield`` boundaries.  The\n        # context is only attached while advancing ``next_handler`` and is\n        # detached again within the same ``__anext__`` step, so the token is\n        # always detached in the context it was created in even when this\n        # async generator is closed from another asyncio task (issue #2076).\n        span_context = otel_trace.set_span_in_context(span)\n\n        self._handle_external_execution_events(input_kwargs, common_attrs,\n                                               tracer, span_context)\n\n        has_error = False\n        error_exc: BaseException | None = None\n        last_msg: Msg | None = None\n        hitl_pending: list[str] = []\n        external_pending: list[str] = []\n        observed_reply_id: str | None = None\n\n        gen = next_handler(**input_kwargs)\n        try:\n            while True:\n                token = otel_context.attach(span_context)\n                try:\n                    item = await anext(gen)\n                except StopAsyncIteration:\n                    break\n                finally:\n                    otel_context.detach(token)\n\n                if isinstance(item, ReplyStartEvent):\n                    observed_reply_id = item.reply_id\n                elif isinstance(item, RequireUserConfirmEvent):\n                    hitl_pending.extend(t.name for t in item.tool_calls)\n                elif isinstance(item, RequireExternalExecutionEvent):\n                    external_pending.extend(t.name for t in item.tool_calls)\n                if isinstance(item, Msg):\n                    last_msg = item\n                yield item\n        except BaseException as e:\n            has_error = True\n            error_exc = e\n            raise\n        finally:\n            self._finalize_reply_span(\n                span=span,\n                agent=agent,\n                observed_reply_id=observed_reply_id,\n                hitl_pending=hitl_pending,\n                external_pending=external_pending,\n                has_error=has_error,\n                error_exc=error_exc,\n                last_msg=last_msg,\n            )\n\n    @staticmethod\n    def _handle_external_execution_events(\n        input_kwargs: dict,\n        common_attrs: dict,\n        tracer: Any,\n        span_context,\n    ) -> None:\n        event_arg = input_kwargs.get(\"inputs\")\n        if isinstance(event_arg, ExternalExecutionResultEvent):\n            for result in event_arg.execution_results:\n                tool_attrs: dict[str, Any] = {\n                    SpanAttributes.GEN_AI_OPERATION_NAME: (\n                        OperationNameValues.EXECUTE_TOOL\n                    ),\n                    SpanAttributes.GEN_AI_TOOL_CALL_ID: result.id,\n                    SpanAttributes.GEN_AI_TOOL_NAME: result.name,\n                    SpanAttributes.AGENTSCOPE_IS_EXTERNAL_EXECUTION: (True),\n                    **common_attrs,\n                }\n                if result.output is not None:\n                    tool_attrs[\n                        SpanAttributes.GEN_AI_TOOL_CALL_RESULT\n                    ] = _serialize_to_str(result.output)\n                with tracer.start_as_current_span(\n                    name=(\n                        f\"{OperationNameValues.EXECUTE_TOOL}\" f\" {result.name}\"\n                    ),\n                    attributes=tool_attrs,\n                    context=span_context,\n                ):\n                    pass\n\n    @staticmethod\n    def _finalize_reply_span(\n        *,\n        span: \"Span\",\n        agent: \"Agent\",\n        observed_reply_id: str | None,\n        hitl_pending: list[str],\n        external_pending: list[str],\n        has_error: bool,\n        error_exc: BaseException | None,\n        last_msg: Msg | None,\n    ) -> None:\n        reply_id = observed_reply_id or agent.state.reply_id\n        if reply_id:\n            span.set_attribute(\n                SpanAttributes.AGENTSCOPE_REPLY_ID,\n                reply_id,\n            )\n        if hitl_pending:\n            span.set_attribute(\n                SpanAttributes.AGENTSCOPE_HITL_PENDING_TOOLS,\n                json.dumps(hitl_pending, ensure_ascii=False),\n            )\n        if external_pending:\n            span.set_attribute(\n                SpanAttributes.AGENTSCOPE_EXTERNAL_EXECUTION_PENDING_TOOLS,\n                json.dumps(external_pending, ensure_ascii=False),\n            )\n        if has_error and error_exc is not None:\n            _set_span_error_status(span, error_exc)\n        else:\n            if last_msg is not None:\n                span.set_attributes(\n                    _get_agent_response_attributes(last_msg),\n                )\n            _set_span_success_status(span)\n\n    # ------------------------------------------------------------------\n    # on_model_call\n    # ------------------------------------------------------------------\n    async def on_model_call(\n        self,\n        agent: \"Agent\",\n        input_kwargs: dict,\n        next_handler: Callable[\n            ...,\n            Awaitable[\"ChatResponse\" | AsyncGenerator[\"ChatResponse\", None]],\n        ],\n    ) -> Union[\"ChatResponse\", AsyncGenerator[\"ChatResponse\", None]]:\n        if not _check_tracing_enabled():\n            return await next_handler(**input_kwargs)\n\n        model = input_kwargs.get(\"current_model\")\n        if not isinstance(model, ChatModelBase):\n            return await next_handler(**input_kwargs)\n\n        tracer = _get_tracer()\n\n        combined_kwargs = {\n            **getattr(model, \"generate_kwargs\", {}),\n            **input_kwargs,\n        }\n        request_attributes = _get_llm_request_attributes(\n            model,\n            combined_kwargs,\n        )\n        span_name = _get_llm_span_name(request_attributes)\n\n        with tracer.start_as_current_span(\n            name=span_name,\n            attributes={\n                **request_attributes,\n                **_get_common_attributes(agent.state.session_id),\n            },\n            end_on_exit=False,\n        ) as span:\n            try:\n                result = await next_handler(**input_kwargs)\n\n                if isinstance(result, AsyncGenerator):\n                    return _trace_async_generator_wrapper(result, span)\n\n                span.set_attributes(_get_llm_response_attributes(result))\n                _set_span_success_status(span)\n                return result\n\n            except BaseException as e:\n                _set_span_error_status(span, e)\n                raise\n\n    # ------------------------------------------------------------------\n    # on_acting\n    # ------------------------------------------------------------------\n    async def on_acting(\n        self,\n        agent: \"Agent\",\n        input_kwargs: dict,\n        next_handler: Callable[..., AsyncGenerator],\n    ) -> AsyncGenerator:\n        if not _check_tracing_enabled():\n            async for item in next_handler(**input_kwargs):\n                yield item\n            return\n\n        tool_call = input_kwargs.get(\"tool_call\")\n        if not isinstance(tool_call, ToolCallBlock):\n            async for item in next_handler(**input_kwargs):\n                yield item\n            return\n\n        tracer = _get_tracer()\n\n        request_attributes = _get_tool_request_attributes(\n            agent.toolkit,\n            tool_call,\n        )\n        span_name = _get_tool_span_name(request_attributes)\n\n        span = tracer.start_span(\n            name=span_name,\n            attributes={\n                **request_attributes,\n                **_get_common_attributes(agent.state.session_id),\n            },\n        )\n        # See ``on_reply``: keep the span as parent for nested spans without\n        # holding it as the current context across ``yield`` boundaries, so a\n        # cross-task generator close does not raise OTel detach errors\n        # (issue #2076).\n        span_context = otel_trace.set_span_in_context(span)\n\n        has_error = False\n        last_item = None\n        gen = next_handler(**input_kwargs)\n        try:\n            while True:\n                token = otel_context.attach(span_context)\n                try:\n                    item = await anext(gen)\n                except StopAsyncIteration:\n                    break\n                finally:\n                    otel_context.detach(token)\n                last_item = item\n                yield item\n        except BaseException as e:\n            has_error = True\n            _set_span_error_status(span, e)\n            raise\n        finally:\n            if not has_error:\n                if last_item is not None:\n                    span.set_attributes(\n                        _get_tool_response_attributes(last_item),\n                    )\n                _set_span_success_status(span)",
+                "lineStart": 1,
+                "lineEnd": 406,
+                "totalLines": 406,
+                "truncated": false
+              }
+            },
+            "title": "src/agentscope/middleware/_tracing/_trace.py",
+            "time": {
+              "start": 1795553531755,
+              "end": 1795553531809
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me verify the file is correct and count the lines of the refactored `on_reply` method.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f54975b001k8f0ow1n5FFSNt",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f549137001tsXT2UulkqWRb6"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 15672,
+            "input": 474,
+            "output": 70,
+            "reasoning": 24,
+            "cache": {
+              "write": 0,
+              "read": 15104
+            }
+          },
+          "cost": 0.000331452,
+          "id": "prt_20f5497b3001fLJF3ku0kwNxhS",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f549137001tsXT2UulkqWRb6"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-swup0_ee/worktree",
+          "root": "/tmp/py-smell-swup0_ee/worktree"
+        },
+        "cost": 0.00071892,
+        "tokens": {
+          "total": 19872,
+          "input": 4108,
+          "output": 145,
+          "reasoning": 259,
+          "cache": {
+            "write": 0,
+            "read": 15360
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795553531872,
+          "completed": 1795553539604
+        },
+        "finish": "tool-calls",
+        "id": "msg_20f5497e0001LQL2dKIymRaqO7",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_20f54a22d0016nLhrr0KhSNYsH",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5497e0001LQL2dKIymRaqO7"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me count the lines of the `on_reply` method (lines 137-217):\n\n137: `async def on_reply(`\n138-142: parameters\n143-146: early return (4 lines)\n147: blank\n148-171: setup (24 lines)\n172: blank\n173-174: call to `_handle_external_execution_events` (2 lines)\n175: blank\n176-181: variable initialization (6 lines)\n182: blank\n183-217: main loop with try/except/finally (35 lines)\n\nTotal: ~82 lines (including blank lines). The method was originally 100 lines (DPy's count from lines 137-254). The extracted code was about 50 lines (25 for external execution handling + 25 for the finally block). So the refactored method should be about 50-60 lines, which is well under 100.\n\nLet me also verify the `# noqa` comment was preserved. Looking at line 276, I see the line was naturally shortened, so the `# noqa` is no longer needed - the line now fits within the limit without it. That's fine.\n\nNow let me run any existing tests to make sure the behavior is preserved.",
+          "time": {
+            "start": 1795553534521,
+            "end": 1795553537556
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me count the lines of the `on_reply` method (lines 137-217):\n\n137: `async def on_reply(`\n138-142: parameters\n143-146: early return (4 lines)\n147: blank\n148-171: setup (24 lines)\n172: blank\n173-174: call to `_handle_external_execution_events` (2 lines)\n175: blank\n176-181: variable initialization (6 lines)\n182: blank\n183-217: main loop with try/except/finally (35 lines)\n\nTotal: ~82 lines (including blank lines). The method was originally 100 lines (DPy's count from lines 137-254). The extracted code was about 50 lines (25 for external execution handling + 25 for the finally block). So the refactored method should be about 50-60 lines, which is well under 100.\n\nLet me also verify the `# noqa` comment was preserved. Looking at line 276, I see the line was naturally shortened, so the `# noqa` is no longer needed - the line now fits within the limit without it. That's fine.\n\nNow let me run any existing tests to make sure the behavior is preserved.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f54a239001wqYI4WGd3CMo2P",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5497e0001LQL2dKIymRaqO7"
+        },
+        {
+          "type": "text",
+          "text": "The refactored `on_reply` is now 81 lines (137-217), down from 117 lines (137-254). Let me verify the code still works correctly:\n\n",
+          "time": {
+            "start": 1795553537569,
+            "end": 1795553538973
+          },
+          "id": "prt_20f54ae21001JYm5XoO3eQi7xx",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5497e0001LQL2dKIymRaqO7"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_d56c6d6dda8e42da9f8b9403",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "cd /tmp/py-smell-swup0_ee/worktree && python -c \"\nimport ast, sys\nwith open('src/agentscope/middleware/_tracing/_trace.py') as f:\n    tree = ast.parse(f.read())\n# Check for syntax errors\nprint('Syntax OK')\n\""
+            },
+            "output": "Syntax OK\n",
+            "metadata": {
+              "output": "Syntax OK\n",
+              "exit": 0,
+              "truncated": false
+            },
+            "title": "cd /tmp/py-smell-swup0_ee/worktree && python -c \"\nimport ast, sys\nwith open('src/agentscope/middleware/_tracing/_trace.py') as f:\n    tree = ast.parse(f.read())\n# Check for syntax errors\nprint('Syntax OK')\n\"",
+            "time": {
+              "start": 1795553538848,
+              "end": 1795553539594
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me count the lines of the `on_reply` method (lines 137-217):\n\n137: `async def on_reply(`\n138-142: parameters\n143-146: early return (4 lines)\n147: blank\n148-171: setup (24 lines)\n172: blank\n173-174: call to `_handle_external_execution_events` (2 lines)\n175: blank\n176-181: variable initialization (6 lines)\n182: blank\n183-217: main loop with try/except/finally (35 lines)\n\nTotal: ~82 lines (including blank lines). The method was originally 100 lines (DPy's count from lines 137-254). The extracted code was about 50 lines (25 for external execution handling + 25 for the finally block). So the refactored method should be about 50-60 lines, which is well under 100.\n\nLet me also verify the `# noqa` comment was preserved. Looking at line 276, I see the line was naturally shortened, so the `# noqa` is no longer needed - the line now fits within the limit without it. That's fine.\n\nNow let me run any existing tests to make sure the behavior is preserved.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f54b2f3001C5S6BdXVhSMAj9",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5497e0001LQL2dKIymRaqO7"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 19872,
+            "input": 4108,
+            "output": 145,
+            "reasoning": 259,
+            "cache": {
+              "write": 0,
+              "read": 15360
+            }
+          },
+          "cost": 0.00071892,
+          "id": "prt_20f54b60e001HyKzuc6x5gihzt",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f5497e0001LQL2dKIymRaqO7"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-swup0_ee/worktree",
+          "root": "/tmp/py-smell-swup0_ee/worktree"
+        },
+        "cost": 0.000404388,
+        "tokens": {
+          "total": 19972,
+          "input": 430,
+          "output": 68,
+          "reasoning": 18,
+          "cache": {
+            "write": 0,
+            "read": 19456
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795553539612,
+          "completed": 1795553541277
+        },
+        "finish": "tool-calls",
+        "id": "msg_20f54b61c001HwkIFwgi4Bsy16",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_20f54b9ed001P23Dr8WNyzFjfS",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54b61c001HwkIFwgi4Bsy16"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me also check if there are any tests for this module that I can run.",
+          "time": {
+            "start": 1795553540595,
+            "end": 1795553540957
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me also check if there are any tests for this module that I can run.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f54b9f20017NhsR7SKLkfrqo",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54b61c001HwkIFwgi4Bsy16"
+        },
+        {
+          "type": "tool",
+          "tool": "grep",
+          "callID": "call_3a1be683c996445a9b89a9ce",
+          "state": {
+            "status": "completed",
+            "input": {
+              "pattern": "_trace|TracingMiddleware",
+              "include": "test_*.py"
+            },
+            "output": "No files found",
+            "metadata": {
+              "matches": 0,
+              "truncated": false
+            },
+            "title": "_trace|TracingMiddleware",
+            "time": {
+              "start": 1795553540953,
+              "end": 1795553541261
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me also check if there are any tests for this module that I can run.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f54bb49001ZxeBogXNz6z9H7",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54b61c001HwkIFwgi4Bsy16"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 19972,
+            "input": 430,
+            "output": 68,
+            "reasoning": 18,
+            "cache": {
+              "write": 0,
+              "read": 19456
+            }
+          },
+          "cost": 0.000404388,
+          "id": "prt_20f54bc93001Ct9SVO811gpmhq",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54b61c001HwkIFwgi4Bsy16"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-swup0_ee/worktree",
+          "root": "/tmp/py-smell-swup0_ee/worktree"
+        },
+        "cost": 0.000424836,
+        "tokens": {
+          "total": 20238,
+          "input": 274,
+          "output": 144,
+          "reasoning": 108,
+          "cache": {
+            "write": 0,
+            "read": 19712
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795553541294,
+          "completed": 1795553547246
+        },
+        "finish": "tool-calls",
+        "id": "msg_20f54bcad001SUIphD3Tj8pViR",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_20f54c393001NbFqGlACGdlhLM",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54bcad001SUIphD3Tj8pViR"
+        },
+        {
+          "type": "reasoning",
+          "text": "No tests found for this module. Let me also verify the imports are all still needed and correct. The `_handle_external_execution_events` method uses `ExternalExecutionResultEvent`, `SpanAttributes`, `OperationNameValues`, and `_serialize_to_str` which are already imported. The `_finalize_reply_span` uses `json`, `SpanAttributes`, `_get_agent_response_attributes`, and the span helper functions - all already imported. Good.\n\nLet me mark the task as completed.",
+          "time": {
+            "start": 1795553543068,
+            "end": 1795553547211
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "No tests found for this module. Let me also verify the imports are all still needed and correct. The `_handle_external_execution_events` method uses `ExternalExecutionResultEvent`, `SpanAttributes`, `OperationNameValues`, and `_serialize_to_str` which are already imported. The `_finalize_reply_span` uses `json`, `SpanAttributes`, `_get_agent_response_attributes`, and the span helper functions - all already imported. Good.\n\nLet me mark the task as completed.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f54c39c001cfW1jyqv31iPVl",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54bcad001SUIphD3Tj8pViR"
+        },
+        {
+          "type": "tool",
+          "tool": "todowrite",
+          "callID": "call_d469d5c1cf4449e3b188111c",
+          "state": {
+            "status": "completed",
+            "input": {
+              "todos": [
+                {
+                  "content": "Extract ExternalExecutionResultEvent handling into _handle_external_execution_events",
+                  "priority": "high",
+                  "status": "completed"
+                },
+                {
+                  "content": "Extract finally-block span finalization into _finalize_reply_span",
+                  "priority": "high",
+                  "status": "completed"
+                },
+                {
+                  "content": "Verify the refactored on_reply method is under the length threshold",
+                  "priority": "medium",
+                  "status": "completed"
+                }
+              ]
+            },
+            "output": "[\n  {\n    \"content\": \"Extract ExternalExecutionResultEvent handling into _handle_external_execution_events\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"Extract finally-block span finalization into _finalize_reply_span\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"Verify the refactored on_reply method is under the length threshold\",\n    \"status\": \"completed\",\n    \"priority\": \"medium\"\n  }\n]",
+            "metadata": {
+              "todos": [
+                {
+                  "content": "Extract ExternalExecutionResultEvent handling into _handle_external_execution_events",
+                  "status": "completed",
+                  "priority": "high"
+                },
+                {
+                  "content": "Extract finally-block span finalization into _finalize_reply_span",
+                  "status": "completed",
+                  "priority": "high"
+                },
+                {
+                  "content": "Verify the refactored on_reply method is under the length threshold",
+                  "status": "completed",
+                  "priority": "medium"
+                }
+              ],
+              "truncated": false
+            },
+            "title": "0 todos",
+            "time": {
+              "start": 1795553547187,
+              "end": 1795553547202
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "No tests found for this module. Let me also verify the imports are all still needed and correct. The `_handle_external_execution_events` method uses `ExternalExecutionResultEvent`, `SpanAttributes`, `OperationNameValues`, and `_serialize_to_str` which are already imported. The `_finalize_reply_span` uses `json`, `SpanAttributes`, `_get_agent_response_attributes`, and the span helper functions - all already imported. Good.\n\nLet me mark the task as completed.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_20f54d38800175GMwWYwhanCeU",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54bcad001SUIphD3Tj8pViR"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 20238,
+            "input": 274,
+            "output": 144,
+            "reasoning": 108,
+            "cache": {
+              "write": 0,
+              "read": 19712
+            }
+          },
+          "cost": 0.000424836,
+          "id": "prt_20f54d3d8001eLE0FCnJwIhwiZ",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54bcad001SUIphD3Tj8pViR"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_20f53b1db001X1FBNdfLkz4vEx",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-swup0_ee/worktree",
+          "root": "/tmp/py-smell-swup0_ee/worktree"
+        },
+        "cost": 0.000423504,
+        "tokens": {
+          "total": 20524,
+          "input": 400,
+          "output": 156,
+          "reasoning": 0,
+          "cache": {
+            "write": 0,
+            "read": 19968
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795553547279,
+          "completed": 1795553553153
+        },
+        "finish": "stop",
+        "id": "msg_20f54d40f001GeNmIASUCe1gMz",
+        "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_20f54da67001AHuCHntcXDsTkI",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54d40f001GeNmIASUCe1gMz"
+        },
+        {
+          "type": "text",
+          "text": "Done. The refactoring extracts two `@staticmethod` helpers from `on_reply`:\n\n- **`_handle_external_execution_events`** (lines 219-249) — creates synthetic `execute_tool` spans for `ExternalExecutionResultEvent`\n- **`_finalize_reply_span`** (lines 251-286) — sets span attributes (reply_id, HITL pending, external pending, response) and closes the span with success/error status\n\nThe `on_reply` method went from 117 lines (137-254) down to 81 lines (137-217), well under the 100-line threshold. Behavior is preserved — all logic is identical, just moved into named helper methods.",
+          "time": {
+            "start": 1795553548916,
+            "end": 1795553553114
+          },
+          "id": "prt_20f54da74001b3kF4xEXGUcJB4",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54d40f001GeNmIASUCe1gMz"
+        },
+        {
+          "reason": "stop",
+          "type": "step-finish",
+          "tokens": {
+            "total": 20524,
+            "input": 400,
+            "output": 156,
+            "reasoning": 0,
+            "cache": {
+              "write": 0,
+              "read": 19968
+            }
+          },
+          "cost": 0.000423504,
+          "id": "prt_20f54eae90013fEG0AW4PR16va",
+          "sessionID": "ses_df0ac4e95ffec62bWnJCozev2h",
+          "messageID": "msg_20f54d40f001GeNmIASUCe1gMz"
+        }
+      ]
+    }
+  ]
+}

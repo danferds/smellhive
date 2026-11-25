@@ -1,0 +1,70 @@
+diff --git a/src/agentscope/middleware/_rag.py b/src/agentscope/middleware/_rag.py
+index 1f74c256..48ec950c 100644
+--- a/src/agentscope/middleware/_rag.py
++++ b/src/agentscope/middleware/_rag.py
+@@ -348,6 +348,33 @@ class _SearchKnowledgeTool(ToolBase):
+ # ---------------------------------------------------------------------
+ 
+ 
++async def _apply_rerank(
++    rerank_model: "ChatModelBase | None",
++    results: list["VectorSearchResult"],
++    queries: Sequence[str | TextBlock | DataBlock],
++    top_k: int,
++    rerank_prompt: str,
++) -> list["VectorSearchResult"]:
++    """Rerank results if a rerank model is available; fall back on failure."""
++    if rerank_model is None or not results:
++        return results
++    try:
++        return await _rerank_results(
++            rerank_model=rerank_model,
++            queries=queries,
++            candidates=results,
++            top_k=top_k,
++            prompt=rerank_prompt,
++        )
++    except Exception as e:  # pylint: disable=broad-except
++        logger.warning(
++            "Knowledge-base rerank failed (%s); falling back to vector "
++            "order.",
++            e,
++        )
++        return results[:top_k]
++
++
+ async def _search_across(
+     knowledge_bases: Sequence["KnowledgeBase"],
+     queries: Sequence[str | TextBlock | DataBlock],
+@@ -425,24 +452,13 @@ async def _search_across(
+     merged = [r for sub in per_kb for r in sub]
+     merged.sort(key=lambda r: r.score, reverse=True)
+     results = merged[:rerank_candidate_k]
+-    if rerank_model is None or not results:
+-        return results
+-
+-    try:
+-        return await _rerank_results(
+-            rerank_model=rerank_model,
+-            queries=queries_list,
+-            candidates=results,
+-            top_k=top_k,
+-            prompt=rerank_prompt,
+-        )
+-    except Exception as e:  # pylint: disable=broad-except
+-        logger.warning(
+-            "Knowledge-base rerank failed (%s); falling back to vector "
+-            "order.",
+-            e,
+-        )
+-        return results[:top_k]
++    return await _apply_rerank(
++        rerank_model=rerank_model,
++        results=results,
++        queries=queries_list,
++        top_k=top_k,
++        rerank_prompt=rerank_prompt,
++    )
+ 
+ 
+ class _RerankOutput(BaseModel):

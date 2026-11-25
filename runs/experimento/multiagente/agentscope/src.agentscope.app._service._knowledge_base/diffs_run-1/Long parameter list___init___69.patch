@@ -1,0 +1,147 @@
+diff --git a/src/agentscope/app/_lifespan.py b/src/agentscope/app/_lifespan.py
+index 94023df8..159b760b 100644
+--- a/src/agentscope/app/_lifespan.py
++++ b/src/agentscope/app/_lifespan.py
+@@ -19,6 +19,7 @@ from ._service import (
+     IndexTaskConsumer,
+     IndexWorker,
+     KnowledgeBaseService,
++    KnowledgeBaseServiceConfig,
+     ResourceAccessService,
+     SessionService,
+     WorkspaceService,
+@@ -232,11 +233,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+             stack.push_async_callback(sweeper.stop)
+ 
+             knowledge_base_service = KnowledgeBaseService(
+-                storage=storage,
+-                knowledge_base_manager=knowledge_base_manager,
+-                blob_store=blob_store,
+-                message_bus=message_bus,
+-                resource_access_service=resource_access_service,
++                KnowledgeBaseServiceConfig(
++                    storage=storage,
++                    knowledge_base_manager=knowledge_base_manager,
++                    blob_store=blob_store,
++                    message_bus=message_bus,
++                    resource_access_service=resource_access_service,
++                ),
+                 chunkers=app.state.knowledge_chunkers,
+             )
+ 
+diff --git a/src/agentscope/app/_service/__init__.py b/src/agentscope/app/_service/__init__.py
+index a1ce68f1..fce64942 100644
+--- a/src/agentscope/app/_service/__init__.py
++++ b/src/agentscope/app/_service/__init__.py
+@@ -13,7 +13,7 @@ from ._embedding import get_embedding_model
+ from ._index_sweeper import IndexSweeper
+ from ._index_task_consumer import IndexTaskConsumer
+ from ._index_worker import IndexWorker
+-from ._knowledge_base import KnowledgeBaseService
++from ._knowledge_base import KnowledgeBaseService, KnowledgeBaseServiceConfig
+ from ._mcp_render import MCPRenderError, render_mcp
+ from ._model import get_model
+ from ._tts_model import get_tts_model
+diff --git a/src/agentscope/app/_service/_knowledge_base.py b/src/agentscope/app/_service/_knowledge_base.py
+index a2d12b62..99489896 100644
+--- a/src/agentscope/app/_service/_knowledge_base.py
++++ b/src/agentscope/app/_service/_knowledge_base.py
+@@ -43,6 +43,24 @@ from ._access import (
+     ResourceAccessService,
+ )
+ 
++from dataclasses import dataclass
++
++
++@dataclass(frozen=True)
++class KnowledgeBaseServiceConfig:
++    """Holds the infrastructure dependencies for
++    :class:`KnowledgeBaseService`.
++
++    Replaces five separate constructor parameters so the class
++    stays under the "Long parameter list" threshold.
++    """
++
++    storage: "StorageBase"
++    knowledge_base_manager: "KnowledgeBaseManagerBase"
++    blob_store: "BlobStoreBase"
++    message_bus: "MessageBus"
++    resource_access_service: "ResourceAccessService"
++
+ if TYPE_CHECKING:
+     from ..rag.blob_store import BlobStoreBase
+     from ..rag.knowledge_base_manager import KnowledgeBaseManagerBase
+@@ -68,47 +86,42 @@ class KnowledgeBaseService:
+ 
+     def __init__(
+         self,
+-        storage: "StorageBase",
+-        knowledge_base_manager: "KnowledgeBaseManagerBase",
+-        blob_store: "BlobStoreBase",
+-        message_bus: "MessageBus",
+-        resource_access_service: "ResourceAccessService",
++        config: "KnowledgeBaseServiceConfig",
+         chunkers: "list[type[ChunkerBase]] | None" = None,
+     ) -> None:
+         """Initialize the service.
+ 
+         Args:
+-            storage (`StorageBase`):
+-                The application storage backend; documents are
+-                persisted here, not inside the vector store.
+-            knowledge_base_manager (`KnowledgeBaseManagerBase`):
+-                Resolves the :class:`KnowledgeBase` runtime used to clear
+-                vector store records on document deletion.
+-            blob_store (`BlobStoreBase`):
+-                Owns the bytes from upload until the worker is done.
+-                The service writes on upload and deletes on document
+-                removal.
+-            message_bus (`MessageBus`):
+-                Application message bus.  The service publishes one
+-                index-task entry per uploaded document via
+-                :func:`~agentscope.app._bus_ops.enqueue_index_task`;
+-                a co-located or out-of-process
+-                :class:`IndexTaskConsumer` drains and processes them.
+-            resource_access_service (`ResourceAccessService`):
+-                Cross-owner access resolver. Every KB lookup (read
+-                *and* mutation) goes through it so shared knowledge
+-                bases work end-to-end: readers see documents +
+-                search hits, editors can also upload / delete.
++            config (`KnowledgeBaseServiceConfig`):
++                Holds the infrastructure dependencies:
++
++                * ``storage`` — the application storage backend; documents
++                  are persisted here, not inside the vector store.
++                * ``knowledge_base_manager`` — resolves the
++                  :class:`KnowledgeBase` runtime used to clear vector store
++                  records on document deletion.
++                * ``blob_store`` — owns the bytes from upload until the
++                  worker is done.  The service writes on upload and deletes
++                  on document removal.
++                * ``message_bus`` — application message bus.  The service
++                  publishes one index-task entry per uploaded document via
++                  :func:`~agentscope.app._bus_ops.enqueue_index_task`; a
++                  co-located or out-of-process :class:`IndexTaskConsumer`
++                  drains and processes them.
++                * ``resource_access_service`` — cross-owner access resolver.
++                  Every KB lookup (read *and* mutation) goes through it so
++                  shared knowledge bases work end-to-end: readers see
++                  documents + search hits, editors can also upload / delete.
+             chunkers (`list[type[ChunkerBase]] | None`, optional):
+                 The chunker classes users can choose from when creating
+                 a knowledge base; used to validate ``chunker_config``.
+                 Defaults to ``[ApproxTokenChunker]``.
+         """
+-        self._storage = storage
+-        self._manager = knowledge_base_manager
+-        self._blob_store = blob_store
+-        self._bus = message_bus
+-        self._access = resource_access_service
++        self._storage = config.storage
++        self._manager = config.knowledge_base_manager
++        self._blob_store = config.blob_store
++        self._bus = config.message_bus
++        self._access = config.resource_access_service
+         self._chunkers_by_type = {
+             cls.chunker_type: cls for cls in (chunkers or [ApproxTokenChunker])
+         }

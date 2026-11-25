@@ -1,0 +1,54 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/workspace/_base.py[90m [offset=390, limit=30][0m
+[0m→ [0mRead src/agentscope/workspace/_base.py[90m [limit=30, offset=370][0m
+I'll extract the complex conditional into a helper method to reduce the cyclomatic complexity.
+[0m
+[0m← [0mEdit src/agentscope/workspace/_base.py
+Index: /tmp/py-smell-ih2ebkht/worktree/src/agentscope/workspace/_base.py
+===================================================================
+--- /tmp/py-smell-ih2ebkht/worktree/src/agentscope/workspace/_base.py
++++ /tmp/py-smell-ih2ebkht/worktree/src/agentscope/workspace/_base.py
+@@ -395,13 +395,9 @@
+ Raises:
+     ValueError:
+         If ``agent_id`` cannot be used as a directory name.
+ """
+-# A leading dot would collide with ``.seed`` and with ``.``
+-# and ``..``, which is the whole of the escaping problem.
+-if agent_id and (
+-    agent_id.startswith(".") or "/" in agent_id or "\\" in agent_id
+-):
++if self._is_invalid_agent_id(agent_id):
+     raise ValueError(
+         f"Agent id {agent_id!r} is not usable as a skill partition "
+         f"name.",
+     )
+
+[0m
+[0m← [0mEdit src/agentscope/workspace/_base.py
+Index: /tmp/py-smell-ih2ebkht/worktree/src/agentscope/workspace/_base.py
+===================================================================
+--- /tmp/py-smell-ih2ebkht/worktree/src/agentscope/workspace/_base.py
++++ /tmp/py-smell-ih2ebkht/worktree/src/agentscope/workspace/_base.py
+@@ -375,8 +375,14 @@
+         self._skills_dir,
+         SKILL_SEED_DIR,
+     )
+ 
++@staticmethod
++def _is_invalid_agent_id(agent_id: str | None) -> bool:
++    return bool(agent_id) and (
++        agent_id.startswith(".") or "/" in agent_id or "\\" in agent_id
++    )
++
+ def _skill_partition(self, agent_id: str | None) -> str:
+     """``skills/<agent_id>`` — where one agent's skills live.
+ 
+     Skills are writable in place, so the partition is the boundary
+
+[0m
+[0m→ [0mRead src/agentscope/workspace/_base.py[90m [limit=30, offset=378][0m
+[0m→ [0mRead src/agentscope/workspace/_base.py[90m [limit=20, offset=405][0m
+The refactoring is complete. I extracted the complex conditional (3 conditions) into a private static method `_is_invalid_agent_id` at `src/agentscope/workspace/_base.py:379-383`. The conditional in `_skill_partition` now has a single condition, eliminating the code smell while preserving behavior.

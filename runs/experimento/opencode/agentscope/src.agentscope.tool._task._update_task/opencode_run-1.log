@@ -1,0 +1,318 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/tool/_task/_update_task.py
+[0m→ [0mRead src/agentscope/tool/_task/_task_tool_base.py
+[0m✱ [0mGrep "TaskUpdate"[90m in . · 38 matches[0m
+Let me check how the tool framework invokes `call` and how tests use it.
+[0m✱ [0mGrep "\.call\("[90m in tests/toolkit_task_test.py · 9 matches[0m
+[0m✱ [0mGrep "\.call\("[90m in tests/task_tool_test.py · 9 matches[0m
+[0m✱ [0mGrep "def call\("[90m in src/agentscope/tool · 16 matches[0m
+[0m→ [0mRead src/agentscope/tool/_base.py[90m [offset=130, limit=80][0m
+[0m✱ [0mGrep "\.call\("[90m in src/agentscope · 11 matches[0m
+Now I understand the codebase. The framework calls `call(**kwargs)` where kwargs come from the tool input. I'll refactor to collapse the long parameter list into `**kwargs` and use the existing `_TaskUpdateParams` model.
+[0m
+[0m← [0mEdit src/agentscope/tool/_task/_update_task.py
+Index: /tmp/py-smell-hgkipy2x/worktree/src/agentscope/tool/_task/_update_task.py
+===================================================================
+--- /tmp/py-smell-hgkipy2x/worktree/src/agentscope/tool/_task/_update_task.py
++++ /tmp/py-smell-hgkipy2x/worktree/src/agentscope/tool/_task/_update_task.py
+@@ -134,116 +134,109 @@
+ 
+ async def call(
+     self,
+     _agent_state: AgentState,
+-    task_id: str,
+-    subject: str | None = None,
+-    description: str | None = None,
+-    add_blocks: list[str] | None = None,
+-    status: Literal["pending", "completed", "in_progress", "deleted"]
+-    | None = None,
+-    add_blocked_by: list[str] | None = None,
+-    owner: str | None = None,
+-    metadata: dict | None = None,
++    **kwargs,
+ ) -> ToolChunk:
+     """Update the agent task."""
++    params = _TaskUpdateParams(**kwargs)
++
+     if not isinstance(_agent_state, AgentState):
+-        # Expose error to the developer
+         raise DeveloperOrientedException(
+             f"Error: {self.name} requires AgentState to be provided, got "
+             f"{_agent_state} instead.",
+         )
+ 
+     index = None
+     for i, task in enumerate(_agent_state.tasks_context.tasks):
+-        if task.id == task_id:
++        if task.id == params.task_id:
+             index = i
+ 
+     if index is None:
+         return ToolChunk(
+             content=[
+                 TextBlock(
+                     text=f"TaskNotFoundError: "
+-                    f"The task (id={task_id}) does not exist.",
++                    f"The task (id={params.task_id}) does not exist.",
+                 ),
+             ],
+             state=ToolResultState.ERROR,
+         )
+ 
+     updated_fields = []
+ 
+-    if subject:
++    if params.subject:
+         updated_fields.append("subject")
+-        _agent_state.tasks_context.tasks[index].subject = subject
++        _agent_state.tasks_context.tasks[index].subject = params.subject
+ 
+-    if description is not None:
++    if params.description is not None:
+         updated_fields.append("description")
+-        _agent_state.tasks_context.tasks[index].description = description
++        _agent_state.tasks_context.tasks[
++            index
++        ].description = params.description
+ 
+     existed_ids = [_.id for _ in _agent_state.tasks_context.tasks]
+-    if add_blocks:
++    if params.add_blocks:
+         current_blocks = _agent_state.tasks_context.tasks[index].blocks
+         new_blocks = [
+             _
+-            for _ in add_blocks
++            for _ in params.add_blocks
+             if _ not in current_blocks and _ in existed_ids
+         ]
+         if new_blocks:
+             updated_fields.append("add_blocks")
+             for block_id in new_blocks:
+                 self._update_block_relation(
+-                    task_id,
++                    params.task_id,
+                     block_id,
+                     _agent_state,
+                 )
+ 
+-    if add_blocked_by is not None:
++    if params.add_blocked_by is not None:
+         current_blocked_by = _agent_state.tasks_context.tasks[
+             index
+         ].blocked_by
+         new_blocked_by = [
+             _
+-            for _ in add_blocked_by
++            for _ in params.add_blocked_by
+             if _ not in current_blocked_by and _ in existed_ids
+         ]
+         if new_blocked_by:
+             updated_fields.append("add_blocked_by")
+             for blocked_by_id in new_blocked_by:
+                 self._update_block_relation(
+                     blocked_by_id,
+-                    task_id,
++                    params.task_id,
+                     _agent_state,
+                 )
+ 
+-    if status:
+-        if status == "deleted":
+-            # Permanently remove the task
++    if params.status:
++        if params.status == "deleted":
+             _agent_state.tasks_context.tasks.pop(index)
+-            # Remove task id from all the blocks and blocked_by
+             for task in _agent_state.tasks_context.tasks:
+-                if task_id in task.blocks:
+-                    task.blocks.remove(task_id)
++                if params.task_id in task.blocks:
++                    task.blocks.remove(params.task_id)
+ 
+-                if task_id in task.blocked_by:
+-                    task.blocked_by.remove(task_id)
++                if params.task_id in task.blocked_by:
++                    task.blocked_by.remove(params.task_id)
+             return ToolChunk(
+                 content=[
+                     TextBlock(
+-                        text=f"Task (id={task_id}) has been deleted.",
++                        text=f"Task (id={params.task_id}) has been "
++                        f"deleted.",
+                     ),
+                 ],
+             )
+-        # Update the status
+         updated_fields.append("status")
+-        _agent_state.tasks_context.tasks[index].state = status
++        _agent_state.tasks_context.tasks[index].state = params.status
+ 
+-    if owner is not None:
++    if params.owner is not None:
+         updated_fields.append("owner")
+-        _agent_state.tasks_context.tasks[index].owner = owner
++        _agent_state.tasks_context.tasks[index].owner = params.owner
+ 
+-    if metadata:
++    if params.metadata:
+         updated_fields.append("metadata")
+-        for k, v in metadata.items():
++        for k, v in params.metadata.items():
+             if v is None:
+                 _agent_state.tasks_context.tasks[index].metadata.pop(
+                     k,
+                     None,
+@@ -251,12 +244,15 @@
+             else:
+                 _agent_state.tasks_context.tasks[index].metadata[k] = v
+ 
+     if updated_fields:
+-        res = f'Update task (id={task_id}) {", ".join(updated_fields)}.'
++        res = (
++            f'Update task (id={params.task_id}) '
++            f'{", ".join(updated_fields)}.'
++        )
+     else:
+         res = (
+-            f"No updates were made to the task (id={task_id}). "
++            f"No updates were made to the task (id={params.task_id}). "
+             f"Make sure you provided at least one field to update and "
+             f"the values are correct."
+         )
+ 
+
+[0m
+Now let me verify the file looks correct and the unused `Literal` import is still needed by `_TaskUpdateParams`:
+[0m→ [0mRead src/agentscope/tool/_task/_update_task.py
+The file looks correct. Let me run the tests to verify nothing is broken:
+[0m
+[0m$ [0mcd /tmp/py-smell-hgkipy2x/worktree && python -m pytest tests/task_tool_test.py -x -q 2>&1 | tail -20
+==================================== ERRORS ====================================
+___________________ ERROR collecting tests/task_tool_test.py ___________________
+ImportError while importing test module '/tmp/py-smell-hgkipy2x/worktree/tests/task_tool_test.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/task_tool_test.py:5: in <module>
+    from utils import AnyString
+tests/utils.py:8: in <module>
+    from agentscope.app.workspace_manager import WorkspaceManagerBase
+E   ModuleNotFoundError: No module named 'agentscope'
+=========================== short test summary info ============================
+ERROR tests/task_tool_test.py
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.19s
+[0m
+[0m$ [0mcd /tmp/py-smell-hgkipy2x/worktree && pip install -e . 2>&1 | tail -5
+Successfully installed agentscope-2.0.7.post1
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-hgkipy2x/worktree && python -m pytest tests/task_tool_test.py -x -q 2>&1 | tail -20
+==================================== ERRORS ====================================
+___________________ ERROR collecting tests/task_tool_test.py ___________________
+ImportError while importing test module '/tmp/py-smell-hgkipy2x/worktree/tests/task_tool_test.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/task_tool_test.py:5: in <module>
+    from utils import AnyString
+tests/utils.py:8: in <module>
+    from agentscope.app.workspace_manager import WorkspaceManagerBase
+E   ModuleNotFoundError: No module named 'agentscope'
+=========================== short test summary info ============================
+ERROR tests/task_tool_test.py
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.13s
+[0m
+[0m→ [0mRead tests/task_tool_test.py[90m [limit=15][0m
+[0m
+[0m$ [0mcd /tmp/py-smell-hgkipy2x/worktree && python -c "import agentscope; print(agentscope.__file__)"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'agentscope'
+[0m
+[0m→ [0mRead tests
+[0m✱ [0mGlob "**/conftest.py"[90m in tests · 0 matches[0m
+[0m
+[0m$ [0mcd /tmp/py-smell-hgkipy2x/worktree && python -m pytest tests/task_tool_test.py -x -q --rootdir=. 2>&1 | tail -20
+==================================== ERRORS ====================================
+___________________ ERROR collecting tests/task_tool_test.py ___________________
+ImportError while importing test module '/tmp/py-smell-hgkipy2x/worktree/tests/task_tool_test.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/task_tool_test.py:5: in <module>
+    from utils import AnyString
+tests/utils.py:8: in <module>
+    from agentscope.app.workspace_manager import WorkspaceManagerBase
+E   ModuleNotFoundError: No module named 'agentscope'
+=========================== short test summary info ============================
+ERROR tests/task_tool_test.py
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.15s
+[0m
+[0m$ [0mpip show agentscope 2>&1 | head -10
+Name: agentscope
+Version: 2.0.7.post1
+Summary: AgentScope: A Flexible yet Robust Multi-Agent Platform.
+Home-page: https://github.com/agentscope-ai/agentscope
+Author: 
+Author-email: SysML team of Alibaba Tongyi Lab <gaodawei.gdw@alibaba-inc.com>
+License-Expression: Apache-2.0
+Location: /usr/local/lib/python3.12/site-packages
+Editable project location: /tmp/py-smell-hgkipy2x/worktree
+Requires: aiofiles, aioitertools, anthropic, dashscope, docstring_parser, filetype, httpx, jinja2, json5, json_repair, jsonschema, mcp, numpy, openai, opentelemetry-api, opentelemetry-exporter-otlp, opentelemetry-sdk, opentelemetry-semantic-conventions, pypdf, python-datauri, python-frontmatter, python-socketio, rich, shortuuid, tree_sitter, tree_sitter_bash, tzdata
+[0m
+[0m$ [0mcd /tmp/py-smell-hgkipy2x/worktree && python -c "from agentscope.state import AgentState; from agentscope.tool import TaskUpdate; print('OK')"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'agentscope'
+[0m
+[0m$ [0mpip list 2>&1 | grep -i agentscope
+agentscope                               2.0.7.post1 /tmp/py-smell-hgkipy2x/worktree
+[0m
+[0m→ [0mRead .
+[0m
+[0m$ [0mpython -m site 2>&1 | head -5
+sys.path = [
+    '/tmp/py-smell-hgkipy2x/worktree',
+    '/usr/local/lib/python312.zip',
+    '/usr/local/lib/python3.12',
+    '/usr/local/lib/python3.12/lib-dynload',
+[0m
+[0m$ [0mls /usr/local/lib/python3.12/site-packages/agentscope* 2>&1 | head -5
+INSTALLER
+METADATA
+RECORD
+REQUESTED
+WHEEL
+[0m
+[0m$ [0mPYTHONPATH=/tmp/py-smell-hgkipy2x/worktree/src python -c "from agentscope.state import AgentState; from agentscope.tool import TaskUpdate; print('OK')"
+OK
+[0m
+[0m$ [0mcd /tmp/py-smell-hgkipy2x/worktree && PYTHONPATH=src python -m pytest tests/task_tool_test.py -x -q 2>&1 | tail -20
+................                                                         [100%]
+16 passed in 2.96s
+[0m
+All 16 tests pass. Let me also run the toolkit task tests:
+[0m$ [0mcd /tmp/py-smell-hgkipy2x/worktree && PYTHONPATH=src python -m pytest tests/toolkit_task_test.py -x -q 2>&1 | tail -20
+................                                                         [100%]
+16 passed in 1.98s
+[0m
+All 32 tests pass (16 + 16). The refactoring is complete.
+
+**Summary:** Reduced `TaskUpdate.call`'s parameter count from 9 to 2 (`self`, `_agent_state`) by collapsing all tool input parameters into `**kwargs` and constructing a `_TaskUpdateParams` model instance from them. This leverages the existing `_TaskUpdateParams` BaseModel that was already defined but unused by the `call` method signature. Behavior is preserved since the framework invokes `call(**kwargs)` with the same keyword arguments.

@@ -1,0 +1,43 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/formatter/_openai_formatter.py[90m [offset=430, limit=40][0m
+[0m→ [0mRead src/agentscope/formatter/_openai_formatter.py[90m [offset=460, limit=30][0m
+[0m→ [0mRead src/agentscope/formatter/_openai_formatter.py[90m [limit=20, offset=1][0m
+[0m✱ [0mGrep "case _:"[90m in src/agentscope/formatter · 0 matches[0m
+[0m✱ [0mGrep "match typ"[90m in src/agentscope/formatter · 6 matches[0m
+[0m→ [0mRead src/agentscope/formatter/_dashscope_formatter.py[90m [offset=460, limit=20][0m
+[0m→ [0mRead src/agentscope/formatter/_deepseek_formatter.py[90m [offset=235, limit=20][0m
+[0m→ [0mRead src/agentscope/formatter/_gemini_formatter.py[90m [offset=340, limit=15][0m
+[0m→ [0mRead src/agentscope/formatter/_anthropic_formatter.py[90m [offset=430, limit=20][0m
+[0m→ [0mRead src/agentscope/formatter/_ollama_formatter.py[90m [offset=365, limit=20][0m
+[0m✱ [0mGrep "logger\."[90m in src/agentscope/formatter/_openai_formatter.py · 25 matches[0m
+[0m→ [0mRead src/agentscope/formatter/_openai_formatter.py[90m [limit=10, offset=48][0m
+[0m✱ [0mGrep "_group_messages"[90m in src/agentscope/formatter/_openai_formatter.py · 10 matches[0m
+[0m→ [0mRead src/agentscope/formatter/_formatter_base.py[90m [limit=80, offset=180][0m
+[0m
+[0m← [0mEdit src/agentscope/formatter/_openai_formatter.py
+Index: /tmp/py-smell-7pqyar1s/worktree/src/agentscope/formatter/_openai_formatter.py
+===================================================================
+--- /tmp/py-smell-7pqyar1s/worktree/src/agentscope/formatter/_openai_formatter.py
++++ /tmp/py-smell-7pqyar1s/worktree/src/agentscope/formatter/_openai_formatter.py
+@@ -469,8 +469,15 @@
+                         is_first_agent_message,
+                     ),
+                 )
+                 is_first_agent_message = False
++            case _:
++                logger.warning(
++                    "Unknown message type '%s' encountered. "
++                    "Skipping %d message(s).",
++                    typ,
++                    len(group),
++                )
+ 
+     return formatted_msgs
+ 
+ async def _format_tool_sequence(
+
+[0m
+[0m→ [0mRead src/agentscope/formatter/_openai_formatter.py[90m [limit=30, offset=458][0m
+Added a `case _:` default branch (line 473) to the `match typ:` statement in `OpenAIMultiAgentFormatter.format`. The default case logs a warning if an unknown message type is encountered, which preserves existing behavior since `_group_messages` only ever yields `"tool_sequence"` and `"agent_message"`.

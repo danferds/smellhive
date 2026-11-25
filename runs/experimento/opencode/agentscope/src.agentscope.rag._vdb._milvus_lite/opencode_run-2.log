@@ -1,0 +1,32 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/rag/_vdb/_milvus_lite.py[90m [offset=255, limit=20][0m
+The issue is that the multi-line `asyncio.to_thread` call is measured as a single logical statement exceeding 100 characters. I'll refactor by extracting intermediate variables:
+[0m
+[0m← [0mEdit src/agentscope/rag/_vdb/_milvus_lite.py
+Index: /tmp/py-smell-nwasrwiu/worktree/src/agentscope/rag/_vdb/_milvus_lite.py
+===================================================================
+--- /tmp/py-smell-nwasrwiu/worktree/src/agentscope/rag/_vdb/_milvus_lite.py
++++ /tmp/py-smell-nwasrwiu/worktree/src/agentscope/rag/_vdb/_milvus_lite.py
+@@ -261,12 +261,14 @@
+     collection: str,
+     document_id: str,
+ ) -> None:
+     """Delete all records belonging to one source document."""
++    client = self.get_client()
++    expr = self._build_document_filter(document_id)
+     await asyncio.to_thread(
+-        self.get_client().delete,
++        client.delete,
+         collection_name=collection,
+-        filter=self._build_document_filter(document_id),
++        filter=expr,
+     )
+ 
+ # ------------------------------------------------------------------
+ # Search
+
+[0m
+[0m→ [0mRead src/agentscope/rag/_vdb/_milvus_lite.py[90m [offset=259, limit=15][0m
+Done. The `delete` method's `asyncio.to_thread` call was refactored into three shorter statements — extracting `client` and `expr` as local variables — keeping every line well under 100 characters while preserving behavior.

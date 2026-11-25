@@ -1,0 +1,33 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/middleware/_tracing/_extractor.py
+[0m
+[0m← [0mEdit src/agentscope/middleware/_tracing/_extractor.py
+Index: /tmp/py-smell-2cgiofro/worktree/src/agentscope/middleware/_tracing/_extractor.py
+===================================================================
+--- /tmp/py-smell-2cgiofro/worktree/src/agentscope/middleware/_tracing/_extractor.py
++++ /tmp/py-smell-2cgiofro/worktree/src/agentscope/middleware/_tracing/_extractor.py
+@@ -81,14 +81,12 @@
+ """
+ classname = instance.__class__.__name__
+ 
+ # For other model types, use direct mapping
+-prefix_key = (
+-    classname.removesuffix("ChatModel")
+-    .removesuffix("MultiAgentModel")
+-    .removesuffix("ResponseModel")
+-    .lower()
+-)
++suffix = classname
++for s in ("ChatModel", "MultiAgentModel", "ResponseModel"):
++    suffix = suffix.removesuffix(s)
++prefix_key = suffix.lower()
+ 
+ # Special handling for OpenAI-compatible models — inspect base_url
+ # from credential to distinguish the actual provider.
+ if prefix_key == "openai":
+
+[0m
+[0m→ [0mRead src/agentscope/middleware/_tracing/_extractor.py[90m [offset=82, limit=15][0m
+The refactoring is complete. The 5-chain method call (`classname.removesuffix(...).removesuffix(...).removesuffix(...).lower()`) at line 85 has been broken into separate loop iterations, eliminating the long message chain while preserving identical behavior.

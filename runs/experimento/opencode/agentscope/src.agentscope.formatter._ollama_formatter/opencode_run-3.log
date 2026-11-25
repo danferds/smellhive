@@ -1,0 +1,33 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/formatter/_ollama_formatter.py[90m [offset=340, limit=40][0m
+[0m→ [0mRead src/agentscope/formatter/_ollama_formatter.py[90m [offset=379, limit=30][0m
+[0m✱ [0mGrep "_group_messages"[90m in src/agentscope/formatter/_ollama_formatter.py · 10 matches[0m
+[0m✱ [0mGrep "match typ:"[90m in src/agentscope/formatter · 6 matches[0m
+[0m→ [0mRead src/agentscope/formatter/_formatter_base.py[90m [offset=180, limit=50][0m
+[0m→ [0mRead src/agentscope/formatter/_openai_formatter.py[90m [limit=30, offset=455][0m
+[0m→ [0mRead src/agentscope/formatter/_anthropic_formatter.py[90m [limit=30, offset=430][0m
+[0m→ [0mRead src/agentscope/formatter/_gemini_formatter.py[90m [limit=30, offset=340][0m
+The `match typ:` at line 370 only handles `"tool_sequence"` and `"agent_message"` but lacks a wildcard default. Adding one resolves the smell.
+[0m
+[0m← [0mEdit src/agentscope/formatter/_ollama_formatter.py
+Index: /tmp/py-smell-cbo4l6a2/worktree/src/agentscope/formatter/_ollama_formatter.py
+===================================================================
+--- /tmp/py-smell-cbo4l6a2/worktree/src/agentscope/formatter/_ollama_formatter.py
++++ /tmp/py-smell-cbo4l6a2/worktree/src/agentscope/formatter/_ollama_formatter.py
+@@ -379,8 +379,10 @@
+                         is_first_agent_message,
+                     ),
+                 )
+                 is_first_agent_message = False
++            case _:
++                pass
+ 
+     return formatted_msgs
+ 
+ async def _format_tool_sequence(
+
+[0m
+[0m→ [0mRead src/agentscope/formatter/_ollama_formatter.py[90m [limit=25, offset=367][0m
+Done. Added a `case _: pass` wildcard at line 383-384 to handle any unexpected message types from `_group_messages`, resolving the "Missing default case in format" smell.

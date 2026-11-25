@@ -1,0 +1,33 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [offset=900, limit=40][0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [offset=939, limit=100][0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [limit=100, offset=1038][0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [limit=80, offset=1137][0m
+[0m✱ [0mGrep "def _next_action"[90m in src/agentscope/agent/_agent.py · 1 match[0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [limit=60, offset=3326][0m
+The match statement at line 1029 handles `Exit`, `Reasoning`, and `Acting` but has no default case. I'll add one that raises a `ValueError` for any unexpected action:
+[0m
+[0m← [0mEdit src/agentscope/agent/_agent.py
+Index: /tmp/py-smell-1rirj9ti/worktree/src/agentscope/agent/_agent.py
+===================================================================
+--- /tmp/py-smell-1rirj9ti/worktree/src/agentscope/agent/_agent.py
++++ /tmp/py-smell-1rirj9ti/worktree/src/agentscope/agent/_agent.py
+@@ -1153,8 +1153,13 @@
+ 
+             if break_execution_for_hitl:
+                 break
+ 
++    case _:
++        raise ValueError(
++            f"Unexpected next action: {next_action}",
++        )
++
+ # One reasoning-acting round is over once every tool call it
+ # produced has a result. Reasoning that generated tool calls,
+ # or Acting that parked some of them on a user confirmation
+ # or an external execution, leaves the round unfinished
+
+[0m
+Added a default `case _:` at line 1157 that raises `ValueError` for any unexpected action returned by `_next_action`. This preserves behavior since the method only ever returns `Reasoning`, `Acting`, or `Exit` (all already handled), while making the match exhaustive.

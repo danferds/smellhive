@@ -1,0 +1,746 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/middleware/_rag.py
+[0m
+[0m# [0mTodos
+[•] Refactor _SearchKnowledgeTool.__init__ to reduce parameter count from 6 to <=5
+[ ] Refactor _search_across to reduce method length from 42 lines
+[0m
+[0m← [0mEdit src/agentscope/middleware/_rag.py
+Index: /tmp/py-smell-ab99qg3a/worktree/src/agentscope/middleware/_rag.py
+===================================================================
+--- /tmp/py-smell-ab99qg3a/worktree/src/agentscope/middleware/_rag.py
++++ /tmp/py-smell-ab99qg3a/worktree/src/agentscope/middleware/_rag.py
+@@ -147,44 +147,30 @@
+ 
+ def __init__(
+     self,
+     knowledge_bases: list["KnowledgeBase"],
+-    top_k: int,
+-    score_threshold: float | None,
++    parameters: "RAGMiddleware.Parameters",
+     rerank_model: "ChatModelBase | None" = None,
+-    rerank_candidate_k: int | None = None,
+-    rerank_prompt: str = _DEFAULT_RERANK_PROMPT,
+ ) -> None:
+     """Initialize the search tool.
+ 
+     Args:
+         knowledge_bases (`list[KnowledgeBase]`):
+             The knowledge bases the agent may query.
+-        top_k (`int`):
+-            Maximum number of chunks returned per call, after
+-            merging across knowledge bases.
+-        score_threshold (`float | None`):
+-            Minimum similarity score; forwarded unchanged to each
+-            :meth:`KnowledgeBase.search` call.
++        parameters (`RAGMiddleware.Parameters`):
++            Search-time knobs (top_k, score threshold, rerank
++            candidates, rerank prompt).
+         rerank_model (`ChatModelBase | None`, optional):
+             Optional chat model used to rerank the retrieved text
+             chunks.
+-        rerank_candidate_k (`int | None`, optional):
+-            Number of chunks retrieved for the reranker to judge.
+-        rerank_prompt (`str`, defaults to \
+-        ``_DEFAULT_RERANK_PROMPT``):
+-            The instruction part of the reranker prompt.
+     """
+-    # ``ToolBase`` expects a list of *tool* middlewares; this tool
+-    # has none of its own (the owning ``RAGMiddleware`` is an
+-    # *agent* middleware, not a tool one).
+     super().__init__()
+     self._knowledge_bases = knowledge_bases
+-    self._top_k = top_k
+-    self._score_threshold = score_threshold
++    self._top_k = parameters.top_k
++    self._score_threshold = parameters.score_threshold
+     self._rerank_model = rerank_model
+-    self._rerank_candidate_k = rerank_candidate_k
+-    self._rerank_prompt = rerank_prompt
++    self._rerank_candidate_k = parameters.rerank_candidate_k
++    self._rerank_prompt = parameters.rerank_prompt
+     self.description = self._build_description()
+     self.input_schema = self._build_input_schema()
+ 
+ def _build_description(self) -> str:
+
+[0m
+Now update the call site in `list_tools`:
+[0m← [0mEdit src/agentscope/middleware/_rag.py
+Index: /tmp/py-smell-ab99qg3a/worktree/src/agentscope/middleware/_rag.py
+===================================================================
+--- /tmp/py-smell-ab99qg3a/worktree/src/agentscope/middleware/_rag.py
++++ /tmp/py-smell-ab99qg3a/worktree/src/agentscope/middleware/_rag.py
+@@ -828,13 +828,10 @@
+ if self._parameters.mode == "agentic":
+     return [
+         _SearchKnowledgeTool(
+             self._knowledge_bases,
+-            top_k=self._parameters.top_k,
+-            score_threshold=self._parameters.score_threshold,
+-            rerank_model=self._rerank_model,
+-            rerank_candidate_k=self._parameters.rerank_candidate_k,
+-            rerank_prompt=self._parameters.rerank_prompt,
++            self._parameters,
++            self._rerank_model,
+         ),
+     ]
+ return []
+ 
+
+[0m
+Now refactor `_search_across`. I'll extract the candidate-k computation and the rerank-with-fallback into separate helpers.
+[0m← [0mEdit src/agentscope/middleware/_rag.py
+Index: /tmp/py-smell-ab99qg3a/worktree/src/agentscope/middleware/_rag.py
+===================================================================
+--- /tmp/py-smell-ab99qg3a/worktree/src/agentscope/middleware/_rag.py
++++ /tmp/py-smell-ab99qg3a/worktree/src/agentscope/middleware/_rag.py
+@@ -333,8 +333,66 @@
+ # middleware's static-mode injection path.
+ # ---------------------------------------------------------------------
+ 
+ 
++def _resolve_rerank_candidate_k(
++    rerank_model: "ChatModelBase | None",
++    rerank_candidate_k: int | None,
++    top_k: int,
++) -> int:
++    if rerank_model:
++        return min(
++            rerank_candidate_k or top_k * 2,
++            _MAX_CANDIDATE_K,
++        )
++    return top_k
++
++
++async def _search_and_merge(
++    knowledge_bases: Sequence["KnowledgeBase"],
++    queries_list: list[str | TextBlock | DataBlock],
++    top_k: int,
++    score_threshold: float | None,
++) -> list["VectorSearchResult"]:
++    per_kb = await asyncio.gather(
++        *(
++            kb.search(
++                queries=queries_list,
++                top_k=top_k,
++                score_threshold=score_threshold,
++            )
++            for kb in knowledge_bases
++        ),
++    )
++    merged = [r for sub in per_kb for r in sub]
++    merged.sort(key=lambda r: r.score, reverse=True)
++    return merged[:top_k]
++
++
++async def _rerank_or_fallback(
++    rerank_model: "ChatModelBase",
++    queries_list: list[str | TextBlock | DataBlock],
++    candidates: list["VectorSearchResult"],
++    top_k: int,
++    prompt: str,
++) -> list["VectorSearchResult"]:
++    try:
++        return await _rerank_results(
++            rerank_model=rerank_model,
++            queries=queries_list,
++            candidates=candidates,
++            top_k=top_k,
++            prompt=prompt,
++        )
++    except Exception as e:  # pylint: disable=broad-except
++        logger.warning(
++            "Knowledge-base rerank failed (%s); falling back to vector "
++            "order.",
++            e,
++        )
++        return candidates[:top_k]
++
++
+ async def _search_across(
+     knowledge_bases: Sequence["KnowledgeBase"],
+     queries: Sequence[str | TextBlock | DataBlock],
+     top_k: int,
+@@ -385,51 +443,32 @@
+     """
+     if not queries or not knowledge_bases:
+         return []
+ 
+-    # The reranker needs more candidates than the caller asked for,
+-    # otherwise it can only reorder what vector search already returned.
+-    if rerank_model:
+-        rerank_candidate_k = min(
+-            rerank_candidate_k or top_k * 2,
+-            _MAX_CANDIDATE_K,
+-        )
+-    else:
+-        rerank_candidate_k = top_k
++    candidate_k = _resolve_rerank_candidate_k(
++        rerank_model,
++        rerank_candidate_k,
++        top_k,
++    )
+ 
+     queries_list = list(queries)
+-    per_kb = await asyncio.gather(
+-        *(
+-            kb.search(
+-                queries=queries_list,
+-                top_k=rerank_candidate_k,
+-                score_threshold=score_threshold,
+-            )
+-            for kb in knowledge_bases
+-        ),
++    results = await _search_and_merge(
++        knowledge_bases,
++        queries_list,
++        candidate_k,
++        score_threshold,
+     )
+ 
+-    merged = [r for sub in per_kb for r in sub]
+-    merged.sort(key=lambda r: r.score, reverse=True)
+-    results = merged[:rerank_candidate_k]
+     if rerank_model is None or not results:
+         return results
+ 
+-    try:
+-        return await _rerank_results(
+-            rerank_model=rerank_model,
+-            queries=queries_list,
+-            candidates=results,
+-            top_k=top_k,
+-            prompt=rerank_prompt,
+-        )
+-    except Exception as e:  # pylint: disable=broad-except
+-        logger.warning(
+-            "Knowledge-base rerank failed (%s); falling back to vector "
+-            "order.",
+-            e,
+-        )
+-        return results[:top_k]
++    return await _rerank_or_fallback(
++        rerank_model,
++        queries_list,
++        results,
++        top_k,
++        rerank_prompt,
++    )
+ 
+ 
+ class _RerankOutput(BaseModel):
+     """The structured output expected from the LLM reranker."""
+
+[0m
+[0m→ [0mRead src/agentscope/middleware/_rag.py[90m [offset=131, limit=60][0m
+[0m→ [0mRead src/agentscope/middleware/_rag.py[90m [offset=345, limit=140][0m
+[0m→ [0mRead src/agentscope/middleware/_rag.py[90m [offset=830, limit=30][0m
+Let me verify the `list_tools` call site and the full `_search_across` body length:
+[0m→ [0mRead src/agentscope/middleware/_rag.py[90m [offset=855, limit=20][0m
+[0m
+[0m# [0mTodos
+[✓] Refactor _SearchKnowledgeTool.__init__ to reduce parameter count from 6 to <=5
+[✓] Refactor _search_across to reduce method length from 42 lines
+[•] Verify refactoring with tests
+[0m
+[0m✱ [0mGlob "**/test*rag*"[90m 0 matches[0m
+[0m✱ [0mGlob "**/test*middleware*"[90m 0 matches[0m
+[0m✱ [0mGrep "_SearchKnowledgeTool"[90m 0 matches[0m
+[0m✱ [0mGrep "_rag"[90m 0 matches[0m
+[0m
+[0m$ [0mls tests/ 2>/dev/null || echo "no tests dir"
+_daytona_live_utils.py
+agent_basic_test.py
+agent_injection_test.py
+agent_interrupt_test.py
+agent_structured_output_test.py
+agui_protocol_test.py
+app_lifespan_dedicated_test.py
+backend_applecontainer_test.py
+backend_bubblewrap_test.py
+backend_daytona_test.py
+backend_docker_test.py
+backend_e2b_test.py
+backend_local_test.py
+backend_opensandbox_test.py
+blob_store_s3_test.py
+builtin_bash_test.py
+builtin_edit_test.py
+builtin_file_cache_backend_test.py
+builtin_file_cache_test.py
+builtin_glob_test.py
+builtin_grep_test.py
+builtin_powershell_test.py
+builtin_read_test.py
+builtin_write_test.py
+channel_clients_test.py
+channel_dingtalk_test.py
+channel_gateway_test.py
+channel_routing_test.py
+channel_stream_test.py
+channel_worker_test.py
+compress_context_test.py
+compress_tool_result_test.py
+console_renderer_test.py
+docker
+embedding_dashscope_test.py
+embedding_gemini_test.py
+embedding_ollama_test.py
+embedding_openai_test.py
+event_test.py
+event_to_message_test.py
+formatter_anthropic_test.py
+formatter_dashscope_test.py
+formatter_deepseek_test.py
+formatter_gemini_test.py
+formatter_moonshot_test.py
+formatter_ollama_test.py
+formatter_openai_chat_test.py
+formatter_openai_response_test.py
+formatter_openai_response_tool_result_test.py
+formatter_xai_test.py
+health_router_test.py
+hitl_external_execution_test.py
+hitl_mixed_test.py
+hitl_user_confirmation_test.py
+hub_card_test.py
+hub_claw_test.py
+hub_github_test.py
+hub_router_test.py
+id_factory_test.py
+in_memory_message_bus_test.py
+index_worker_lease_test.py
+mcp_client_reconnect_test.py
+mcp_sse_client_test.py
+mcp_streamable_http_client_test.py
+mem0_agentscope_adapter_test.py
+mem0_middleware_test.py
+message_test.py
+middleware_background_acting_test.py
+middleware_budget_test.py
+middleware_filesystem_memory_test.py
+middleware_rag_test.py
+middleware_test.py
+mixin_test.py
+model_anthropic_test.py
+model_base_test.py
+model_count_tokens_test.py
+model_dashscope_test.py
+model_deepseek_test.py
+model_gemini_test.py
+model_moonshot_test.py
+model_ollama_test.py
+model_openai_chat_test.py
+model_openai_response_test.py
+model_response_test.py
+model_xai_test.py
+permission_bash_parser_test.py
+permission_engine_test.py
+permission_mode_test.py
+pipeline_goal_test.py
+rag_chunker_approx_token_test.py
+rag_parser_test.py
+rag_vdb_elasticsearch_test.py
+rag_vdb_milvus_lite_test.py
+rag_vdb_mongodb_test.py
+rag_vdb_qdrant_test.py
+reme_middleware_test.py
+resource_access_policy_test.py
+schedule_router_test.py
+service_agent_interrupt_test.py
+service_cancel_dispatcher_test.py
+service_chat_channel_delivery_test.py
+service_chat_locking_test.py
+service_chat_middleware_factory_test.py
+service_chat_run_context_test.py
+service_classify_error_test.py
+service_enqueue_index_task_test.py
+service_git_status_parse_test.py
+service_inbox_handoff_test.py
+service_inbox_middleware_test.py
+service_index_task_consumer_test.py
+service_knowledge_base_detail_test.py
+service_knowledge_base_upload_test.py
+service_mcp_render_test.py
+service_message_bus_test.py
+service_scheduler_test.py
+service_subagent_hitl_projector_test.py
+service_team_failure_report_test.py
+service_team_tools_test.py
+service_toolkit_test.py
+service_wakeup_dispatcher_test.py
+service_workspace_files_test.py
+service_workspace_status_test.py
+session_config_patch_test.py
+skill_loader_test.py
+storage_redis_knowledge_base_test.py
+storage_redis_test.py
+storage_sql_test.py
+task_tool_test.py
+team_member_middleware_test.py
+test_e2e_api.py
+test_e2e_docker_mcp.py
+test_e2e_e2b_mcp.py
+test_template.py
+tool_lazy_annotations_test.py
+tool_middleware_test.py
+tool_offload_middleware_test.py
+toolkit_skill_test.py
+toolkit_task_test.py
+toolkit_test.py
+tracing_test.py
+tts_dashscope_test.py
+tts_gemini_test.py
+tts_middleware_test.py
+tts_openai_test.py
+utils.py
+workspace_applecontainer_test.py
+workspace_bubblewrap_test.py
+workspace_daytona_test.py
+workspace_docker_test.py
+workspace_e2b_test.py
+workspace_k8s_test.py
+workspace_local_test.py
+workspace_manager_applecontainer_test.py
+workspace_manager_daytona_test.py
+workspace_manager_docker_test.py
+workspace_manager_e2b_test.py
+workspace_manager_local_test.py
+workspace_opensandbox_test.py
+workspace_prewarm_test.py
+workspace_skill_archive_test.py
+[0m
+[0m$ [0mpython -m pytest tests/middleware_rag_test.py -x -v 2>&1 | tail -50
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-ab99qg3a/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+________________ ERROR collecting tests/middleware_rag_test.py _________________
+ImportError while importing test module '/tmp/py-smell-ab99qg3a/worktree/tests/middleware_rag_test.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/middleware_rag_test.py:8: in <module>
+    from utils import AnyString, MockModel
+tests/utils.py:8: in <module>
+    from agentscope.app.workspace_manager import WorkspaceManagerBase
+E   ModuleNotFoundError: No module named 'agentscope'
+=========================== short test summary info ============================
+ERROR tests/middleware_rag_test.py
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.15s ===============================
+[0m
+[0m$ [0mpip install -e . 2>&1 | tail -10
+Installing collected packages: agentscope
+  Attempting uninstall: agentscope
+    Found existing installation: agentscope 2.0.7.post1
+    Uninstalling agentscope-2.0.7.post1:
+      Successfully uninstalled agentscope-2.0.7.post1
+Successfully installed agentscope-2.0.7.post1
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mpython -m pytest tests/middleware_rag_test.py -x -v 2>&1 | tail -80
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-ab99qg3a/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+________________ ERROR collecting tests/middleware_rag_test.py _________________
+ImportError while importing test module '/tmp/py-smell-ab99qg3a/worktree/tests/middleware_rag_test.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/middleware_rag_test.py:8: in <module>
+    from utils import AnyString, MockModel
+tests/utils.py:8: in <module>
+    from agentscope.app.workspace_manager import WorkspaceManagerBase
+E   ModuleNotFoundError: No module named 'agentscope'
+=========================== short test summary info ============================
+ERROR tests/middleware_rag_test.py
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.13s ===============================
+[0m
+[0m$ [0mpython -c "import agentscope; print(agentscope.__file__)" 2>&1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'agentscope'
+[0m
+[0m$ [0mls setup.py setup.cfg pyproject.toml 2>/dev/null
+pyproject.toml
+[0m
+[0m$ [0mgrep -A5 "\[project\]" pyproject.toml | head -10
+[project]
+name = "agentscope"
+dynamic = ["version"]
+description = "AgentScope: A Flexible yet Robust Multi-Agent Platform."
+readme = "README.md"
+authors = [
+[0m
+[0m$ [0mls src/
+agentscope
+agentscope.egg-info
+[0m
+[0m$ [0mpip install -e "src/." 2>&1 | tail -5
+Obtaining file:///tmp/py-smell-ab99qg3a/worktree/src
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+ERROR: file:///tmp/py-smell-ab99qg3a/worktree/src does not appear to be a Python project: neither 'setup.py' nor 'pyproject.toml' found.
+[0m
+[0m$ [0mpip install -e "." 2>&1 | tail -10
+Installing collected packages: agentscope
+  Attempting uninstall: agentscope
+    Found existing installation: agentscope 2.0.7.post1
+    Uninstalling agentscope-2.0.7.post1:
+      Successfully uninstalled agentscope-2.0.7.post1
+Successfully installed agentscope-2.0.7.post1
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mpython -c "import agentscope; print(agentscope.__file__)"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'agentscope'
+[0m
+[0m$ [0mpython -m site 2>&1 | head -20
+sys.path = [
+    '/tmp/py-smell-ab99qg3a/worktree',
+    '/usr/local/lib/python312.zip',
+    '/usr/local/lib/python3.12',
+    '/usr/local/lib/python3.12/lib-dynload',
+    '/app/.venv/lib/python3.12/site-packages',
+    '/app/src',
+]
+USER_BASE: '/root/.local' (exists)
+USER_SITE: '/root/.local/lib/python3.12/site-packages' (doesn't exist)
+ENABLE_USER_SITE: False
+[0m
+[0m$ [0mls /app/.venv/lib/python3.12/site-packages/ | grep -i agent 2>&1
+__editable__.agentscope-2.0.7.post1.pth
+agentscope-2.0.7.post1.dist-info
+py_smell_agents-0.1.0.dist-info
+py_smell_agents.pth
+[0m
+[0m$ [0mPYTHONPATH=/app/.venv/lib/python3.12/site-packages python -c "import agentscope; print(agentscope.__file__)" 2>&1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'agentscope'
+[0m
+[0m✗ [0mcat /app/.venv/lib/python3.12/site-packages/__editable__.agentscope-2.0.7.post1.pth 2>&1 failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules [{"permission":"*","action":"allow","pattern":"*"},{"permission":"external_directory","pattern":"*","action":"ask"},{"permission":"external_directory","pattern":"/root/.local/share/opencode/tool-output/*","action":"allow"},{"permission":"external_directory","pattern":"/tmp/opencode/*","action":"allow"},{"permission":"external_directory","action":"deny","pattern":"*"},{"permission":"external_directory","pattern":"/root/.local/share/opencode/tool-output/*","action":"allow"}]
+[0m
+[0m$ [0mPYTHONPATH=/tmp/py-smell-ab99qg3a/worktree/src python -c "import agentscope; print(agentscope.__file__)" 2>&1
+/tmp/py-smell-ab99qg3a/worktree/src/agentscope/__init__.py
+[0m
+[0m$ [0mPYTHONPATH=/tmp/py-smell-ab99qg3a/worktree/src python -m pytest tests/middleware_rag_test.py -x -v 2>&1 | tail -80
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-ab99qg3a/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 23 items
+
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_agentic_list_tools FAILED [  4%]
+
+=================================== FAILURES ===================================
+__________________ RAGMiddlewareTest.test_agentic_list_tools ___________________
+
+self = <middleware_rag_test.RAGMiddlewareTest testMethod=test_agentic_list_tools>
+
+    async def asyncSetUp(self) -> None:
+        """Create an in-memory store seeded with one collection +
+        one :class:`KnowledgeBase` handle wired to it."""
+        self._exit_stack = AsyncExitStack()
+        self.store = await self._exit_stack.enter_async_context(
+            QdrantStore(location=":memory:"),
+        )
+>       await self.store.create_collection("kb-1", dimensions=3)
+
+tests/middleware_rag_test.py:251: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <agentscope.rag._vdb._qdrant.QdrantStore object at 0x73c8ab736330>
+name = 'kb-1', dimensions = 3
+
+    async def create_collection(
+        self,
+        name: str,
+        dimensions: int,
+    ) -> None:
+        """Create a new Qdrant collection.
+    
+        No-op if the collection already exists.
+    
+        Args:
+            name (`str`):
+                The collection name. Typically, the knowledge base ID.
+            dimensions (`int`):
+                The fixed vector dimensionality for this collection.
+        """
+>       from qdrant_client import models
+E       ModuleNotFoundError: No module named 'qdrant_client'
+
+src/agentscope/rag/_vdb/_qdrant.py:144: ModuleNotFoundError
+=========================== short test summary info ============================
+FAILED tests/middleware_rag_test.py::RAGMiddlewareTest::test_agentic_list_tools
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+============================== 1 failed in 3.71s ===============================
+[0m
+[0m$ [0mpip install qdrant-client 2>&1 | tail -5
+Successfully installed h2-4.4.1 hpack-4.2.0 hyperframe-6.1.0 portalocker-4.4.2 qdrant-client-1.20.0
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mPYTHONPATH=/tmp/py-smell-ab99qg3a/worktree/src python -m pytest tests/middleware_rag_test.py -x -v 2>&1 | tail -80
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-ab99qg3a/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 23 items
+
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_agentic_list_tools FAILED [  4%]
+
+=================================== FAILURES ===================================
+__________________ RAGMiddlewareTest.test_agentic_list_tools ___________________
+
+self = <middleware_rag_test.RAGMiddlewareTest testMethod=test_agentic_list_tools>
+
+    async def asyncSetUp(self) -> None:
+        """Create an in-memory store seeded with one collection +
+        one :class:`KnowledgeBase` handle wired to it."""
+        self._exit_stack = AsyncExitStack()
+        self.store = await self._exit_stack.enter_async_context(
+            QdrantStore(location=":memory:"),
+        )
+>       await self.store.create_collection("kb-1", dimensions=3)
+
+tests/middleware_rag_test.py:251: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <agentscope.rag._vdb._qdrant.QdrantStore object at 0x7c3da87aa000>
+name = 'kb-1', dimensions = 3
+
+    async def create_collection(
+        self,
+        name: str,
+        dimensions: int,
+    ) -> None:
+        """Create a new Qdrant collection.
+    
+        No-op if the collection already exists.
+    
+        Args:
+            name (`str`):
+                The collection name. Typically, the knowledge base ID.
+            dimensions (`int`):
+                The fixed vector dimensionality for this collection.
+        """
+>       from qdrant_client import models
+E       ModuleNotFoundError: No module named 'qdrant_client'
+
+src/agentscope/rag/_vdb/_qdrant.py:144: ModuleNotFoundError
+=========================== short test summary info ============================
+FAILED tests/middleware_rag_test.py::RAGMiddlewareTest::test_agentic_list_tools
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+============================== 1 failed in 1.62s ===============================
+[0m
+[0m$ [0mpython -c "import qdrant_client; print(qdrant_client.__file__)" 2>&1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'qdrant_client'
+[0m
+[0m$ [0mpip show qdrant-client 2>&1
+Name: qdrant-client
+Version: 1.20.0
+Summary: Client library for the Qdrant vector search engine
+Home-page: https://github.com/qdrant/qdrant-client
+Author: Andrey Vasnetsov
+Author-email: andrey@qdrant.tech
+License: Apache-2.0
+Location: /usr/local/lib/python3.12/site-packages
+Requires: grpcio, httpx, numpy, portalocker, protobuf, pydantic, urllib3
+Required-by:
+[0m
+[0m$ [0m/app/.venv/bin/python -m pip install qdrant-client 2>&1 | tail -5
+Installing collected packages: portalocker, hyperframe, hpack, h2, qdrant-client
+Successfully installed h2-4.4.1 hpack-4.2.0 hyperframe-6.1.0 portalocker-4.4.2 qdrant-client-1.20.0
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip3 install --upgrade pip
+[0m
+[0m$ [0mPYTHONPATH=/tmp/py-smell-ab99qg3a/worktree/src python -m pytest tests/middleware_rag_test.py -x -v 2>&1 | tail -80
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /app/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/py-smell-ab99qg3a/worktree
+configfile: pyproject.toml
+plugins: langsmith-0.14.16, anyio-4.15.1
+collecting ... collected 23 items
+
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_agentic_list_tools PASSED [  4%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_agentic_no_auto_injection PASSED [  8%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_hint_template_must_have_context_placeholder PASSED [ 13%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_image_only_query_skips_the_search PASSED [ 17%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_multimodal_blocks_dropped_for_text_only_model PASSED [ 21%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_multimodal_query_extraction PASSED [ 26%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_rerank_parameters_validation PASSED [ 30%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_search_knowledge_tool_call PASSED [ 34%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_search_knowledge_tool_filters_by_name PASSED [ 39%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_search_knowledge_tool_input_schema_enum PASSED [ 43%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_search_knowledge_tool_reranks_results PASSED [ 47%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_speaker_label_goes_to_the_first_text_block PASSED [ 52%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_static_event_emission PASSED [ 56%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_static_one_shot_injection PASSED [ 60%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_static_persistent_injection PASSED [ 65%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_static_rerank_passes_image_query_through PASSED [ 69%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_static_rerank_reorders_text_results PASSED [ 73%]
+tests/middleware_rag_test.py::RAGMiddlewareTest::test_static_skips_event_inputs PASSED [ 78%]
+tests/middleware_rag_test.py::SearchAcrossRerankTest::test_rerank_candidate_k_defaults_to_twice_top_k PASSED [ 82%]
+tests/middleware_rag_test.py::SearchAcrossRerankTest::test_rerank_ignores_invalid_ids PASSED [ 86%]
+tests/middleware_rag_test.py::SearchAcrossRerankTest::test_rerank_model_failure_keeps_vector_order PASSED [ 91%]
+tests/middleware_rag_test.py::SearchAcrossRerankTest::test_rerank_ranks_data_chunks PASSED [ 95%]
+tests/middleware_rag_test.py::SearchAcrossRerankTest::test_rerank_skipped_without_candidates PASSED [100%]
+
+============================== 23 passed in 5.21s ==============================
+[0m
+[0m# [0mTodos
+[✓] Refactor _SearchKnowledgeTool.__init__ to reduce parameter count from 6 to <=5
+[✓] Refactor _search_across to reduce method length from 42 lines
+[✓] Verify refactoring with tests
+[0m
+All 23 tests pass. Let me mark the task as complete.
+Both code smells have been resolved:
+
+1. **`_SearchKnowledgeTool.__init__`** — reduced from 6 parameters to 3 by accepting the existing `RAGMiddleware.Parameters` object instead of 4 individual fields (`top_k`, `score_threshold`, `rerank_candidate_k`, `rerank_prompt`).
+
+2. **`_search_across`** — extracted three helpers (`_resolve_rerank_candidate_k`, `_search_and_merge`, `_rerank_or_fallback`) to bring the body from 42 lines down to 27. The function signature is unchanged, so all callers are unaffected.
+
+All 23 tests in `tests/middleware_rag_test.py` pass.

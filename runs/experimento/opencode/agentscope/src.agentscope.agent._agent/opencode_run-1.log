@@ -1,0 +1,111 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [offset=900, limit=40][0m
+[0m✱ [0mGrep "case"[90m in src/agentscope/agent · 6 matches[0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [offset=1020, limit=100][0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [limit=100, offset=1120][0m
+[0m✱ [0mGrep "def _next_action"[90m in src/agentscope/agent/_agent.py · 1 match[0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [limit=60, offset=3326][0m
+[0m
+[0m← [0mEdit src/agentscope/agent/_agent.py
+Index: /tmp/py-smell-dt1t_k_c/worktree/src/agentscope/agent/_agent.py
+===================================================================
+--- /tmp/py-smell-dt1t_k_c/worktree/src/agentscope/agent/_agent.py
++++ /tmp/py-smell-dt1t_k_c/worktree/src/agentscope/agent/_agent.py
+@@ -1119,8 +1119,13 @@
+             raise ValueError(
+                 f"Invalid batch type: {batch.type}",
+             )
+ 
++case _:
++    raise ValueError(
++        f"Unknown next action: {next_action}",
++    )
++
+         break_execution_for_hitl = False
+         break_execution_for_interruption = False
+         async for evt in evt_generator:
+             yield evt
+
+[0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [limit=15, offset=1115][0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [limit=40, offset=1100][0m
+I see the indentation got broken. Let me fix it.
+[0m
+[0m← [0mEdit src/agentscope/agent/_agent.py
+Index: /tmp/py-smell-dt1t_k_c/worktree/src/agentscope/agent/_agent.py
+===================================================================
+--- /tmp/py-smell-dt1t_k_c/worktree/src/agentscope/agent/_agent.py
++++ /tmp/py-smell-dt1t_k_c/worktree/src/agentscope/agent/_agent.py
+@@ -1124,10 +1124,10 @@
+ raise ValueError(
+     f"Unknown next action: {next_action}",
+ )
+ 
+-    break_execution_for_hitl = False
+-    break_execution_for_interruption = False
++break_execution_for_hitl = False
++break_execution_for_interruption = False
+     async for evt in evt_generator:
+         yield evt
+         if isinstance(
+             evt,
+
+[0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [limit=60, offset=1100][0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [limit=30, offset=1155][0m
+[0m
+[0m← [0mEdit src/agentscope/agent/_agent.py
+Index: /tmp/py-smell-dt1t_k_c/worktree/src/agentscope/agent/_agent.py
+===================================================================
+--- /tmp/py-smell-dt1t_k_c/worktree/src/agentscope/agent/_agent.py
++++ /tmp/py-smell-dt1t_k_c/worktree/src/agentscope/agent/_agent.py
+@@ -1119,15 +1119,10 @@
+             raise ValueError(
+                 f"Invalid batch type: {batch.type}",
+             )
+ 
+-case _:
+-    raise ValueError(
+-        f"Unknown next action: {next_action}",
+-    )
+-
+-    break_execution_for_hitl = False
+-    break_execution_for_interruption = False
++        break_execution_for_hitl = False
++        break_execution_for_interruption = False
+         async for evt in evt_generator:
+             yield evt
+             if isinstance(
+                 evt,
+
+[0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [limit=50, offset=1100][0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [limit=20, offset=1144][0m
+Now I need to add the default case right after the `Acting` case block ends (after `break`) and before the comment that's outside the match statement.
+[0m
+[0m← [0mEdit src/agentscope/agent/_agent.py
+Index: /tmp/py-smell-dt1t_k_c/worktree/src/agentscope/agent/_agent.py
+===================================================================
+--- /tmp/py-smell-dt1t_k_c/worktree/src/agentscope/agent/_agent.py
++++ /tmp/py-smell-dt1t_k_c/worktree/src/agentscope/agent/_agent.py
+@@ -1153,8 +1153,13 @@
+ 
+             if break_execution_for_hitl:
+                 break
+ 
++    case _:
++        raise ValueError(
++            f"Unknown next action: {next_action}",
++        )
++
+ # One reasoning-acting round is over once every tool call it
+ # produced has a result. Reasoning that generated tool calls,
+ # or Acting that parked some of them on a user confirmation
+ # or an external execution, leaves the round unfinished
+
+[0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [limit=15, offset=1152][0m
+[0m→ [0mRead src/agentscope/agent/_agent.py[90m [limit=40, offset=1026][0m
+The match statement now has four cases: `Exit`, `Reasoning`, `Acting`, and a default `case _:` that raises a `ValueError` for any unrecognized `next_action` value. This preserves the original behavior (since `_next_action` only returns `Reasoning | Acting | Exit`) while satisfying the DPy "missing default" rule.

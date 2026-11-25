@@ -1,0 +1,110 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/tool/_builtin/_glob.py
+[0m
+[0m← [0mEdit src/agentscope/tool/_builtin/_glob.py
+Index: /tmp/py-smell-ehd1b7ok/worktree/src/agentscope/tool/_builtin/_glob.py
+===================================================================
+--- /tmp/py-smell-ehd1b7ok/worktree/src/agentscope/tool/_builtin/_glob.py
++++ /tmp/py-smell-ehd1b7ok/worktree/src/agentscope/tool/_builtin/_glob.py
+@@ -233,26 +233,37 @@
+             ``ToolResultState.ERROR``.
+     """
+     base_dir = path if path else await self._backend.getcwd()
+ 
+-    # The base must be an existing directory; a regular file would
+-    # otherwise be accepted here and fail later with a confusing
+-    # error from the helper.
++    validation_error = await self._validate_base_dir(base_dir)
++    if validation_error is not None:
++        return validation_error
++
++    result = await self._run_glob_helper(pattern, base_dir)
++
++    helper_error = self._handle_helper_failure(result)
++    if helper_error is not None:
++        return helper_error
++
++    matches = self._parse_matches(result)
++    return self._format_result(matches, pattern)
++
++async def _validate_base_dir(self, base_dir: str) -> ToolChunk | None:
+     if not await self._backend.is_dir(base_dir):
+         return ToolChunk(
+             content=[
+                 TextBlock(text=f"Directory not found: {base_dir}"),
+             ],
+             state=ToolResultState.ERROR,
+             is_last=True,
+         )
++    return None
+ 
+-    # Invoke the glob helper script via exec_shell as an argv list
+-    # (run directly, without a shell, so no platform-specific
+-    # quoting is needed). Use the current interpreter locally
+-    # (``python3`` may be absent, e.g. on Windows or venvs exposing
+-    # only ``python``); remote backends run inside Linux images
+-    # where ``python3`` is the safe choice.
++async def _run_glob_helper(
++    self,
++    pattern: str,
++    base_dir: str,
++):
+     python = sys.executable if self._is_local else "python3"
+     command = [
+         python,
+         self._glob_helper_path,
+@@ -260,13 +271,11 @@
+         pattern,
+         "--base-dir",
+         base_dir,
+     ]
+-    result = await self._backend.exec_shell(command, timeout=30.0)
++    return await self._backend.exec_shell(command, timeout=30.0)
+ 
+-    # A non-zero exit means the helper itself failed (missing
+-    # interpreter/script, permission error, …) — surface it rather
+-    # than masking it as an empty match.
++def _handle_helper_failure(self, result) -> ToolChunk | None:
+     if not result.ok():
+         stderr = result.stderr.decode("utf-8", errors="replace").strip()
+         return ToolChunk(
+             content=[
+@@ -278,16 +287,23 @@
+             ],
+             state=ToolResultState.ERROR,
+             is_last=True,
+         )
++    return None
+ 
++def _parse_matches(self, result) -> list:
+     try:
+-        matches = json.loads(
++        return json.loads(
+             result.stdout.decode("utf-8", errors="replace"),
+         )
+     except (json.JSONDecodeError, ValueError):
+-        matches = []
++        return []
+ 
++def _format_result(
++    self,
++    matches: list,
++    pattern: str,
++) -> ToolChunk:
+     if len(matches) == 0:
+         return ToolChunk(
+             content=[
+                 TextBlock(
+
+[0m
+[0m→ [0mRead src/agentscope/tool/_builtin/_glob.py
+The `call` method has been refactored from 55 lines down to ~13 lines by extracting 5 helper methods: `_validate_base_dir`, `_run_glob_helper`, `_handle_helper_failure`, `_parse_matches`, and `_format_result`. Each helper has a single, clear responsibility.
+
+Let me verify the code is syntactically valid:
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('src/agentscope/tool/_builtin/_glob.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Syntax is valid. The refactoring preserves all original behavior — the extracted methods are just the same logic moved into smaller, focused units, and `call` now reads as a linear pipeline of those steps.

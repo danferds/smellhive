@@ -1,0 +1,61 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/workspace/_base.py[90m [offset=390, limit=30][0m
+[0m→ [0mRead src/agentscope/workspace/_base.py[90m [offset=370, limit=50][0m
+I'll refactor by extracting the agent ID validation into a separate method, which removes the complex conditional from `_skill_partition`.
+[0m
+[0m← [0mEdit src/agentscope/workspace/_base.py
+Index: /tmp/py-smell-ode0_q_g/worktree/src/agentscope/workspace/_base.py
+===================================================================
+--- /tmp/py-smell-ode0_q_g/worktree/src/agentscope/workspace/_base.py
++++ /tmp/py-smell-ode0_q_g/worktree/src/agentscope/workspace/_base.py
+@@ -395,17 +395,9 @@
+ Raises:
+     ValueError:
+         If ``agent_id`` cannot be used as a directory name.
+ """
+-# A leading dot would collide with ``.seed`` and with ``.``
+-# and ``..``, which is the whole of the escaping problem.
+-if agent_id and (
+-    agent_id.startswith(".") or "/" in agent_id or "\\" in agent_id
+-):
+-    raise ValueError(
+-        f"Agent id {agent_id!r} is not usable as a skill partition "
+-        f"name.",
+-    )
++self._validate_skill_partition_name(agent_id)
+ return self.get_backend().join_path(
+     self._skills_dir,
+     agent_id or DEFAULT_SKILL_PARTITION,
+ )
+
+[0m
+[0m← [0mEdit src/agentscope/workspace/_base.py
+Index: /tmp/py-smell-ode0_q_g/worktree/src/agentscope/workspace/_base.py
+===================================================================
+--- /tmp/py-smell-ode0_q_g/worktree/src/agentscope/workspace/_base.py
++++ /tmp/py-smell-ode0_q_g/worktree/src/agentscope/workspace/_base.py
+@@ -375,8 +375,17 @@
+         self._skills_dir,
+         SKILL_SEED_DIR,
+     )
+ 
++def _validate_skill_partition_name(self, agent_id: str | None) -> None:
++    if agent_id and (
++        agent_id.startswith(".") or "/" in agent_id or "\\" in agent_id
++    ):
++        raise ValueError(
++            f"Agent id {agent_id!r} is not usable as a skill partition "
++            f"name.",
++        )
++
+ def _skill_partition(self, agent_id: str | None) -> str:
+     """``skills/<agent_id>`` — where one agent's skills live.
+ 
+     Skills are writable in place, so the partition is the boundary
+
+[0m
+Let me verify the refactored code looks correct:
+[0m→ [0mRead src/agentscope/workspace/_base.py[90m [offset=379, limit=35][0m
+The conditional in `_skill_partition` now has a single condition (the call to `_validate_skill_partition_name`), eliminating the code smell. The validation logic lives in its own well-named method at `_base.py:379`, keeping the same behavior.

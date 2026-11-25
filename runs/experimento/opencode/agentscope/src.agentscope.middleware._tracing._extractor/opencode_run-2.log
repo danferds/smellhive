@@ -1,0 +1,41 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/middleware/_tracing/_extractor.py
+The chain at line 85-90 has 4 chained method calls. I'll break it into intermediate variables.
+[0m
+[0m← [0mEdit src/agentscope/middleware/_tracing/_extractor.py
+Index: /tmp/py-smell-x445h90j/worktree/src/agentscope/middleware/_tracing/_extractor.py
+===================================================================
+--- /tmp/py-smell-x445h90j/worktree/src/agentscope/middleware/_tracing/_extractor.py
++++ /tmp/py-smell-x445h90j/worktree/src/agentscope/middleware/_tracing/_extractor.py
+@@ -81,14 +81,12 @@
+ """
+ classname = instance.__class__.__name__
+ 
+ # For other model types, use direct mapping
+-prefix_key = (
+-    classname.removesuffix("ChatModel")
+-    .removesuffix("MultiAgentModel")
+-    .removesuffix("ResponseModel")
+-    .lower()
+-)
++prefix_key = classname.removesuffix("ChatModel")
++prefix_key = prefix_key.removesuffix("MultiAgentModel")
++prefix_key = prefix_key.removesuffix("ResponseModel")
++prefix_key = prefix_key.lower()
+ 
+ # Special handling for OpenAI-compatible models — inspect base_url
+ # from credential to distinguish the actual provider.
+ if prefix_key == "openai":
+
+[0m
+Let me verify the change and run any available linter/tests.
+[0m→ [0mRead src/agentscope/middleware/_tracing/_extractor.py[90m [offset=82, limit=15][0m
+[0m
+[0m$ [0mcd /tmp/py-smell-x445h90j/worktree && python -c "import ast; ast.parse(open('src/agentscope/middleware/_tracing/_extractor.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+[0m✱ [0mGlob "**/test*_extractor*"[90m 0 matches[0m
+[0m✱ [0mGrep "_extractor"[90m 0 matches[0m
+Done. The chain at lines 85-88 was broken into 4 separate assignments, eliminating the long message chain while preserving behavior.

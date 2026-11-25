@@ -1,0 +1,394 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/middleware/_rag.py
+[0m
+[0m# [0mTodos
+[ ] Refactor _SearchKnowledgeTool.__init__ to reduce parameter count by introducing _SearchConfig
+[ ] Refactor _search_across by extracting helper functions to reduce length
+[0m
+[0m# [0mTodos
+[•] Refactor _SearchKnowledgeTool.__init__ to reduce parameter count by introducing _SearchConfig
+[ ] Refactor _search_across by extracting helper functions to reduce length
+[0m
+First, I'll add the `_SearchConfig` class before `_SearchKnowledgeTool`:
+[0m← [0mEdit src/agentscope/middleware/_rag.py
+Index: /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
+===================================================================
+--- /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
++++ /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
+@@ -127,8 +127,26 @@
+         ),
+     )
+ 
+ 
++class _SearchConfig:
++    """Configuration bundle for knowledge-base search parameters."""
++
++    def __init__(
++        self,
++        top_k: int,
++        score_threshold: float | None,
++        rerank_model: "ChatModelBase | None" = None,
++        rerank_candidate_k: int | None = None,
++        rerank_prompt: str = _DEFAULT_RERANK_PROMPT,
++    ) -> None:
++        self.top_k = top_k
++        self.score_threshold = score_threshold
++        self.rerank_model = rerank_model
++        self.rerank_candidate_k = rerank_candidate_k
++        self.rerank_prompt = rerank_prompt
++
++
+ class _SearchKnowledgeTool(ToolBase):
+     """The agentic-mode search tool exposed by :class:`RAGMiddleware`.
+ 
+     A single tool fans out across every bound knowledge base; the
+
+[0m
+Now refactor `__init__` to use `_SearchConfig`:
+[0m← [0mEdit src/agentscope/middleware/_rag.py
+Index: /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
+===================================================================
+--- /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
++++ /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
+@@ -165,44 +165,22 @@
+ 
+ def __init__(
+     self,
+     knowledge_bases: list["KnowledgeBase"],
+-    top_k: int,
+-    score_threshold: float | None,
+-    rerank_model: "ChatModelBase | None" = None,
+-    rerank_candidate_k: int | None = None,
+-    rerank_prompt: str = _DEFAULT_RERANK_PROMPT,
++    config: _SearchConfig,
+ ) -> None:
+     """Initialize the search tool.
+ 
+     Args:
+         knowledge_bases (`list[KnowledgeBase]`):
+             The knowledge bases the agent may query.
+-        top_k (`int`):
+-            Maximum number of chunks returned per call, after
+-            merging across knowledge bases.
+-        score_threshold (`float | None`):
+-            Minimum similarity score; forwarded unchanged to each
+-            :meth:`KnowledgeBase.search` call.
+-        rerank_model (`ChatModelBase | None`, optional):
+-            Optional chat model used to rerank the retrieved text
+-            chunks.
+-        rerank_candidate_k (`int | None`, optional):
+-            Number of chunks retrieved for the reranker to judge.
+-        rerank_prompt (`str`, defaults to \
+-        ``_DEFAULT_RERANK_PROMPT``):
+-            The instruction part of the reranker prompt.
++        config (`_SearchConfig`):
++            Bundle of search parameters (top_k, score_threshold,
++            rerank_model, rerank_candidate_k, rerank_prompt).
+     """
+-    # ``ToolBase`` expects a list of *tool* middlewares; this tool
+-    # has none of its own (the owning ``RAGMiddleware`` is an
+-    # *agent* middleware, not a tool one).
+     super().__init__()
+     self._knowledge_bases = knowledge_bases
+-    self._top_k = top_k
+-    self._score_threshold = score_threshold
+-    self._rerank_model = rerank_model
+-    self._rerank_candidate_k = rerank_candidate_k
+-    self._rerank_prompt = rerank_prompt
++    self._config = config
+     self.description = self._build_description()
+     self.input_schema = self._build_input_schema()
+ 
+ def _build_description(self) -> str:
+
+[0m
+Now update `_SearchKnowledgeTool.call()` to use `self._config`:
+[0m← [0mEdit src/agentscope/middleware/_rag.py
+Index: /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
+===================================================================
+--- /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
++++ /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
+@@ -309,13 +309,13 @@
+ try:
+     results = await _search_across(
+         targets,
+         [query],
+-        top_k=self._top_k,
+-        score_threshold=self._score_threshold,
+-        rerank_model=self._rerank_model,
+-        rerank_candidate_k=self._rerank_candidate_k,
+-        rerank_prompt=self._rerank_prompt,
++        top_k=self._config.top_k,
++        score_threshold=self._config.score_threshold,
++        rerank_model=self._config.rerank_model,
++        rerank_candidate_k=self._config.rerank_candidate_k,
++        rerank_prompt=self._config.rerank_prompt,
+     )
+ except Exception as e:  # pylint: disable=broad-except
+     logger.exception("search_knowledge failed.")
+     return ToolChunk(
+
+[0m
+Now update `RAGMiddleware.list_tools()` to use `_SearchConfig`:
+[0m← [0mEdit src/agentscope/middleware/_rag.py
+Index: /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
+===================================================================
+--- /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
++++ /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
+@@ -838,13 +838,15 @@
+ if self._parameters.mode == "agentic":
+     return [
+         _SearchKnowledgeTool(
+             self._knowledge_bases,
+-            top_k=self._parameters.top_k,
+-            score_threshold=self._parameters.score_threshold,
+-            rerank_model=self._rerank_model,
+-            rerank_candidate_k=self._parameters.rerank_candidate_k,
+-            rerank_prompt=self._parameters.rerank_prompt,
++            _SearchConfig(
++                top_k=self._parameters.top_k,
++                score_threshold=self._parameters.score_threshold,
++                rerank_model=self._rerank_model,
++                rerank_candidate_k=self._parameters.rerank_candidate_k,
++                rerank_prompt=self._parameters.rerank_prompt,
++            ),
+         ),
+     ]
+ return []
+ 
+
+[0m
+[0m# [0mTodos
+[✓] Refactor _SearchKnowledgeTool.__init__ to reduce parameter count by introducing _SearchConfig
+[•] Refactor _search_across by extracting helper functions to reduce length
+[0m
+Now refactor `_search_across`. First add helper functions before it:
+[0m← [0mEdit src/agentscope/middleware/_rag.py
+Index: /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
+===================================================================
+--- /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
++++ /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
+@@ -343,8 +343,43 @@
+ # middleware's static-mode injection path.
+ # ---------------------------------------------------------------------
+ 
+ 
++def _resolve_candidate_k(
++    rerank_model: "ChatModelBase | None",
++    rerank_candidate_k: int | None,
++    top_k: int,
++) -> int:
++    if rerank_model:
++        return min(
++            rerank_candidate_k or top_k * 2,
++            _MAX_CANDIDATE_K,
++        )
++    return top_k
++
++
++async def _execute_search(
++    knowledge_bases: Sequence["KnowledgeBase"],
++    queries: Sequence[str | TextBlock | DataBlock],
++    rerank_candidate_k: int,
++    score_threshold: float | None,
++) -> list["VectorSearchResult"]:
++    queries_list = list(queries)
++    per_kb = await asyncio.gather(
++        *(
++            kb.search(
++                queries=queries_list,
++                top_k=rerank_candidate_k,
++                score_threshold=score_threshold,
++            )
++            for kb in knowledge_bases
++        ),
++    )
++    merged = [r for sub in per_kb for r in sub]
++    merged.sort(key=lambda r: r.score, reverse=True)
++    return merged[:rerank_candidate_k]
++
++
+ async def _search_across(
+     knowledge_bases: Sequence["KnowledgeBase"],
+     queries: Sequence[str | TextBlock | DataBlock],
+     top_k: int,
+
+[0m
+Now replace the body of `_search_across` to use the helpers:
+[0m← [0mEdit src/agentscope/middleware/_rag.py
+Index: /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
+===================================================================
+--- /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
++++ /tmp/py-smell-uilqqlfp/worktree/src/agentscope/middleware/_rag.py
+@@ -430,40 +430,28 @@
+ """
+ if not queries or not knowledge_bases:
+     return []
+ 
+-# The reranker needs more candidates than the caller asked for,
+-# otherwise it can only reorder what vector search already returned.
+-if rerank_model:
+-    rerank_candidate_k = min(
+-        rerank_candidate_k or top_k * 2,
+-        _MAX_CANDIDATE_K,
+-    )
+-else:
+-    rerank_candidate_k = top_k
++rerank_candidate_k = _resolve_candidate_k(
++    rerank_model,
++    rerank_candidate_k,
++    top_k,
++)
+ 
+-queries_list = list(queries)
+-per_kb = await asyncio.gather(
+-    *(
+-        kb.search(
+-            queries=queries_list,
+-            top_k=rerank_candidate_k,
+-            score_threshold=score_threshold,
+-        )
+-        for kb in knowledge_bases
+-    ),
++results = await _execute_search(
++    knowledge_bases,
++    queries,
++    rerank_candidate_k,
++    score_threshold,
+ )
+ 
+-merged = [r for sub in per_kb for r in sub]
+-merged.sort(key=lambda r: r.score, reverse=True)
+-results = merged[:rerank_candidate_k]
+ if rerank_model is None or not results:
+     return results
+ 
+ try:
+     return await _rerank_results(
+         rerank_model=rerank_model,
+-        queries=queries_list,
++        queries=list(queries),
+         candidates=results,
+         top_k=top_k,
+         prompt=rerank_prompt,
+     )
+
+[0m
+Let me verify the changes look correct:
+[0m→ [0mRead src/agentscope/middleware/_rag.py[90m [offset=355, limit=130][0m
+[0m→ [0mRead src/agentscope/middleware/_rag.py[90m [offset=130, limit=110][0m
+Let me verify the `list_tools()` section as well:
+[0m→ [0mRead src/agentscope/middleware/_rag.py[90m [limit=20, offset=855][0m
+Let me verify the `on_reasoning` call site is unchanged:
+[0m→ [0mRead src/agentscope/middleware/_rag.py[90m [limit=20, offset=987][0m
+Let me run any existing tests to verify the refactoring is correct:
+[0m✱ [0mGlob "**/test*middleware*"[90m 0 matches[0m
+[0m✱ [0mGlob "**/test*rag*"[90m 0 matches[0m
+[0m
+[0m$ [0mls /tmp/py-smell-uilqqlfp/worktree/pyproject.toml 2>/dev/null && head -80 /tmp/py-smell-uilqqlfp/worktree/pyproject.toml
+/tmp/py-smell-uilqqlfp/worktree/pyproject.toml
+[project]
+name = "agentscope"
+dynamic = ["version"]
+description = "AgentScope: A Flexible yet Robust Multi-Agent Platform."
+readme = "README.md"
+authors = [
+    { name = "SysML team of Alibaba Tongyi Lab", email = "gaodawei.gdw@alibaba-inc.com" }
+]
+license = "Apache-2.0"
+keywords = ["agent", "multi-agent", "LLM", "AI"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+requires-python = ">=3.11"
+dependencies = [
+    "aioitertools",
+    "anthropic",
+    "dashscope",
+    "docstring_parser",
+    "filetype",
+    "json5",
+    "json_repair",
+    "mcp<2.0.0",
+    "httpx",
+    "numpy",
+    "openai",
+    "python-datauri",
+    "opentelemetry-api>=1.39.0",
+    "opentelemetry-sdk>=1.39.0",
+    "opentelemetry-exporter-otlp>=1.39.0",
+    "opentelemetry-semantic-conventions>=0.60b0",
+    "python-socketio",
+    "rich",
+    "shortuuid",
+    "python-frontmatter",
+    "jinja2",
+    "aiofiles",
+    "tree_sitter",
+    "tree_sitter_bash",
+    "jsonschema",
+    "pypdf",
+    # The IANA timezone database, which is absent on Windows and slim images
+    "tzdata",
+]
+
+[project.optional-dependencies]
+# ------------ Model APIs ------------
+model-gemini = ["google-genai"]
+model-ollama = ["ollama>=0.5.4"]
+model-xai = ["xai-sdk"]
+models = [
+    "agentscope[model-gemini]",
+    "agentscope[model-ollama]",
+    "agentscope[model-xai]",
+]
+# ------------ Service ------------
+service = [
+    "fastapi",
+    "uvicorn",
+    "apscheduler",
+    "ag-ui-protocol>=0.1.10",
+]
+# ------------ Storage backends ------------
+storage-redis = ["redis"]
+# Async SQLAlchemy 2.0 + Alembic. The concrete driver
+# (aiosqlite / asyncpg / aiomysql / asyncmy) is left to the user
+# so the extra stays lightweight.
+storage-sql = [
+    "sqlalchemy[asyncio]>=2.0",
+    "alembic>=1.13",
+]
+# S3-compatible blob store
+storage-s3 = ["aioboto3"]
+# ------------ Channel ------------
+[0m
+[0m$ [0mgrep -A 20 '\[tool.pytest' /tmp/py-smell-uilqqlfp/worktree/pyproject.toml 2>/dev/null || echo "No pytest config found"
+No pytest config found
+[0m
+[0m✱ [0mGlob "**/tests/**/test*rag*"[90m 0 matches[0m
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('src/agentscope/middleware/_rag.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+[0m✱ [0mGrep "self\._(top_k|score_threshold|rerank_model|rerank_candidate_k|rerank_prompt)"[90m 3 matches[0m
+[0m
+[0m# [0mTodos
+[✓] Refactor _SearchKnowledgeTool.__init__ to reduce parameter count by introducing _SearchConfig
+[✓] Refactor _search_across by extracting helper functions to reduce length
+[0m
+All remaining references to `self._rerank_model` are in `RAGMiddleware`, not in `_SearchKnowledgeTool` — they're correct. The refactoring is complete.
+Both code smells are resolved:
+
+1. **`_SearchKnowledgeTool.__init__`** — reduced from 6 parameters to 2 (`knowledge_bases` + `config: _SearchConfig`). The new `_SearchConfig` class bundles `top_k`, `score_threshold`, `rerank_model`, `rerank_candidate_k`, and `rerank_prompt`.
+
+2. **`_search_across`** — reduced from 42 lines to ~25 lines by extracting two helpers:
+   - `_resolve_candidate_k` — computes the effective `rerank_candidate_k` value (lines 346-357)
+   - `_execute_search` — runs concurrent KB searches, merges, sorts, and truncates (lines 360-379)

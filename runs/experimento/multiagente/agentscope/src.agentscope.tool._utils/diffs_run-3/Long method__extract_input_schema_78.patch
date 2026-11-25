@@ -1,0 +1,185 @@
+diff --git a/src/agentscope/tool/_utils.py b/src/agentscope/tool/_utils.py
+index bb364c03..f434e867 100644
+--- a/src/agentscope/tool/_utils.py
++++ b/src/agentscope/tool/_utils.py
+@@ -75,6 +75,100 @@ def _build_param_field(description: str | None, default: Any) -> Any:
+     return Field(description=description, default=default)
+ 
+ 
++def _resolve_type_hints(tool_func: Callable) -> dict:
++    """Resolve type hints, falling back to empty dict on failure."""
++    try:
++        return typing.get_type_hints(tool_func, include_extras=True)
++    except Exception:
++        return {}
++
++
++def _handle_var_keyword_param(
++    name: str,
++    annotation: Any,
++    params_docstring: dict,
++    default: Any,
++) -> tuple:
++    """Build field tuple for a **kwargs parameter."""
++    type_hint = (
++        Dict[str, Any]
++        if annotation == inspect.Parameter.empty
++        else Dict[str, annotation]
++    )
++    description = params_docstring.get(
++        f"**{name}",
++        params_docstring.get(name, None),
++    )
++    default_val = {} if default is inspect.Parameter.empty else default
++    return (type_hint, _build_param_field(description=description, default=default_val))
++
++
++def _handle_var_positional_param(
++    name: str,
++    annotation: Any,
++    params_docstring: dict,
++    default: Any,
++) -> tuple:
++    """Build field tuple for a *args parameter."""
++    type_hint = (
++        list[Any]
++        if annotation == inspect.Parameter.empty
++        else list[annotation]
++    )
++    description = params_docstring.get(
++        f"*{name}",
++        params_docstring.get(name, None),
++    )
++    default_val = [] if default is inspect.Parameter.empty else default
++    return (type_hint, _build_param_field(description=description, default=default_val))
++
++
++def _handle_regular_param(
++    name: str,
++    annotation: Any,
++    params_docstring: dict,
++    default: Any,
++) -> tuple:
++    """Build field tuple for a regular parameter."""
++    type_hint = Any if annotation == inspect.Parameter.empty else annotation
++    description = params_docstring.get(name, None)
++    default_val = ... if default is inspect.Parameter.empty else default
++    return (type_hint, _build_param_field(description=description, default=default_val))
++
++
++def _build_fields(
++    params_items,
++    type_hints,
++    params_docstring,
++    include_var_keyword,
++    include_var_positional,
++) -> dict:
++    """Build fields dict for the dynamic model from function parameters."""
++    fields = {}
++    for name, param in params_items:
++        if name in ["self", "cls"]:
++            continue
++        annotation = type_hints.get(name, param.annotation)
++
++        if param.kind == inspect.Parameter.VAR_KEYWORD:
++            if not include_var_keyword:
++                continue
++            fields[name] = _handle_var_keyword_param(
++                name, annotation, params_docstring, param.default,
++            )
++        elif param.kind == inspect.Parameter.VAR_POSITIONAL:
++            if not include_var_positional:
++                continue
++            fields[name] = _handle_var_positional_param(
++                name, annotation, params_docstring, param.default,
++            )
++        else:
++            fields[name] = _handle_regular_param(
++                name, annotation, params_docstring, param.default,
++            )
++    return fields
++
++
+ def _extract_input_schema(
+     tool_func: Callable,
+     include_var_positional: bool = False,
+@@ -101,71 +195,16 @@ def _extract_input_schema(
+     # Under PEP 563 (`from __future__ import annotations`) the annotations
+     # in the signature are raw strings, which pydantic cannot resolve
+     # outside the function's own module. Resolve them here instead.
+-    try:
+-        type_hints = typing.get_type_hints(tool_func, include_extras=True)
+-    except Exception:
+-        # e.g. `functools.partial` objects, or annotations referencing
+-        # TYPE_CHECKING-only names; fall back to the raw annotations
+-        type_hints = {}
++    type_hints = _resolve_type_hints(tool_func)
+ 
+     # Create a dynamic model with the function signature
+-    fields = {}
+-    for name, param in inspect.signature(tool_func).parameters.items():
+-        # Skip the `self` and `cls` parameters
+-        if name in ["self", "cls"]:
+-            continue
+-
+-        annotation = type_hints.get(name, param.annotation)
+-
+-        # Handle `**kwargs`
+-        if param.kind == inspect.Parameter.VAR_KEYWORD:
+-            if not include_var_keyword:
+-                continue
+-
+-            fields[name] = (
+-                Dict[str, Any]
+-                if annotation == inspect.Parameter.empty
+-                else Dict[str, annotation],  # type: ignore
+-                _build_param_field(
+-                    description=params_docstring.get(
+-                        f"**{name}",
+-                        params_docstring.get(name, None),
+-                    ),
+-                    default={}
+-                    if param.default is param.empty
+-                    else param.default,
+-                ),
+-            )
+-
+-        elif param.kind == inspect.Parameter.VAR_POSITIONAL:
+-            if not include_var_positional:
+-                continue
+-
+-            fields[name] = (
+-                list[Any]
+-                if annotation == inspect.Parameter.empty
+-                else list[annotation],  # type: ignore
+-                _build_param_field(
+-                    description=params_docstring.get(
+-                        f"*{name}",
+-                        params_docstring.get(name, None),
+-                    ),
+-                    default=[]
+-                    if param.default is param.empty
+-                    else param.default,
+-                ),
+-            )
+-
+-        else:
+-            fields[name] = (
+-                Any if annotation == inspect.Parameter.empty else annotation,
+-                _build_param_field(
+-                    description=params_docstring.get(name, None),
+-                    default=...
+-                    if param.default is param.empty
+-                    else param.default,
+-                ),
+-            )
++    fields = _build_fields(
++        inspect.signature(tool_func).parameters.items(),
++        type_hints,
++        params_docstring,
++        include_var_keyword,
++        include_var_positional,
++    )
+ 
+     base_model = create_model(
+         "_StructuredOutputDynamicClass",

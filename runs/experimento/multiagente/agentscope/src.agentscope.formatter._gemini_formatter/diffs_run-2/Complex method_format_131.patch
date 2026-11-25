@@ -1,0 +1,333 @@
+diff --git a/src/agentscope/formatter/_gemini_formatter.py b/src/agentscope/formatter/_gemini_formatter.py
+index 0d010f1a..119c67d1 100644
+--- a/src/agentscope/formatter/_gemini_formatter.py
++++ b/src/agentscope/formatter/_gemini_formatter.py
+@@ -147,141 +147,206 @@ class GeminiChatFormatter(_GeminiFormatterBase):
+         messages: list[dict] = []
+         i = 0
+         while i < len(msgs):
+-            msg = msgs[i]
+-            parts: list = []
++            self._format_message(msgs[i], messages)
++            i += 1
+ 
+-            for block in msg.get_content_blocks():
+-                if isinstance(block, TextBlock):
+-                    parts.append({"text": block.text})
+-
+-                elif isinstance(block, ThinkingBlock):
+-                    # Gemini API requires `thought: true` to mark a part as a
+-                    # thinking/reasoning block so the model can distinguish it
+-                    # from normal text and maintain reasoning continuity.
+-                    # Skip empty thinking — Gemini rejects a thought part
+-                    # whose text is empty with a 400
+-                    # ("contents.parts must not be empty"). Empty thinking
+-                    # occurs when a reasoning model returns no summary.
+-                    if block.thinking:
+-                        parts.append(
+-                            {"thought": True, "text": block.thinking},
+-                        )
++        return messages
+ 
+-                elif isinstance(block, HintBlock):
+-                    if parts:
+-                        role = "model" if msg.role == "assistant" else "user"
+-                        messages.append({"role": role, "parts": parts})
+-                        parts = []
+-
+-                    if isinstance(block.hint, str):
+-                        messages.append(
+-                            {
+-                                "role": "user",
+-                                "parts": [{"text": block.hint}],
+-                            },
+-                        )
+-                    else:
+-                        hint_parts: list[dict] = []
+-                        for sub in block.hint:
+-                            if isinstance(sub, TextBlock):
+-                                hint_parts.append({"text": sub.text})
+-                            elif isinstance(sub, DataBlock):
+-                                formatted_sub = self._format_gemini_data_block(
+-                                    sub,
+-                                )
+-                                if formatted_sub:
+-                                    hint_parts.append(formatted_sub)
+-                        if hint_parts:
+-                            messages.append(
+-                                {"role": "user", "parts": hint_parts},
+-                            )
++    def _format_message(
++        self,
++        msg: Msg,
++        messages: list[dict],
++    ) -> None:
++        """Format a single message and append to messages."""
++        parts: list = []
+ 
+-                elif isinstance(block, DataBlock):
+-                    formatted = self._format_gemini_data_block(block)
+-                    if formatted:
+-                        parts.append(formatted)
+-
+-                elif isinstance(block, ToolCallBlock):
+-                    parts.append(
+-                        {
+-                            "function_call": {
+-                                "id": block.id,
+-                                "name": block.name,
+-                                # Use the repair helper so a truncated input
+-                                # (from interrupted streaming or context
+-                                # compression) degrades to {} instead of
+-                                # raising JSONDecodeError.
+-                                "args": _json_loads_with_repair(
+-                                    block.input or "{}",
+-                                ),
+-                            },
+-                        },
+-                    )
++        for block in msg.get_content_blocks():
++            parts = self._process_block(block, msg, parts, messages)
+ 
+-                elif isinstance(block, ToolResultBlock):
+-                    if parts:
+-                        role = "model" if msg.role == "assistant" else "user"
+-                        messages.append({"role": role, "parts": parts})
+-                        parts = []
+-
+-                    (
+-                        textual_output,
+-                        multimodal_data,
+-                    ) = self.convert_tool_result_to_string(block.output)
+-
+-                    messages.append(
+-                        {
+-                            "role": "user",
+-                            "parts": [
+-                                {
+-                                    "function_response": {
+-                                        "id": block.id,
+-                                        "name": block.name,
+-                                        "response": {
+-                                            "output": textual_output,
+-                                        },
+-                                    },
+-                                },
+-                            ],
+-                        },
+-                    )
++        # Gemini uses "model" instead of "assistant"
++        role = "model" if msg.role == "assistant" else "user"
+ 
+-                    if multimodal_data:
+-                        promo_parts = []
+-                        for item in multimodal_data:
+-                            if isinstance(item, TextBlock):
+-                                promo_parts.append({"text": item.text})
+-                            elif isinstance(item, DataBlock):
+-                                fmt_item = self._format_gemini_data_block(
+-                                    item,
+-                                )
+-                                if fmt_item is not None:
+-                                    promo_parts.append(fmt_item)
+-                        if promo_parts:
+-                            messages.append(
+-                                {"role": "user", "parts": promo_parts},
+-                            )
+-
+-                else:
+-                    logger.warning(
+-                        "Unsupported block type %s in the message, skipped.",
+-                        type(block),
+-                    )
++        if parts:
++            messages.append(
++                {
++                    "role": role,
++                    "parts": parts,
++                },
++            )
++
++    def _process_block(
++        self,
++        block,
++        msg,
++        parts,
++        messages,
++    ) -> list:
++        """Process a content block and return updated parts."""
++        if isinstance(block, HintBlock):
++            return self._process_hint_block(block, msg, parts, messages)
++        if isinstance(block, ToolResultBlock):
++            return self._process_tool_result_block(
++                block,
++                msg,
++                parts,
++                messages,
++            )
++        return self._process_simple_block(block, parts)
+ 
+-            # Gemini uses "model" instead of "assistant"
++    def _process_simple_block(self, block, parts) -> list:
++        """Process a simple block (Text, Thinking, Data, ToolCall)."""
++        if isinstance(block, TextBlock):
++            parts.append({"text": block.text})
++
++        elif isinstance(block, ThinkingBlock):
++            return self._process_thinking_block(block, parts)
++
++        elif isinstance(block, DataBlock):
++            return self._process_data_block(block, parts)
++
++        elif isinstance(block, ToolCallBlock):
++            parts.append(
++                {
++                    "function_call": {
++                        "id": block.id,
++                        "name": block.name,
++                        # Use the repair helper so a truncated input
++                        # (from interrupted streaming or context
++                        # compression) degrades to {} instead of
++                        # raising JSONDecodeError.
++                        "args": _json_loads_with_repair(
++                            block.input or "{}",
++                        ),
++                    },
++                },
++            )
++
++        else:
++            logger.warning(
++                "Unsupported block type %s in the message, skipped.",
++                type(block),
++            )
++
++        return parts
++
++    def _process_thinking_block(self, block, parts) -> list:
++        """Process a ThinkingBlock.
++
++        Gemini API requires `thought: true` to mark a part as a
++        thinking/reasoning block so the model can distinguish it
++        from normal text and maintain reasoning continuity.
++        Skip empty thinking — Gemini rejects a thought part
++        whose text is empty with a 400
++        ("contents.parts must not be empty"). Empty thinking
++        occurs when a reasoning model returns no summary.
++        """
++        if block.thinking:
++            parts.append(
++                {"thought": True, "text": block.thinking},
++            )
++        return parts
++
++    def _process_data_block(self, block, parts) -> list:
++        """Process a DataBlock."""
++        formatted = self._format_gemini_data_block(block)
++        if formatted:
++            parts.append(formatted)
++        return parts
++
++    def _process_hint_block(self, block, msg, parts, messages) -> list:
++        """Process a HintBlock."""
++        if parts:
+             role = "model" if msg.role == "assistant" else "user"
++            messages.append({"role": role, "parts": parts})
++            parts = []
+ 
+-            if parts:
++        if isinstance(block.hint, str):
++            messages.append(
++                {
++                    "role": "user",
++                    "parts": [{"text": block.hint}],
++                },
++            )
++        else:
++            hint_parts = self._format_hint_sub_blocks(block.hint)
++            if hint_parts:
+                 messages.append(
++                    {"role": "user", "parts": hint_parts},
++                )
++
++        return parts
++
++    def _format_hint_sub_blocks(self, hint) -> list:
++        """Format sub-blocks of a hint."""
++        hint_parts: list[dict] = []
++        for sub in hint:
++            if isinstance(sub, TextBlock):
++                hint_parts.append({"text": sub.text})
++            elif isinstance(sub, DataBlock):
++                formatted_sub = self._format_gemini_data_block(
++                    sub,
++                )
++                if formatted_sub:
++                    hint_parts.append(formatted_sub)
++        return hint_parts
++
++    def _process_tool_result_block(
++        self,
++        block,
++        msg,
++        parts,
++        messages,
++    ) -> list:
++        """Process a ToolResultBlock."""
++        if parts:
++            role = "model" if msg.role == "assistant" else "user"
++            messages.append({"role": role, "parts": parts})
++            parts = []
++
++        (
++            textual_output,
++            multimodal_data,
++        ) = self.convert_tool_result_to_string(block.output)
++
++        messages.append(
++            {
++                "role": "user",
++                "parts": [
+                     {
+-                        "role": role,
+-                        "parts": parts,
++                        "function_response": {
++                            "id": block.id,
++                            "name": block.name,
++                            "response": {
++                                "output": textual_output,
++                            },
++                        },
+                     },
+-                )
++                ],
++            },
++        )
+ 
+-            i += 1
++        if multimodal_data:
++            promo_parts = self._format_multimodal_data(multimodal_data)
++            if promo_parts:
++                messages.append(
++                    {"role": "user", "parts": promo_parts},
++                )
+ 
+-        return messages
++        return parts
++
++    def _format_multimodal_data(self, multimodal_data) -> list:
++        """Format multimodal data from tool results."""
++        promo_parts = []
++        for item in multimodal_data:
++            if isinstance(item, TextBlock):
++                promo_parts.append({"text": item.text})
++            elif isinstance(item, DataBlock):
++                fmt_item = self._format_gemini_data_block(
++                    item,
++                )
++                if fmt_item is not None:
++                    promo_parts.append(fmt_item)
++        return promo_parts
+ 
+ 
+ class GeminiMultiAgentFormatter(_GeminiFormatterBase):

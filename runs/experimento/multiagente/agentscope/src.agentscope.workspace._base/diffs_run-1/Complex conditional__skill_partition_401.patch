@@ -1,0 +1,26 @@
+diff --git a/src/agentscope/workspace/_base.py b/src/agentscope/workspace/_base.py
+index c8096563..ff6c0655 100644
+--- a/src/agentscope/workspace/_base.py
++++ b/src/agentscope/workspace/_base.py
+@@ -398,13 +398,14 @@ class WorkspaceBase:
+         """
+         # A leading dot would collide with ``.seed`` and with ``.``
+         # and ``..``, which is the whole of the escaping problem.
+-        if agent_id and (
+-            agent_id.startswith(".") or "/" in agent_id or "\\" in agent_id
+-        ):
+-            raise ValueError(
+-                f"Agent id {agent_id!r} is not usable as a skill partition "
+-                f"name.",
+-            )
++        if agent_id:
++            _starts_with_dot = agent_id.startswith(".")
++            _has_slashes = "/" in agent_id or "\\" in agent_id
++            if _starts_with_dot or _has_slashes:
++                raise ValueError(
++                    f"Agent id {agent_id!r} is not usable as a skill partition "
++                    f"name.",
++                )
+         return self.get_backend().join_path(
+             self._skills_dir,
+             agent_id or DEFAULT_SKILL_PARTITION,

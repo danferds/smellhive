@@ -1,0 +1,95 @@
+diff --git a/src/agentscope/tool/_builtin/_glob.py b/src/agentscope/tool/_builtin/_glob.py
+index f5261c19..3ec7fa56 100644
+--- a/src/agentscope/tool/_builtin/_glob.py
++++ b/src/agentscope/tool/_builtin/_glob.py
+@@ -203,6 +203,44 @@ codebase."""  # ignore: E501
+             ),
+         ]
+ 
++    async def _validate_base_dir(self, base_dir: str) -> ToolChunk | None:
++        """Check that *base_dir* exists and is a directory."""
++        if not await self._backend.is_dir(base_dir):
++            return ToolChunk(
++                content=[
++                    TextBlock(text=f"Directory not found: {base_dir}"),
++                ],
++                state=ToolResultState.ERROR,
++                is_last=True,
++            )
++        return None
++
++    def _format_output(self, result, pattern: str) -> ToolChunk:
++        """Parse the helper output and build the response chunk."""
++        try:
++            matches = json.loads(
++                result.stdout.decode("utf-8", errors="replace"),
++            )
++        except (json.JSONDecodeError, ValueError):
++            matches = []
++
++        if len(matches) == 0:
++            return ToolChunk(
++                content=[
++                    TextBlock(
++                        text=f"No files found matching pattern: {pattern}",
++                    ),
++                ],
++                state=ToolResultState.RUNNING,
++                is_last=True,
++            )
++
++        return ToolChunk(
++            content=[TextBlock(text="\n".join(matches))],
++            state=ToolResultState.RUNNING,
++            is_last=True,
++        )
++
+     async def call(  # type: ignore[override]
+         self,
+         pattern: str,
+@@ -237,14 +275,9 @@ codebase."""  # ignore: E501
+         # The base must be an existing directory; a regular file would
+         # otherwise be accepted here and fail later with a confusing
+         # error from the helper.
+-        if not await self._backend.is_dir(base_dir):
+-            return ToolChunk(
+-                content=[
+-                    TextBlock(text=f"Directory not found: {base_dir}"),
+-                ],
+-                state=ToolResultState.ERROR,
+-                is_last=True,
+-            )
++        dir_error = await self._validate_base_dir(base_dir)
++        if dir_error is not None:
++            return dir_error
+ 
+         # Invoke the glob helper script via exec_shell as an argv list
+         # (run directly, without a shell, so no platform-specific
+@@ -280,26 +313,4 @@ codebase."""  # ignore: E501
+                 is_last=True,
+             )
+ 
+-        try:
+-            matches = json.loads(
+-                result.stdout.decode("utf-8", errors="replace"),
+-            )
+-        except (json.JSONDecodeError, ValueError):
+-            matches = []
+-
+-        if len(matches) == 0:
+-            return ToolChunk(
+-                content=[
+-                    TextBlock(
+-                        text=f"No files found matching pattern: {pattern}",
+-                    ),
+-                ],
+-                state=ToolResultState.RUNNING,
+-                is_last=True,
+-            )
+-
+-        return ToolChunk(
+-            content=[TextBlock(text="\n".join(matches))],
+-            state=ToolResultState.RUNNING,
+-            is_last=True,
+-        )
++        return self._format_output(result, pattern)

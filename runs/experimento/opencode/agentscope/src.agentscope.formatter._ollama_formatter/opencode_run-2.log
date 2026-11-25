@@ -1,0 +1,31 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/formatter/_ollama_formatter.py[90m [offset=340, limit=40][0m
+[0m→ [0mRead src/agentscope/formatter/_ollama_formatter.py[90m [limit=30, offset=379][0m
+[0m✱ [0mGrep "def _group_messages"[90m in src/agentscope/formatter · 1 match[0m
+[0m→ [0mRead src/agentscope/formatter/_formatter_base.py[90m [offset=190, limit=60][0m
+The `match` on line 370 only handles `"tool_sequence"` and `"agent_message"` but has no default case. I'll add one that raises an error for unexpected types.
+[0m
+[0m← [0mEdit src/agentscope/formatter/_ollama_formatter.py
+Index: /tmp/py-smell-76buthyd/worktree/src/agentscope/formatter/_ollama_formatter.py
+===================================================================
+--- /tmp/py-smell-76buthyd/worktree/src/agentscope/formatter/_ollama_formatter.py
++++ /tmp/py-smell-76buthyd/worktree/src/agentscope/formatter/_ollama_formatter.py
+@@ -379,8 +379,12 @@
+                         is_first_agent_message,
+                     ),
+                 )
+                 is_first_agent_message = False
++            case _:
++                raise ValueError(
++                    f"Unexpected message group type: {typ}",
++                )
+ 
+     return formatted_msgs
+ 
+ async def _format_tool_sequence(
+
+[0m
+[0m→ [0mRead src/agentscope/formatter/_ollama_formatter.py[90m [limit=25, offset=369][0m
+Added a `case _:` default branch at line 383 that raises a `ValueError` if an unexpected group type is encountered. This resolves the "missing default case" smell while preserving the existing behavior (the two expected types continue to work exactly as before).

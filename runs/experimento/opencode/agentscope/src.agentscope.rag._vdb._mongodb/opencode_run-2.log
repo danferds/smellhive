@@ -1,0 +1,30 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/rag/_vdb/_mongodb.py[90m [offset=500, limit=20][0m
+[0m→ [0mRead src/agentscope/rag/_vdb/_mongodb.py
+The chain on line 507-513 has 5 calls: `_col().find().sort().skip().limit()`. I'll extract the collection lookup to break the chain to 4 calls.
+[0m
+[0m← [0mEdit src/agentscope/rag/_vdb/_mongodb.py
+Index: /tmp/py-smell-kl_72w0w/worktree/src/agentscope/rag/_vdb/_mongodb.py
+===================================================================
+--- /tmp/py-smell-kl_72w0w/worktree/src/agentscope/rag/_vdb/_mongodb.py
++++ /tmp/py-smell-kl_72w0w/worktree/src/agentscope/rag/_vdb/_mongodb.py
+@@ -503,11 +503,11 @@
+ query: dict[str, Any] = {"document_id": document_id}
+ for key, value in (metadata_filter or {}).items():
+     query[f"chunk.metadata.{key}"] = value
+ 
++col = self._col(collection)
+ cursor = (
+-    self._col(collection)
+-    .find(query, projection={"chunk": True})
++    col.find(query, projection={"chunk": True})
+     .sort("chunk.chunk_index", 1)
+     .skip(offset)
+     .limit(limit)
+ )
+
+[0m
+[0m→ [0mRead src/agentscope/rag/_vdb/_mongodb.py[90m [offset=500][0m
+Done. The chain is now 4 calls (`.find().sort().skip().limit()`) instead of 5, by extracting `self._col(collection)` into a local variable `col` on line 507.

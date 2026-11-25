@@ -1,0 +1,190 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/tool/_builtin/_glob.py
+I'll extract several logical sections of the `call` method into private helper methods.
+[0m
+[0m← [0mEdit src/agentscope/tool/_builtin/_glob.py
+Index: /tmp/py-smell-3v6g3tzc/worktree/src/agentscope/tool/_builtin/_glob.py
+===================================================================
+--- /tmp/py-smell-3v6g3tzc/worktree/src/agentscope/tool/_builtin/_glob.py
++++ /tmp/py-smell-3v6g3tzc/worktree/src/agentscope/tool/_builtin/_glob.py
+@@ -202,71 +202,46 @@
+             source="suggested",
+         ),
+     ]
+ 
+-async def call(  # type: ignore[override]
++async def _resolve_base_dir(
+     self,
+-    pattern: str,
+-    path: str | None = None,
+-) -> ToolChunk:
+-    """Execute the glob pattern matching and return the results.
++    path: str | None,
++) -> str | None:
++    """Resolve the base directory and validate it exists.
+ 
+-    Invokes the standalone ``_glob_helper.py`` script via
+-    ``exec_shell``. The script performs high-performance
+-    ``os.walk`` + ``os.scandir`` matching and returns results
+-    sorted by modification time (newest first) as JSON.
+-
+-    This unified path works identically across Local, Docker,
+-    and E2B backends.
+-
+-    Args:
+-        pattern (`str`):
+-            The glob pattern to match against (e.g. ``**/*.py``).
+-        path (`str | None`, optional):
+-            Base directory to search from. Defaults to the current
+-            working directory when ``None``.
+-
+-    Returns:
+-        `ToolChunk`:
+-            On success, the matched file paths joined by newlines
+-            (or a "no files found" message). If the base directory
+-            is missing or the helper fails, an error chunk with
+-            ``ToolResultState.ERROR``.
++    Returns the resolved path, or ``None`` if it doesn't exist.
+     """
+     base_dir = path if path else await self._backend.getcwd()
+-
+-    # The base must be an existing directory; a regular file would
+-    # otherwise be accepted here and fail later with a confusing
+-    # error from the helper.
+     if not await self._backend.is_dir(base_dir):
+-        return ToolChunk(
+-            content=[
+-                TextBlock(text=f"Directory not found: {base_dir}"),
+-            ],
+-            state=ToolResultState.ERROR,
+-            is_last=True,
+-        )
++        return None
++    return base_dir
+ 
+-    # Invoke the glob helper script via exec_shell as an argv list
+-    # (run directly, without a shell, so no platform-specific
+-    # quoting is needed). Use the current interpreter locally
+-    # (``python3`` may be absent, e.g. on Windows or venvs exposing
+-    # only ``python``); remote backends run inside Linux images
+-    # where ``python3`` is the safe choice.
++def _build_command(
++    self,
++    pattern: str,
++    base_dir: str,
++) -> list[str]:
++    """Build the argv list for the glob helper script."""
+     python = sys.executable if self._is_local else "python3"
+-    command = [
++    return [
+         python,
+         self._glob_helper_path,
+         "--pattern",
+         pattern,
+         "--base-dir",
+         base_dir,
+     ]
++
++async def _run_helper(
++    self,
++    pattern: str,
++    base_dir: str,
++) -> ToolChunk | list[str]:
++    """Run the glob helper and return matches or an error ToolChunk."""
++    command = self._build_command(pattern, base_dir)
+     result = await self._backend.exec_shell(command, timeout=30.0)
+ 
+-    # A non-zero exit means the helper itself failed (missing
+-    # interpreter/script, permission error, …) — surface it rather
+-    # than masking it as an empty match.
+     if not result.ok():
+         stderr = result.stderr.decode("utf-8", errors="replace").strip()
+         return ToolChunk(
+             content=[
+@@ -286,8 +261,16 @@
+         )
+     except (json.JSONDecodeError, ValueError):
+         matches = []
+ 
++    return matches
++
++def _make_result(
++    self,
++    matches: list[str],
++    pattern: str,
++) -> ToolChunk:
++    """Build the final ToolChunk from matched paths."""
+     if len(matches) == 0:
+         return ToolChunk(
+             content=[
+                 TextBlock(
+@@ -302,4 +285,50 @@
+         content=[TextBlock(text="\n".join(matches))],
+         state=ToolResultState.RUNNING,
+         is_last=True,
+     )
++
++async def call(  # type: ignore[override]
++    self,
++    pattern: str,
++    path: str | None = None,
++) -> ToolChunk:
++    """Execute the glob pattern matching and return the results.
++
++    Invokes the standalone ``_glob_helper.py`` script via
++    ``exec_shell``. The script performs high-performance
++    ``os.walk`` + ``os.scandir`` matching and returns results
++    sorted by modification time (newest first) as JSON.
++
++    This unified path works identically across Local, Docker,
++    and E2B backends.
++
++    Args:
++        pattern (`str`):
++            The glob pattern to match against (e.g. ``**/*.py``).
++        path (`str | None`, optional):
++            Base directory to search from. Defaults to the current
++            working directory when ``None``.
++
++    Returns:
++        `ToolChunk`:
++            On success, the matched file paths joined by newlines
++            (or a "no files found" message). If the base directory
++            is missing or the helper fails, an error chunk with
++            ``ToolResultState.ERROR``.
++    """
++    base_dir = await self._resolve_base_dir(path)
++    if base_dir is None:
++        resolved = path if path else await self._backend.getcwd()
++        return ToolChunk(
++            content=[
++                TextBlock(text=f"Directory not found: {resolved}"),
++            ],
++            state=ToolResultState.ERROR,
++            is_last=True,
++        )
++
++    result = await self._run_helper(pattern, base_dir)
++    if isinstance(result, ToolChunk):
++        return result
++
++    return self._make_result(result, pattern)
+
+[0m
+[0m→ [0mRead src/agentscope/tool/_builtin/_glob.py
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('src/agentscope/tool/_builtin/_glob.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+The `call` method is now 16 body lines (down from 55), with logic extracted into four private helpers: `_resolve_base_dir`, `_build_command`, `_run_helper`, and `_make_result`. Syntax is valid. Let me check for existing tests.
+[0m✱ [0mGlob "**/test*glob*"[90m 0 matches[0m
+[0m✱ [0mGrep "from.*_glob.*import|import.*_glob"[90m 0 matches[0m
+[0m✱ [0mGrep "class.*Glob|Glob\("[90m 0 matches[0m
+Refactoring complete. The `call` method was reduced from 55 lines to 16 body lines by extracting four private methods:
+
+- `_resolve_base_dir` — resolves and validates the base directory
+- `_build_command` — builds the helper script argv list
+- `_run_helper` — runs the helper and returns matches or an error `ToolChunk`
+- `_make_result` — formats matches into a final `ToolChunk`

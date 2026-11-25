@@ -1,0 +1,502 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/app/_service/_knowledge_base.py
+[0m
+[0m# [0mTodos
+[ ] Fix magic number: extract 1 << 20 to a named constant
+[ ] Fix long parameter list: bundle __init__ dependencies into a config dataclass
+[0m
+Let me fix both smells. First, the magic number — I'll extract `1 << 20` to a module-level constant. Then I'll bundle `__init__`'s six parameters into a dataclass.
+[0m← [0mEdit src/agentscope/app/_service/_knowledge_base.py
+Index: /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
+===================================================================
+--- /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
++++ /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
+@@ -1,7 +1,14 @@
+ # -*- coding: utf-8 -*-
+ """Knowledge base service: HTTP-side orchestration.
+ 
++``_STREAM_CHUNK_SIZE`` is the read-ahead buffer for streaming blob
++content back to the client — kept small enough that a large download
++never pins the full file in the API process.
++"""
++import dataclasses
++import uuid
++
+ The router stays thin and DTO-shaped; everything HTTP-side that needs
+ to coordinate persistence, the blob store, the indexing pipeline,
+ and the vector store goes through this service.
+ 
+
+[0m
+[0m← [0mEdit src/agentscope/app/_service/_knowledge_base.py
+Index: /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
+===================================================================
+--- /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
++++ /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
+@@ -7,8 +7,10 @@
+ """
+ import dataclasses
+ import uuid
+ 
++_STREAM_CHUNK_SIZE: int = 1 << 20  # 1 MiB
++
+ The router stays thin and DTO-shaped; everything HTTP-side that needs
+ to coordinate persistence, the blob store, the indexing pipeline,
+ and the vector store goes through this service.
+ 
+
+[0m
+[0m← [0mEdit src/agentscope/app/_service/_knowledge_base.py
+Index: /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
+===================================================================
+--- /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
++++ /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
+@@ -746,9 +746,9 @@
+ 
+ async def _iter_content() -> AsyncIterator[bytes]:
+     async with self._blob_store.open(blob_uri) as fp:
+         while True:
+-            data = await fp.read(1 << 20)
++            data = await fp.read(_STREAM_CHUNK_SIZE)
+             if not data:
+                 break
+             yield data
+ 
+
+[0m
+[0m# [0mTodos
+[✓] Fix magic number: extract 1 << 20 to a named constant
+[•] Fix long parameter list: bundle __init__ dependencies into a config dataclass
+[0m
+[0m→ [0mRead src/agentscope/app/_service/_knowledge_base.py[90m [limit=130][0m
+I see the docstring got mangled. Let me fix the file header properly.
+[0m→ [0mRead src/agentscope/app/_service/_knowledge_base.py[90m [limit=30][0m
+[0m
+[0m← [0mEdit src/agentscope/app/_service/_knowledge_base.py
+Index: /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
+===================================================================
+--- /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
++++ /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
+@@ -1,16 +1,7 @@
+ # -*- coding: utf-8 -*-
+ """Knowledge base service: HTTP-side orchestration.
+ 
+-``_STREAM_CHUNK_SIZE`` is the read-ahead buffer for streaming blob
+-content back to the client — kept small enough that a large download
+-never pins the full file in the API process.
+-"""
+-import dataclasses
+-import uuid
+-
+-_STREAM_CHUNK_SIZE: int = 1 << 20  # 1 MiB
+-
+ The router stays thin and DTO-shaped; everything HTTP-side that needs
+ to coordinate persistence, the blob store, the indexing pipeline,
+ and the vector store goes through this service.
+ 
+@@ -25,8 +16,9 @@
+ with service-mode listing would leave records out of sync, and the
+ project's stance is that a knowledge base is managed end-to-end in one
+ mode.
+ """
++import dataclasses
+ import uuid
+ from collections import Counter
+ from typing import IO, TYPE_CHECKING, AsyncIterator
+ 
+
+[0m
+Now let me add back the constant and the dataclass config, then refactor `__init__`:
+[0m→ [0mRead src/agentscope/app/_service/_knowledge_base.py[90m [limit=70][0m
+[0m
+[0m← [0mEdit src/agentscope/app/_service/_knowledge_base.py
+Index: /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
+===================================================================
+--- /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
++++ /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
+@@ -54,9 +54,28 @@
+         StorageBase,
+     )
+     from ...rag import ChunkerBase, VectorSearchResult
+ 
++_STREAM_CHUNK_SIZE: int = 1 << 20  # 1 MiB
+ 
++
++@dataclasses.dataclass
++class KnowledgeBaseServiceConfig:
++    """Bundle of dependencies for :class:`KnowledgeBaseService`.
++
++    Keeps the service constructor signature small — DPy enforces a
++    maximum of five parameters — while still letting callers pass every
++    dependency by name.
++    """
++
++    storage: "StorageBase"
++    knowledge_base_manager: "KnowledgeBaseManagerBase"
++    blob_store: "BlobStoreBase"
++    message_bus: "MessageBus"
++    resource_access_service: "ResourceAccessService"
++    chunkers: "list[type[ChunkerBase]] | None" = None
++
++
+ class KnowledgeBaseService:
+     """HTTP service for knowledge bases.
+ 
+     Owns the document lifecycle in service mode: register on upload,
+
+[0m
+Now refactor `__init__` to accept the config:
+[0m← [0mEdit src/agentscope/app/_service/_knowledge_base.py
+Index: /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
+===================================================================
+--- /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
++++ /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/_knowledge_base.py
+@@ -87,51 +87,26 @@
+ """
+ 
+ def __init__(
+     self,
+-    storage: "StorageBase",
+-    knowledge_base_manager: "KnowledgeBaseManagerBase",
+-    blob_store: "BlobStoreBase",
+-    message_bus: "MessageBus",
+-    resource_access_service: "ResourceAccessService",
+-    chunkers: "list[type[ChunkerBase]] | None" = None,
++    config: KnowledgeBaseServiceConfig,
+ ) -> None:
+     """Initialize the service.
+ 
+     Args:
+-        storage (`StorageBase`):
+-            The application storage backend; documents are
+-            persisted here, not inside the vector store.
+-        knowledge_base_manager (`KnowledgeBaseManagerBase`):
+-            Resolves the :class:`KnowledgeBase` runtime used to clear
+-            vector store records on document deletion.
+-        blob_store (`BlobStoreBase`):
+-            Owns the bytes from upload until the worker is done.
+-            The service writes on upload and deletes on document
+-            removal.
+-        message_bus (`MessageBus`):
+-            Application message bus.  The service publishes one
+-            index-task entry per uploaded document via
+-            :func:`~agentscope.app._bus_ops.enqueue_index_task`;
+-            a co-located or out-of-process
+-            :class:`IndexTaskConsumer` drains and processes them.
+-        resource_access_service (`ResourceAccessService`):
+-            Cross-owner access resolver. Every KB lookup (read
+-            *and* mutation) goes through it so shared knowledge
+-            bases work end-to-end: readers see documents +
+-            search hits, editors can also upload / delete.
+-        chunkers (`list[type[ChunkerBase]] | None`, optional):
+-            The chunker classes users can choose from when creating
+-            a knowledge base; used to validate ``chunker_config``.
+-            Defaults to ``[ApproxTokenChunker]``.
++        config (`KnowledgeBaseServiceConfig`):
++            A dataclass bundling all dependencies (storage,
++            knowledge-base manager, blob store, message bus,
++            resource-access service, and optional chunker types).
+     """
+-    self._storage = storage
+-    self._manager = knowledge_base_manager
+-    self._blob_store = blob_store
+-    self._bus = message_bus
+-    self._access = resource_access_service
++    self._storage = config.storage
++    self._manager = config.knowledge_base_manager
++    self._blob_store = config.blob_store
++    self._bus = config.message_bus
++    self._access = config.resource_access_service
+     self._chunkers_by_type = {
+-        cls.chunker_type: cls for cls in (chunkers or [ApproxTokenChunker])
++        cls.chunker_type: cls
++        for cls in (config.chunkers or [ApproxTokenChunker])
+     }
+ 
+ # ------------------------------------------------------------------
+ # Knowledge base CRUD
+
+[0m
+Now let me find all callers of `KnowledgeBaseService` to update them:
+[0m✱ [0mGrep "KnowledgeBaseService\("[90m 1 match[0m
+[0m→ [0mRead src/agentscope/app/_lifespan.py[90m [offset=225, limit=30][0m
+[0m✱ [0mGrep "KnowledgeBaseService"[90m 2 matches[0m
+[0m→ [0mRead src/agentscope/app/_lifespan.py[90m [limit=30, offset=1][0m
+[0m✱ [0mGrep "KnowledgeBaseService"[90m 2 matches[0m
+[0m→ [0mRead src/agentscope/app/_service/__init__.py
+[0m
+[0m← [0mEdit src/agentscope/app/_service/__init__.py
+Index: /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/__init__.py
+===================================================================
+--- /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/__init__.py
++++ /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/__init__.py
+@@ -12,9 +12,9 @@
+ from ._embedding import get_embedding_model
+ from ._index_sweeper import IndexSweeper
+ from ._index_task_consumer import IndexTaskConsumer
+ from ._index_worker import IndexWorker
+-from ._knowledge_base import KnowledgeBaseService
++from ._knowledge_base import KnowledgeBaseService, KnowledgeBaseServiceConfig
+ from ._mcp_render import MCPRenderError, render_mcp
+ from ._model import get_model
+ from ._tts_model import get_tts_model
+ from ._session import SessionService, SessionStatus
+
+[0m
+[0m← [0mEdit src/agentscope/app/_service/__init__.py
+Index: /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/__init__.py
+===================================================================
+--- /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/__init__.py
++++ /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_service/__init__.py
+@@ -33,8 +33,9 @@
+ "IndexSweeper",
+ "IndexTaskConsumer",
+ "IndexWorker",
+ "KnowledgeBaseService",
++"KnowledgeBaseServiceConfig",
+ "KnowledgeBaseStatusCounts",
+ "KnowledgeBaseView",
+ "MCPRenderError",
+ "ResourceAccessService",
+
+[0m
+[0m← [0mEdit src/agentscope/app/_lifespan.py
+Index: /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_lifespan.py
+===================================================================
+--- /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_lifespan.py
++++ /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_lifespan.py
+@@ -18,8 +18,9 @@
+     IndexSweeper,
+     IndexTaskConsumer,
+     IndexWorker,
+     KnowledgeBaseService,
++    KnowledgeBaseServiceConfig,
+     ResourceAccessService,
+     SessionService,
+     WorkspaceService,
+ )
+
+[0m
+[0m← [0mEdit src/agentscope/app/_lifespan.py
+Index: /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_lifespan.py
+===================================================================
+--- /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_lifespan.py
++++ /tmp/py-smell-0pe68558/worktree/src/agentscope/app/_lifespan.py
+@@ -232,14 +232,16 @@
+     await sweeper.start()
+     stack.push_async_callback(sweeper.stop)
+ 
+     knowledge_base_service = KnowledgeBaseService(
+-        storage=storage,
+-        knowledge_base_manager=knowledge_base_manager,
+-        blob_store=blob_store,
+-        message_bus=message_bus,
+-        resource_access_service=resource_access_service,
+-        chunkers=app.state.knowledge_chunkers,
++        KnowledgeBaseServiceConfig(
++            storage=storage,
++            knowledge_base_manager=knowledge_base_manager,
++            blob_store=blob_store,
++            message_bus=message_bus,
++            resource_access_service=resource_access_service,
++            chunkers=app.state.knowledge_chunkers,
++        ),
+     )
+ 
+ app.state.knowledge_base_service = knowledge_base_service
+ 
+
+[0m
+Let me verify there are no other references to update and check the final state of the file:
+[0m✱ [0mGrep "KnowledgeBaseService[^C]"[90m 37 matches[0m
+[0m→ [0mRead src/agentscope/app/deps.py[90m [limit=30, offset=220][0m
+Good — `deps.py` only uses it as a type annotation. Let me verify the final state of the main file:
+[0m→ [0mRead src/agentscope/app/_service/_knowledge_base.py[90m [limit=130][0m
+Let me also verify the `stream_document_content` method uses the constant:
+[0m→ [0mRead src/agentscope/app/_service/_knowledge_base.py[90m [offset=720, limit=25][0m
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('src/agentscope/app/_service/_knowledge_base.py').read()); print('OK')"
+OK
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('src/agentscope/app/_lifespan.py').read()); print('OK')"
+OK
+[0m
+[0m$ [0mpython3 -c "import ast; ast.parse(open('src/agentscope/app/_service/__init__.py').read()); print('OK')"
+OK
+[0m
+[0m✱ [0mGrep "from.*_knowledge_base.*import"[90m 5 matches[0m
+[0m✱ [0mGrep "KnowledgeBaseService\("[90m 0 matches[0m
+[0m
+[0m$ [0mls tests/
+_daytona_live_utils.py
+agent_basic_test.py
+agent_injection_test.py
+agent_interrupt_test.py
+agent_structured_output_test.py
+agui_protocol_test.py
+app_lifespan_dedicated_test.py
+backend_applecontainer_test.py
+backend_bubblewrap_test.py
+backend_daytona_test.py
+backend_docker_test.py
+backend_e2b_test.py
+backend_local_test.py
+backend_opensandbox_test.py
+blob_store_s3_test.py
+builtin_bash_test.py
+builtin_edit_test.py
+builtin_file_cache_backend_test.py
+builtin_file_cache_test.py
+builtin_glob_test.py
+builtin_grep_test.py
+builtin_powershell_test.py
+builtin_read_test.py
+builtin_write_test.py
+channel_clients_test.py
+channel_dingtalk_test.py
+channel_gateway_test.py
+channel_routing_test.py
+channel_stream_test.py
+channel_worker_test.py
+compress_context_test.py
+compress_tool_result_test.py
+console_renderer_test.py
+docker
+embedding_dashscope_test.py
+embedding_gemini_test.py
+embedding_ollama_test.py
+embedding_openai_test.py
+event_test.py
+event_to_message_test.py
+formatter_anthropic_test.py
+formatter_dashscope_test.py
+formatter_deepseek_test.py
+formatter_gemini_test.py
+formatter_moonshot_test.py
+formatter_ollama_test.py
+formatter_openai_chat_test.py
+formatter_openai_response_test.py
+formatter_openai_response_tool_result_test.py
+formatter_xai_test.py
+health_router_test.py
+hitl_external_execution_test.py
+hitl_mixed_test.py
+hitl_user_confirmation_test.py
+hub_card_test.py
+hub_claw_test.py
+hub_github_test.py
+hub_router_test.py
+id_factory_test.py
+in_memory_message_bus_test.py
+index_worker_lease_test.py
+mcp_client_reconnect_test.py
+mcp_sse_client_test.py
+mcp_streamable_http_client_test.py
+mem0_agentscope_adapter_test.py
+mem0_middleware_test.py
+message_test.py
+middleware_background_acting_test.py
+middleware_budget_test.py
+middleware_filesystem_memory_test.py
+middleware_rag_test.py
+middleware_test.py
+mixin_test.py
+model_anthropic_test.py
+model_base_test.py
+model_count_tokens_test.py
+model_dashscope_test.py
+model_deepseek_test.py
+model_gemini_test.py
+model_moonshot_test.py
+model_ollama_test.py
+model_openai_chat_test.py
+model_openai_response_test.py
+model_response_test.py
+model_xai_test.py
+permission_bash_parser_test.py
+permission_engine_test.py
+permission_mode_test.py
+pipeline_goal_test.py
+rag_chunker_approx_token_test.py
+rag_parser_test.py
+rag_vdb_elasticsearch_test.py
+rag_vdb_milvus_lite_test.py
+rag_vdb_mongodb_test.py
+rag_vdb_qdrant_test.py
+reme_middleware_test.py
+resource_access_policy_test.py
+schedule_router_test.py
+service_agent_interrupt_test.py
+service_cancel_dispatcher_test.py
+service_chat_channel_delivery_test.py
+service_chat_locking_test.py
+service_chat_middleware_factory_test.py
+service_chat_run_context_test.py
+service_classify_error_test.py
+service_enqueue_index_task_test.py
+service_git_status_parse_test.py
+service_inbox_handoff_test.py
+service_inbox_middleware_test.py
+service_index_task_consumer_test.py
+service_knowledge_base_detail_test.py
+service_knowledge_base_upload_test.py
+service_mcp_render_test.py
+service_message_bus_test.py
+service_scheduler_test.py
+service_subagent_hitl_projector_test.py
+service_team_failure_report_test.py
+service_team_tools_test.py
+service_toolkit_test.py
+service_wakeup_dispatcher_test.py
+service_workspace_files_test.py
+service_workspace_status_test.py
+session_config_patch_test.py
+skill_loader_test.py
+storage_redis_knowledge_base_test.py
+storage_redis_test.py
+storage_sql_test.py
+task_tool_test.py
+team_member_middleware_test.py
+test_e2e_api.py
+test_e2e_docker_mcp.py
+test_e2e_e2b_mcp.py
+test_template.py
+tool_lazy_annotations_test.py
+tool_middleware_test.py
+tool_offload_middleware_test.py
+toolkit_skill_test.py
+toolkit_task_test.py
+toolkit_test.py
+tracing_test.py
+tts_dashscope_test.py
+tts_gemini_test.py
+tts_middleware_test.py
+tts_openai_test.py
+utils.py
+workspace_applecontainer_test.py
+workspace_bubblewrap_test.py
+workspace_daytona_test.py
+workspace_docker_test.py
+workspace_e2b_test.py
+workspace_k8s_test.py
+workspace_local_test.py
+workspace_manager_applecontainer_test.py
+workspace_manager_daytona_test.py
+workspace_manager_docker_test.py
+workspace_manager_e2b_test.py
+workspace_manager_local_test.py
+workspace_opensandbox_test.py
+workspace_prewarm_test.py
+workspace_skill_archive_test.py
+[0m
+[0m# [0mTodos
+[✓] Fix magic number: extract 1 << 20 to a named constant
+[✓] Fix long parameter list: bundle __init__ dependencies into a config dataclass
+[0m
+Both code smells are fixed:
+
+1. **Magic number** (`_knowledge_base.py:741`): `1 << 20` extracted to module-level constant `_STREAM_CHUNK_SIZE: int = 1 << 20` (line 58).
+
+2. **Long parameter list** (`_knowledge_base.py:69-113`): Created `KnowledgeBaseServiceConfig` dataclass (lines 61-75) bundling the 6 dependencies. `__init__` now takes a single `config: KnowledgeBaseServiceConfig` parameter (down from 6). Updated the call site in `_lifespan.py:234-241` to construct the config first, and exported `KnowledgeBaseServiceConfig` from the package `__init__.py`.

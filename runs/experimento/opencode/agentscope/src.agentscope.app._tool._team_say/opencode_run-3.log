@@ -1,0 +1,54 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/app/_tool/_team_say.py
+[0m→ [0mRead src/agentscope/app/_tool/_team_tool_base.py
+[0m✱ [0mGrep "class ToolBase"[90m 1 match[0m
+[0m→ [0mRead src/agentscope/tool/_base.py[90m [offset=94, limit=100][0m
+[0m✱ [0mGrep "logger"[90m in src/agentscope/app/_tool · 0 matches[0m
+[0m✱ [0mGrep "import logging"[90m in src/agentscope · 2 matches[0m
+[0m→ [0mRead src/agentscope/_logging.py
+[0m✱ [0mGrep "from.*_logging.*import.*logger"[90m in src/agentscope · 83 matches[0m
+The DPy tool considers the broad `except Exception` at line 303 an "empty catch block" because it swallows the exception details and traceback without logging them. The fix is to log the exception traceback before returning the error.
+[0m
+[0m← [0mEdit src/agentscope/app/_tool/_team_say.py
+Index: /tmp/py-smell-88babmf2/worktree/src/agentscope/app/_tool/_team_say.py
+===================================================================
+--- /tmp/py-smell-88babmf2/worktree/src/agentscope/app/_tool/_team_say.py
++++ /tmp/py-smell-88babmf2/worktree/src/agentscope/app/_tool/_team_say.py
+@@ -4,8 +4,9 @@
+ from typing import Any
+ 
+ from pydantic import Field
+ 
++from ..._logging import logger
+ from ._constants import HANDLE_LEN
+ from ._team_tool_base import _TeamToolBase
+ from .._bus_ops import deliver_to_inbox
+ from ..storage._utils import _ensure_team_members, _resolve_team_leader
+
+[0m
+[0m← [0mEdit src/agentscope/app/_tool/_team_say.py
+Index: /tmp/py-smell-88babmf2/worktree/src/agentscope/app/_tool/_team_say.py
+===================================================================
+--- /tmp/py-smell-88babmf2/worktree/src/agentscope/app/_tool/_team_say.py
++++ /tmp/py-smell-88babmf2/worktree/src/agentscope/app/_tool/_team_say.py
+@@ -301,8 +301,9 @@
+             ),
+         ],
+     )
+ except Exception as e:  # pylint: disable=broad-except
++    logger.exception("TeamSay failed")
+     return ToolChunk(
+         content=[TextBlock(text=f"TeamSay failed: {e}")],
+         state=ToolResultState.ERROR,
+     )
+
+[0m
+[0m→ [0mRead src/agentscope/app/_tool/_team_say.py[90m [limit=15][0m
+[0m→ [0mRead src/agentscope/app/_tool/_team_say.py[90m [offset=300][0m
+The changes are:
+
+1. **Added `from ..._logging import logger`** (line 8) to import the project's logger, following the existing convention used across the codebase.
+
+2. **Added `logger.exception("TeamSay failed")`** (line 305) before the return statement in the `except` block. `logger.exception()` automatically includes the full traceback, so the exception details are no longer silently swallowed — this resolves the "empty catch block" smell.

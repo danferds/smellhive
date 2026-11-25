@@ -1,0 +1,44 @@
+diff --git a/src/agentscope/tool/_builtin/_read.py b/src/agentscope/tool/_builtin/_read.py
+index f6167ad7..d1edc3f2 100644
+--- a/src/agentscope/tool/_builtin/_read.py
++++ b/src/agentscope/tool/_builtin/_read.py
+@@ -104,20 +104,26 @@ Usage:
+             t for t in self.model_input_types if t.startswith("image/")
+         ]
+         if image_types:
+-            lines.append(
+-                f"- This tool allows you to read images ({', '.join(image_types)}). When reading an image file the contents are presented visually as you're a multimodal LLM.",  # noqa: E501
+-            )
+-        pdf_presentation = (
+-            "When reading a PDF file the pages are presented to you as a document."  # noqa: E501
+-            if any(
+-                fnmatch.fnmatch("application/pdf", t)
+-                for t in self.model_input_types
++            img_types_str = ", ".join(image_types)
++            img_msg = f"- This tool allows you to read images ({img_types_str})."
++            img_msg += " When reading an image file the contents are presented"
++            img_msg += " visually as you're a multimodal LLM."
++            lines.append(img_msg)
++        if any(
++            fnmatch.fnmatch("application/pdf", t)
++            for t in self.model_input_types
++        ):
++            pdf_presentation = (
++                "When reading a PDF file the pages are presented to you"
++                " as a document."
+             )
+-            else "Text is extracted per page."
+-        )
+-        lines.append(
+-            f"- This tool can read PDF files (.pdf). {pdf_presentation} For large PDFs (more than {_PDF_MAX_PAGES_WITHOUT_RANGE} pages), you MUST provide the pages parameter to read specific pages (max {_PDF_MAX_PAGES_PER_READ} pages per request).",  # noqa: E501
+-        )
++        else:
++            pdf_presentation = "Text is extracted per page."
++        pdf_msg = f"- This tool can read PDF files (.pdf). {pdf_presentation}"
++        pdf_msg += f" For large PDFs (more than {_PDF_MAX_PAGES_WITHOUT_RANGE} pages),"
++        pdf_msg += " you MUST provide the pages parameter to read specific pages"
++        pdf_msg += f" (max {_PDF_MAX_PAGES_PER_READ} pages per request)."
++        lines.append(pdf_msg)
+         return "\n".join(lines)
+ 
+     input_schema: dict[str, Any] = _ReadParams.model_json_schema()

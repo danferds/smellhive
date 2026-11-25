@@ -1,0 +1,22 @@
+diff --git a/src/agentscope/app/_service/_knowledge_base.py b/src/agentscope/app/_service/_knowledge_base.py
+index 99489896..72f88ab9 100644
+--- a/src/agentscope/app/_service/_knowledge_base.py
++++ b/src/agentscope/app/_service/_knowledge_base.py
+@@ -45,6 +45,8 @@ from ._access import (
+ 
+ from dataclasses import dataclass
+ 
++STREAM_CHUNK_SIZE_EXPONENT = 20
++
+ 
+ @dataclass(frozen=True)
+ class KnowledgeBaseServiceConfig:
+@@ -751,7 +753,7 @@ class KnowledgeBaseService:
+         async def _iter_content() -> AsyncIterator[bytes]:
+             async with self._blob_store.open(blob_uri) as fp:
+                 while True:
+-                    data = await fp.read(1 << 20)
++                    data = await fp.read(1 << STREAM_CHUNK_SIZE_EXPONENT)
+                     if not data:
+                         break
+                     yield data

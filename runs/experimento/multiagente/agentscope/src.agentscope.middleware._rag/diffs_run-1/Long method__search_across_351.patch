@@ -1,0 +1,65 @@
+diff --git a/src/agentscope/middleware/_rag.py b/src/agentscope/middleware/_rag.py
+index 379203ad..60cfa064 100644
+--- a/src/agentscope/middleware/_rag.py
++++ b/src/agentscope/middleware/_rag.py
+@@ -352,6 +352,31 @@ class _SearchKnowledgeTool(ToolBase):
+ # ---------------------------------------------------------------------
+ 
+ 
++async def _try_rerank(
++    results: list["VectorSearchResult"],
++    rerank_model: "ChatModelBase",
++    queries: Sequence[str | TextBlock | DataBlock],
++    top_k: int,
++    prompt: str,
++) -> list["VectorSearchResult"]:
++    """Attempt reranking; return vector-order fallback on failure."""
++    try:
++        return await _rerank_results(
++            rerank_model=rerank_model,
++            queries=queries,
++            candidates=results,
++            top_k=top_k,
++            prompt=prompt,
++        )
++    except Exception as e:  # pylint: disable=broad-except
++        logger.warning(
++            "Knowledge-base rerank failed (%s); falling back to vector "
++            "order.",
++            e,
++        )
++        return results[:top_k]
++
++
+ async def _search_across(
+     knowledge_bases: Sequence["KnowledgeBase"],
+     queries: Sequence[str | TextBlock | DataBlock],
+@@ -432,21 +457,13 @@ async def _search_across(
+     if rerank_model is None or not results:
+         return results
+ 
+-    try:
+-        return await _rerank_results(
+-            rerank_model=rerank_model,
+-            queries=queries_list,
+-            candidates=results,
+-            top_k=top_k,
+-            prompt=rerank_prompt,
+-        )
+-    except Exception as e:  # pylint: disable=broad-except
+-        logger.warning(
+-            "Knowledge-base rerank failed (%s); falling back to vector "
+-            "order.",
+-            e,
+-        )
+-        return results[:top_k]
++    return await _try_rerank(
++        results=results,
++        rerank_model=rerank_model,
++        queries=queries_list,
++        top_k=top_k,
++        prompt=rerank_prompt,
++    )
+ 
+ 
+ class _RerankOutput(BaseModel):

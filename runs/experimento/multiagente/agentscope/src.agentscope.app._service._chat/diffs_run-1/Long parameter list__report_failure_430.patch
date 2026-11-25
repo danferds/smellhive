@@ -1,0 +1,109 @@
+diff --git a/src/agentscope/app/_service/_chat.py b/src/agentscope/app/_service/_chat.py
+index 5c01689a..1f3423f3 100644
+--- a/src/agentscope/app/_service/_chat.py
++++ b/src/agentscope/app/_service/_chat.py
+@@ -95,6 +95,15 @@ class _WorkerContext:
+ _TeamContext = _LeaderContext | _WorkerContext
+ 
+ 
++@dataclass(frozen=True)
++class _FailureContext:
++    """Identifies which session run failed."""
++
++    user_id: str
++    session_id: str
++    agent_id: str
++
++
+ class ChatService:
+     """Run an agent against a session, persisting input/reply messages
+     and updated agent state.
+@@ -429,9 +438,7 @@ class ChatService:
+ 
+     async def _report_failure(
+         self,
+-        user_id: str,
+-        session_id: str,
+-        agent_id: str,
++        ctx: _FailureContext,
+         error: Exception,
+         team_ctx: "_TeamContext | None" = None,
+         worker_name: str | None = None,
+@@ -473,12 +480,12 @@ class ChatService:
+         try:
+             reply_id = _generate_id()
+             start_event = ReplyStartEvent(
+-                session_id=session_id,
++                session_id=ctx.session_id,
+                 reply_id=reply_id,
+-                name=agent_id,
++                name=ctx.agent_id,
+             )
+             end_event = ReplyEndEvent(
+-                session_id=session_id,
++                session_id=ctx.session_id,
+                 reply_id=reply_id,
+                 finished_reason=ReplyFinishedReason.ERROR,
+                 error=_classify_setup_error(error),
+@@ -486,32 +493,32 @@ class ChatService:
+ 
+             reply_msg = AssistantMsg(
+                 id=reply_id,
+-                name=agent_id,
++                name=ctx.agent_id,
+                 content=[],
+             )
+             for event in (start_event, end_event):
+                 reply_msg.append_event(event)
+                 await publish_session_event(
+                     self._message_bus,
+-                    session_id,
++                    ctx.session_id,
+                     event.model_dump(mode="json"),
+                 )
+             await self._storage.upsert_message(
+-                user_id,
+-                session_id,
++                ctx.user_id,
++                ctx.session_id,
+                 reply_msg,
+             )
+         except Exception:
+             logger.exception(
+                 "Failed to report a failure for session %r; the original "
+                 "error is logged above.",
+-                session_id,
++                ctx.session_id,
+             )
+ 
+         await self._notify_leader_of_failure(
+-            user_id,
++            ctx.user_id,
+             team_ctx,
+-            worker_name or agent_id,
++            worker_name or ctx.agent_id,
+             ReplyFinishedReason.ERROR,
+             _classify_setup_error(error).message,
+         )
+@@ -1001,9 +1008,7 @@ class ChatService:
+                 # so publishing them unserialised would drop a "reply failed"
+                 # into the middle of an answer another run is streaming.
+                 await self._report_failure(
+-                    user_id,
+-                    session_id,
+-                    agent_id,
++                    _FailureContext(user_id, session_id, agent_id),
+                     e,
+                     team_ctx,
+                     worker_name,
+@@ -1190,9 +1195,7 @@ class ChatService:
+                             # Failed before REPLY_START: nothing to close, so a
+                             # fresh reply carries the failure instead.
+                             await self._report_failure(
+-                                user_id,
+-                                session_id,
+-                                agent_id,
++                                _FailureContext(user_id, session_id, agent_id),
+                                 e,
+                                 team_ctx,
+                                 worker_name,

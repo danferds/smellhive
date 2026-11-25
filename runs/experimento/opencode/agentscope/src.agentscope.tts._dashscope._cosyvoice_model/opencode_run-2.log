@@ -1,0 +1,29 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/tts/_dashscope/_cosyvoice_model.py[90m [offset=250, limit=20][0m
+[0m→ [0mRead src/agentscope/tts/_dashscope/_cosyvoice_model.py[90m [offset=220, limit=50][0m
+[0m✱ [0mGrep "import logging|logger"[90m 4 matches[0m
+[0m
+[0m← [0mEdit src/agentscope/tts/_dashscope/_cosyvoice_model.py
+Index: /tmp/py-smell-oeuap03h/worktree/src/agentscope/tts/_dashscope/_cosyvoice_model.py
+===================================================================
+--- /tmp/py-smell-oeuap03h/worktree/src/agentscope/tts/_dashscope/_cosyvoice_model.py
++++ /tmp/py-smell-oeuap03h/worktree/src/agentscope/tts/_dashscope/_cosyvoice_model.py
+@@ -255,8 +255,12 @@
+ 
+ try:
+     self._synthesizer.streaming_call(text_to_send)
+ except Exception:
++    logger.warning(
++        "Failed to push text to CosyVoice synthesizer.",
++        exc_info=True,
++    )
+     return TTSResponse(content=None)
+ 
+ return self._callback.get_audio_response(block=False)
+ 
+
+[0m
+[0m→ [0mRead src/agentscope/tts/_dashscope/_cosyvoice_model.py[90m [offset=256, limit=10][0m
+The empty `except` block at line 258 was replaced with a `logger.warning()` call that logs the exception via `exc_info=True` before returning the fallback `TTSResponse`. This preserves behavior (still returns the same fallback on failure) while eliminating the silent exception swallowing.

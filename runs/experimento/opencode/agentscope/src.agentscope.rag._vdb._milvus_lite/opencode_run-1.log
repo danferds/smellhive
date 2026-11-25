@@ -1,0 +1,65 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/rag/_vdb/_milvus_lite.py[90m [offset=255, limit=20][0m
+[0m
+[0m$ [0mgit diff HEAD~1 -- src/agentscope/rag/_vdb/_milvus_lite.py 2>/dev/null || echo "No previous commit diff available"
+(no output)
+[0m
+[0m$ [0mgit log --oneline -5 -- src/agentscope/rag/_vdb/_milvus_lite.py
+284a7bff feat(rag): add chunk browsing, raw document preview and enriched knowledge base listing (#2372)
+07f73ffd chore(version): bump version to 2.0.5 and reorganize optional dependencies (#2157)
+0fe332b2 fix(rag): adapt MilvusLiteStore to milvus-lite 3.1.0 COSINE distance semantics (#2089)
+90019025 feat(agent): support agent interruption with graceful context and tool state handling (#1995)
+e2870737 feat(rag): add Milvus Lite vector store (#1969)
+[0m
+[0m$ [0mgit show e2870737:src/agentscope/rag/_vdb/_milvus_lite.py | grep -A 10 "async def delete"
+async def delete_collection(self, name: str) -> None:
+        """Delete a collection and all its data."""
+        await asyncio.to_thread(
+            self.get_client().drop_collection,
+            collection_name=name,
+        )
+
+    async def has_collection(self, name: str) -> bool:
+        """Check whether a collection exists."""
+        return await asyncio.to_thread(
+            self.get_client().has_collection,
+--
+    async def delete(
+        self,
+        collection: str,
+        document_id: str,
+    ) -> None:
+        """Delete all records belonging to one source document."""
+        await asyncio.to_thread(
+            self.get_client().delete,
+            collection_name=collection,
+            filter=self._build_document_filter(document_id),
+        )
+[0m
+The issue is that the logical statement (when joined) is 128 chars. I'll extract the filter into a local variable to break it up.
+[0m← [0mEdit src/agentscope/rag/_vdb/_milvus_lite.py
+Index: /tmp/py-smell-rit38aor/worktree/src/agentscope/rag/_vdb/_milvus_lite.py
+===================================================================
+--- /tmp/py-smell-rit38aor/worktree/src/agentscope/rag/_vdb/_milvus_lite.py
++++ /tmp/py-smell-rit38aor/worktree/src/agentscope/rag/_vdb/_milvus_lite.py
+@@ -261,12 +261,13 @@
+     collection: str,
+     document_id: str,
+ ) -> None:
+     """Delete all records belonging to one source document."""
++    doc_filter = self._build_document_filter(document_id)
+     await asyncio.to_thread(
+         self.get_client().delete,
+         collection_name=collection,
+-        filter=self._build_document_filter(document_id),
++        filter=doc_filter,
+     )
+ 
+ # ------------------------------------------------------------------
+ # Search
+
+[0m
+[0m→ [0mRead src/agentscope/rag/_vdb/_milvus_lite.py[90m [limit=12, offset=259][0m
+Done. Extracted `self._build_document_filter(document_id)` into a local variable `doc_filter` on line 265, keeping all physical lines well under 100 characters.

@@ -1,0 +1,405 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/app/storage/_sql/_storage.py[90m [offset=1985, limit=30][0m
+[0m→ [0mRead src/agentscope/app/storage/_sql/_storage.py[90m [offset=1850, limit=30][0m
+[0m→ [0mRead src/agentscope/app/storage/_sql/_storage.py[90m [offset=680, limit=20][0m
+Let me find all references to these identifiers across the codebase.
+[0m✱ [0mGrep "_generate_credential_name"[90m in . · 5 matches[0m
+[0m✱ [0mGrep "update_knowledge_document_status"[90m in . · 14 matches[0m
+[0m✱ [0mGrep "list_knowledge_documents_with_expired_lease"[90m in . · 6 matches[0m
+[0m→ [0mRead tests/index_worker_lease_test.py[90m [offset=54, limit=15][0m
+[0m→ [0mRead tests/storage_sql_test.py[90m [offset=775, limit=25][0m
+[0m→ [0mRead tests/storage_sql_test.py[90m [offset=640, limit=40][0m
+[0m→ [0mRead src/agentscope/app/_service/_index_worker.py[90m [offset=388, limit=70][0m
+[0m→ [0mRead src/agentscope/app/_service/_index_sweeper.py[90m [offset=120, limit=15][0m
+[0m→ [0mRead src/agentscope/app/storage/_base.py[90m [offset=1218, limit=30][0m
+[0m→ [0mRead src/agentscope/app/storage/_base.py[90m [offset=1070, limit=30][0m
+[0m→ [0mRead src/agentscope/app/storage/_sql/_tables.py[90m [offset=230, limit=10][0m
+[0m→ [0mRead src/agentscope/app/storage/_redis_storage.py[90m [offset=2080, limit=30][0m
+[0m→ [0mRead src/agentscope/app/storage/_redis_storage.py[90m [offset=2248, limit=30][0m
+[0m→ [0mRead src/agentscope/app/_service/_index_worker.py[90m [limit=10, offset=588][0m
+[0m→ [0mRead src/agentscope/app/storage/_base.py[90m [limit=10, offset=988][0m
+[0m
+[0m# [0mTodos
+[ ] Fix long message chain in _generate_credential_name (line 684)
+[ ] Rename update_knowledge_document_status → update_doc_status across codebase
+[ ] Rename list_knowledge_documents_with_expired_lease → list_expired_lease_docs across codebase
+[0m
+[0m# [0mTodos
+[•] Fix long message chain in _generate_credential_name (line 684)
+[ ] Rename update_knowledge_document_status → update_doc_status across codebase
+[ ] Rename list_knowledge_documents_with_expired_lease → list_expired_lease_docs across codebase
+[0m
+[0m← [0mEdit src/agentscope/app/storage/_sql/_storage.py
+Index: /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_sql/_storage.py
+===================================================================
+--- /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_sql/_storage.py
++++ /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_sql/_storage.py
+@@ -680,11 +680,10 @@
+ credential type (``"OpenAI"``, ``"OpenAI (2)"`` …) so the
+ service layer does not have to.
+ """
+ cred_type = getattr(credential_data, "type", "")
+-base_name = (
+-    cred_type.removesuffix("_credential").replace("_", " ").title()
+-)
++name = cred_type.removesuffix("_credential")
++base_name = name.replace("_", " ").title()
+ if not base_name:
+     base_name = "Credential"
+ 
+ existing = await self.list_credentials(user_id)
+
+[0m
+[0m# [0mTodos
+[✓] Fix long message chain in _generate_credential_name (line 684)
+[•] Rename update_knowledge_document_status → update_doc_status across codebase
+[ ] Rename list_knowledge_documents_with_expired_lease → list_expired_lease_docs across codebase
+[0m
+[0m← [0mEdit src/agentscope/app/storage/_base.py
+Index: /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_base.py
+===================================================================
+--- /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_base.py
++++ /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_base.py
+@@ -989,9 +989,9 @@
+ 
+     Used by the upload endpoint to register a freshly arrived
+     document (``status='pending'``) and by other code paths that
+     need to overwrite the full record.  Phase transitions during
+-    indexing should go through :meth:`update_knowledge_document_status`
++    indexing should go through :meth:`update_doc_status`
+     instead, which is cheaper and atomic w.r.t. the lease fields.
+ 
+     Args:
+         user_id (`str`):
+@@ -1072,9 +1072,9 @@
+             ``False`` if not found.
+     """
+ 
+ @abstractmethod
+-async def update_knowledge_document_status(
++async def update_doc_status(
+     self,
+     user_id: str,
+     knowledge_base_id: str,
+     document_id: str,
+
+[0m
+[0m← [0mEdit src/agentscope/app/storage/_sql/_storage.py
+Index: /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_sql/_storage.py
+===================================================================
+--- /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_sql/_storage.py
++++ /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_sql/_storage.py
+@@ -1851,9 +1851,9 @@
+         )
+         await sess.commit()
+     return result.rowcount > 0
+ 
+-async def update_knowledge_document_status(
++async def update_doc_status(
+     self,
+     user_id: str,
+     knowledge_base_id: str,
+     document_id: str,
+
+[0m
+[0m← [0mEdit src/agentscope/app/_service/_index_worker.py
+Index: /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/_service/_index_worker.py
+===================================================================
+--- /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/_service/_index_worker.py
++++ /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/_service/_index_worker.py
+@@ -389,9 +389,9 @@
+         f"No parser registered for media type {media_type!r}.",
+     )
+ 
+ # ---- parsing ----
+-await self._storage.update_knowledge_document_status(
++await self._storage.update_doc_status(
+     user_id,
+     knowledge_base_id,
+     document_id,
+     "parsing",
+@@ -399,18 +399,18 @@
+ file_bytes = await self._read_blob(data.blob_uri)
+ sections = await self._parse(parser, file_bytes, data.filename)
+ 
+ # ---- chunking ----
+-await self._storage.update_knowledge_document_status(
++await self._storage.update_doc_status(
+     user_id,
+     knowledge_base_id,
+     document_id,
+     "chunking",
+ )
+ chunks = await chunker.chunk(sections)
+ 
+ # ---- indexing ----
+-await self._storage.update_knowledge_document_status(
++await self._storage.update_doc_status(
+     user_id,
+     knowledge_base_id,
+     document_id,
+     "indexing",
+@@ -442,9 +442,9 @@
+     },
+ )
+ 
+ # ---- ready ----
+-await self._storage.update_knowledge_document_status(
++await self._storage.update_doc_status(
+     user_id,
+     knowledge_base_id,
+     document_id,
+     "ready",
+@@ -588,9 +588,9 @@
+     exc_info=exc,
+ )
+ message = _sanitise_error(exc)
+ try:
+-    await self._storage.update_knowledge_document_status(
++    await self._storage.update_doc_status(
+         user_id,
+         knowledge_base_id,
+         document_id,
+         "error",
+
+[0m
+[0m← [0mEdit tests/index_worker_lease_test.py
+Index: /tmp/py-smell-2awytzlj/worktree/tests/index_worker_lease_test.py
+===================================================================
+--- /tmp/py-smell-2awytzlj/worktree/tests/index_worker_lease_test.py
++++ /tmp/py-smell-2awytzlj/worktree/tests/index_worker_lease_test.py
+@@ -54,9 +54,9 @@
+ ) -> None:
+     """Record the release call so tests can assert it ran."""
+     self.released.append(kwargs)
+ 
+-async def update_knowledge_document_status(
++async def update_doc_status(
+     self,
+     user_id: str,
+     knowledge_base_id: str,
+     document_id: str,
+
+[0m
+[0m← [0mEdit tests/storage_sql_test.py
+Index: /tmp/py-smell-2awytzlj/worktree/tests/storage_sql_test.py
+===================================================================
+--- /tmp/py-smell-2awytzlj/worktree/tests/storage_sql_test.py
++++ /tmp/py-smell-2awytzlj/worktree/tests/storage_sql_test.py
+@@ -638,16 +638,16 @@
+     with self.assertRaises(IntegrityError):
+         await self.storage.upsert_knowledge_document("user-1", orphan)
+ 
+ async def test_document_status_and_lease_cas(self) -> None:
+-    """``update_knowledge_document_status`` + lease CAS semantics."""
++    """``update_doc_status`` + lease CAS semantics."""
+     kb = _kb_record("user-1")
+     await self.storage.upsert_knowledge_base("user-1", kb)
+     doc = _kd_record("user-1", kb.id)
+     await self.storage.upsert_knowledge_document("user-1", doc)
+ 
+     # Status transition + error/chunk_count payload update
+-    await self.storage.update_knowledge_document_status(
++    await self.storage.update_doc_status(
+         "user-1",
+         kb.id,
+         doc.id,
+         "error",
+@@ -662,9 +662,9 @@
+     self.assertEqual(fetched.status, "error")
+     self.assertEqual(fetched.data.error, "boom")
+ 
+     # Reset to pending for the lease dance.
+-    await self.storage.update_knowledge_document_status(
++    await self.storage.update_doc_status(
+         "user-1",
+         kb.id,
+         doc.id,
+         "pending",
+@@ -775,9 +775,9 @@
+         "worker-B",
+         timedelta(seconds=1),
+         now - timedelta(hours=1),
+     )
+-    await self.storage.update_knowledge_document_status(
++    await self.storage.update_doc_status(
+         "user-1",
+         kb.id,
+         d3.id,
+         "ready",
+
+[0m
+[0m← [0mEdit src/agentscope/app/storage/_redis_storage.py
+Index: /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_redis_storage.py
+===================================================================
+--- /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_redis_storage.py
++++ /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_redis_storage.py
+@@ -2082,9 +2082,9 @@
+         ),
+     )
+     return deleted > 0
+ 
+-async def update_knowledge_document_status(
++async def update_doc_status(
+     self,
+     user_id: str,
+     knowledge_base_id: str,
+     document_id: str,
+
+[0m
+[0m# [0mTodos
+[✓] Fix long message chain in _generate_credential_name (line 684)
+[✓] Rename update_knowledge_document_status → update_doc_status across codebase
+[•] Rename list_knowledge_documents_with_expired_lease → list_expired_lease_docs across codebase
+[0m
+[0m← [0mEdit src/agentscope/app/_service/_index_sweeper.py
+Index: /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/_service/_index_sweeper.py
+===================================================================
+--- /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/_service/_index_sweeper.py
++++ /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/_service/_index_sweeper.py
+@@ -121,9 +121,9 @@
+ pending_threshold = now - self._pending_grace
+ 
+ seen: set[str] = set()
+ stuck = (
+-    await self._storage.list_knowledge_documents_with_expired_lease(
++    await self._storage.list_expired_lease_docs(
+         now=now,
+     )
+ )
+ orphans = await self._storage.list_knowledge_documents_pending_since(
+
+[0m
+[0m← [0mEdit src/agentscope/app/storage/_base.py
+Index: /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_base.py
+===================================================================
+--- /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_base.py
++++ /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_base.py
+@@ -1219,9 +1219,9 @@
+             record's current holder.
+     """
+ 
+ @abstractmethod
+-async def list_knowledge_documents_with_expired_lease(
++async def list_expired_lease_docs(
+     self,
+     now: datetime | None = None,
+ ) -> list[KnowledgeDocumentRecord]:
+     """Return non-terminal documents whose lease has expired.
+
+[0m
+[0m← [0mEdit src/agentscope/app/storage/_redis_storage.py
+Index: /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_redis_storage.py
+===================================================================
+--- /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_redis_storage.py
++++ /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_redis_storage.py
+@@ -2249,9 +2249,9 @@
+                 return
+             except _watch_error():
+                 continue
+ 
+-async def list_knowledge_documents_with_expired_lease(
++async def list_expired_lease_docs(
+     self,
+     now: datetime | None = None,
+ ) -> list[KnowledgeDocumentRecord]:
+     """Return non-terminal documents whose lease has expired.
+
+[0m
+[0m← [0mEdit src/agentscope/app/storage/_sql/_tables.py
+Index: /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_sql/_tables.py
+===================================================================
+--- /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_sql/_tables.py
++++ /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_sql/_tables.py
+@@ -230,9 +230,9 @@
+ class KnowledgeDocumentRow(_JsonRecordMixin):
+     """One row per :class:`KnowledgeDocumentRecord`.
+ 
+     Promotes every lifecycle / sweeper field to a dedicated column so
+-    :meth:`AsyncSQLAlchemyStorage.list_knowledge_documents_with_expired_lease`
++    :meth:`AsyncSQLAlchemyStorage.list_expired_lease_docs`
+     can filter without deserialising :attr:`payload`. The composite
+     ``(status, lease_expires_at)`` index serves both the expired-lease
+     sweep (``WHERE status NOT IN (…) AND lease_expires_at < :now``)
+     and the pending-orphan sweep (``WHERE status = 'pending' AND
+
+[0m
+[0m← [0mEdit tests/storage_sql_test.py
+Index: /tmp/py-smell-2awytzlj/worktree/tests/storage_sql_test.py
+===================================================================
+--- /tmp/py-smell-2awytzlj/worktree/tests/storage_sql_test.py
++++ /tmp/py-smell-2awytzlj/worktree/tests/storage_sql_test.py
+@@ -783,9 +783,9 @@
+     "ready",
+ )
+ 
+ expired = (
+-    await self.storage.list_knowledge_documents_with_expired_lease(
++    await self.storage.list_expired_lease_docs(
+         now,
+     )
+ )
+ self.assertEqual([d.id for d in expired], [d1.id])
+
+[0m
+[0m← [0mEdit src/agentscope/app/storage/_sql/_storage.py
+Index: /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_sql/_storage.py
+===================================================================
+--- /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_sql/_storage.py
++++ /tmp/py-smell-2awytzlj/worktree/src/agentscope/app/storage/_sql/_storage.py
+@@ -1985,9 +1985,9 @@
+             ),
+         )
+         await sess.commit()
+ 
+-async def list_knowledge_documents_with_expired_lease(
++async def list_expired_lease_docs(
+     self,
+     now: datetime | None = None,
+ ) -> list[KnowledgeDocumentRecord]:
+     """Documents past their lease deadline, non-terminal, held."""
+
+[0m
+Let me verify the changes are correct and run the tests.
+[0m$ [0mcd /tmp/py-smell-2awytzlj/worktree && grep -rn "update_knowledge_document_status\|list_knowledge_documents_with_expired_lease" --include="*.py" .
+(no output)
+[0m
+[0m$ [0mcd /tmp/py-smell-2awytzlj/worktree && python -m pytest tests/storage_sql_test.py::StorageSQLTest::test_document_status_and_lease_cas -x -q 2>&1 | tail -20
+==================================== ERRORS ====================================
+__________________ ERROR collecting tests/storage_sql_test.py __________________
+ImportError while importing test module '/tmp/py-smell-2awytzlj/worktree/tests/storage_sql_test.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/storage_sql_test.py:19: in <module>
+    from sqlalchemy.dialects import mysql
+E   ModuleNotFoundError: No module named 'sqlalchemy'
+=========================== short test summary info ============================
+ERROR tests/storage_sql_test.py
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 error in 0.12s
+ERROR: found no collectors for /tmp/py-smell-2awytzlj/worktree/tests/storage_sql_test.py::StorageSQLTest::test_document_status_and_lease_cas
+[0m
+The grep shows zero remaining references to the old identifiers — all renames were applied. The test failure is just a missing `sqlalchemy` dependency in the environment, unrelated to the changes.
+
+Let me do a final verification of the modified lines:
+[0m→ [0mRead src/agentscope/app/storage/_sql/_storage.py[90m [limit=10, offset=1852][0m
+[0m→ [0mRead src/agentscope/app/storage/_sql/_storage.py[90m [limit=10, offset=1986][0m
+[0m→ [0mRead src/agentscope/app/storage/_sql/_storage.py[90m [limit=10, offset=680][0m
+[0m
+[0m# [0mTodos
+[✓] Fix long message chain in _generate_credential_name (line 684)
+[✓] Rename update_knowledge_document_status → update_doc_status across codebase
+[✓] Rename list_knowledge_documents_with_expired_lease → list_expired_lease_docs across codebase
+[0m
+All three code smells have been resolved:
+
+1. **Long message chain** (`_storage.py:684`) — broke the 4-chain `cred_type.removesuffix(...).replace(...).title()` into two separate lines with an intermediate variable `name`.
+
+2. **Long identifier `update_knowledge_document_status`** (34 chars) — renamed to `update_doc_status` (16 chars) across all 6 files (abstract base, both storage impls, the worker service, and both test files).
+
+3. **Long identifier `list_knowledge_documents_with_expired_lease`** (43 chars) — renamed to `list_expired_lease_docs` (22 chars) across all 6 files (abstract base, both storage impls, the sweeper service, the table docstring, and the test file).

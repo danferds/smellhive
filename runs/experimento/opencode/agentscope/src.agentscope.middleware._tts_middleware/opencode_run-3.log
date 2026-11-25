@@ -1,0 +1,31 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/middleware/_tts_middleware.py
+[0m
+[0m← [0mEdit src/agentscope/middleware/_tts_middleware.py
+Index: /tmp/py-smell-9zprdgqc/worktree/src/agentscope/middleware/_tts_middleware.py
+===================================================================
+--- /tmp/py-smell-9zprdgqc/worktree/src/agentscope/middleware/_tts_middleware.py
++++ /tmp/py-smell-9zprdgqc/worktree/src/agentscope/middleware/_tts_middleware.py
+@@ -156,10 +156,13 @@
+ """Emit one TTSResponse chunk as ``DATA_BLOCK_START`` (if needed)
+ followed by ``DATA_BLOCK_DELTA``."""
+ if tts_res is None or tts_res.content is None:
+     return
+-media_type = tts_res.content.source.media_type
+-data = tts_res.content.source.data
++source = tts_res.content.source
++if source is None:
++    return
++media_type = source.media_type
++data = source.data
+ if not data:
+     return
+ 
+ if audio_block_id is None:
+
+[0m
+Let me verify the result:
+[0m→ [0mRead src/agentscope/middleware/_tts_middleware.py[90m [offset=149, limit=35][0m
+Fixed. The long message chain `tts_res.content.source.media_type` / `tts_res.content.source.data` (4 attributes each) is now broken down by extracting `source = tts_res.content.source` as a local variable, with a `None` guard added for safety. The max chain depth is now 2.

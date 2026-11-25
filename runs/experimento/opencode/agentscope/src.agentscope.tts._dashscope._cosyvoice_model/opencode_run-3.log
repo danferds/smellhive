@@ -1,0 +1,29 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/tts/_dashscope/_cosyvoice_model.py
+The catch block at line 258 catches all exceptions silently. I'll add logging to make it non-empty, consistent with the pattern used elsewhere in the file.
+[0m
+[0m← [0mEdit src/agentscope/tts/_dashscope/_cosyvoice_model.py
+Index: /tmp/py-smell-1h9zj1xv/worktree/src/agentscope/tts/_dashscope/_cosyvoice_model.py
+===================================================================
+--- /tmp/py-smell-1h9zj1xv/worktree/src/agentscope/tts/_dashscope/_cosyvoice_model.py
++++ /tmp/py-smell-1h9zj1xv/worktree/src/agentscope/tts/_dashscope/_cosyvoice_model.py
+@@ -254,9 +254,13 @@
+     self._cold_start_done = True
+ 
+ try:
+     self._synthesizer.streaming_call(text_to_send)
+-except Exception:
++except Exception as e:
++    logger.warning(
++        "CosyVoice TTS streaming_call error: %s",
++        e,
++    )
+     return TTSResponse(content=None)
+ 
+ return self._callback.get_audio_response(block=False)
+ 
+
+[0m
+The empty `except` block now logs the exception via `logger.warning`, matching the pattern used elsewhere in the file (e.g., lines 325-331, 348-355).

@@ -1,0 +1,291 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/app/_service/_knowledge_base.py
+[0m
+[0m# [0mTodos
+[ ] Refactor __init__ to reduce parameter count (6 -> 5 or fewer)
+[ ] Extract magic number 20 on line 741 to a named constant
+[ ] Verify the changes preserve behavior
+[0m
+[0m✱ [0mGrep "KnowledgeBaseService\("[90m 1 match[0m
+[0m→ [0mRead src/agentscope/app/_lifespan.py[90m [offset=225, limit=20][0m
+[0m
+[0m# [0mTodos
+[•] Refactor __init__ to reduce parameter count (6 -> 5 or fewer)
+[ ] Extract magic number 20 on line 741 to a named constant
+[ ] Verify the changes preserve behavior
+[0m
+I'll create a config dataclass to bundle the mandatory dependencies and extract the magic number to a constant.
+[0m← [0mEdit src/agentscope/app/_service/_knowledge_base.py
+Index: /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/_knowledge_base.py
+===================================================================
+--- /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/_knowledge_base.py
++++ /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/_knowledge_base.py
+@@ -18,8 +18,9 @@
+ mode.
+ """
+ import uuid
+ from collections import Counter
++from dataclasses import dataclass
+ from typing import IO, TYPE_CHECKING, AsyncIterator
+ 
+ from fastapi import HTTPException, status
+ from pydantic import ValidationError
+
+[0m
+Now I'll add the config dataclass and the `_STREAM_CHUNK_SIZE` constant before the class definition:
+[0m← [0mEdit src/agentscope/app/_service/_knowledge_base.py
+Index: /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/_knowledge_base.py
+===================================================================
+--- /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/_knowledge_base.py
++++ /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/_knowledge_base.py
+@@ -55,8 +55,26 @@
+     )
+     from ...rag import ChunkerBase, VectorSearchResult
+ 
+ 
++_STREAM_CHUNK_SIZE: int = 1 << 20
++
++
++@dataclass
++class KnowledgeBaseServiceConfig:
++    """Configuration container for :class:`KnowledgeBaseService`.
++
++    Bundles the five mandatory dependencies so the constructor
++    signature stays under the parameter-count threshold.
++    """
++
++    storage: "StorageBase"
++    knowledge_base_manager: "KnowledgeBaseManagerBase"
++    blob_store: "BlobStoreBase"
++    message_bus: "MessageBus"
++    resource_access_service: "ResourceAccessService"
++
++
+ class KnowledgeBaseService:
+     """HTTP service for knowledge bases.
+ 
+     Owns the document lifecycle in service mode: register on upload,
+
+[0m
+Now refactor `__init__` to accept the config object and use the named constant in `stream_document_content`:
+[0m← [0mEdit src/agentscope/app/_service/_knowledge_base.py
+Index: /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/_knowledge_base.py
+===================================================================
+--- /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/_knowledge_base.py
++++ /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/_knowledge_base.py
+@@ -86,49 +86,28 @@
+ """
+ 
+ def __init__(
+     self,
+-    storage: "StorageBase",
+-    knowledge_base_manager: "KnowledgeBaseManagerBase",
+-    blob_store: "BlobStoreBase",
+-    message_bus: "MessageBus",
+-    resource_access_service: "ResourceAccessService",
++    config: KnowledgeBaseServiceConfig,
+     chunkers: "list[type[ChunkerBase]] | None" = None,
+ ) -> None:
+     """Initialize the service.
+ 
+     Args:
+-        storage (`StorageBase`):
+-            The application storage backend; documents are
+-            persisted here, not inside the vector store.
+-        knowledge_base_manager (`KnowledgeBaseManagerBase`):
+-            Resolves the :class:`KnowledgeBase` runtime used to clear
+-            vector store records on document deletion.
+-        blob_store (`BlobStoreBase`):
+-            Owns the bytes from upload until the worker is done.
+-            The service writes on upload and deletes on document
+-            removal.
+-        message_bus (`MessageBus`):
+-            Application message bus.  The service publishes one
+-            index-task entry per uploaded document via
+-            :func:`~agentscope.app._bus_ops.enqueue_index_task`;
+-            a co-located or out-of-process
+-            :class:`IndexTaskConsumer` drains and processes them.
+-        resource_access_service (`ResourceAccessService`):
+-            Cross-owner access resolver. Every KB lookup (read
+-            *and* mutation) goes through it so shared knowledge
+-            bases work end-to-end: readers see documents +
+-            search hits, editors can also upload / delete.
++        config (`KnowledgeBaseServiceConfig`):
++            Container bundling the five mandatory dependencies:
++            storage, knowledge base manager, blob store, message
++            bus, and resource access service.
+         chunkers (`list[type[ChunkerBase]] | None`, optional):
+             The chunker classes users can choose from when creating
+             a knowledge base; used to validate ``chunker_config``.
+             Defaults to ``[ApproxTokenChunker]``.
+     """
+-    self._storage = storage
+-    self._manager = knowledge_base_manager
+-    self._blob_store = blob_store
+-    self._bus = message_bus
+-    self._access = resource_access_service
++    self._storage = config.storage
++    self._manager = config.knowledge_base_manager
++    self._blob_store = config.blob_store
++    self._bus = config.message_bus
++    self._access = config.resource_access_service
+     self._chunkers_by_type = {
+         cls.chunker_type: cls for cls in (chunkers or [ApproxTokenChunker])
+     }
+ 
+
+[0m
+[0m← [0mEdit src/agentscope/app/_service/_knowledge_base.py
+Index: /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/_knowledge_base.py
+===================================================================
+--- /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/_knowledge_base.py
++++ /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/_knowledge_base.py
+@@ -735,9 +735,9 @@
+ 
+ async def _iter_content() -> AsyncIterator[bytes]:
+     async with self._blob_store.open(blob_uri) as fp:
+         while True:
+-            data = await fp.read(1 << 20)
++            data = await fp.read(_STREAM_CHUNK_SIZE)
+             if not data:
+                 break
+             yield data
+ 
+
+[0m
+Now update the caller in `_lifespan.py`:
+[0m← [0mEdit src/agentscope/app/_lifespan.py
+Index: /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_lifespan.py
+===================================================================
+--- /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_lifespan.py
++++ /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_lifespan.py
+@@ -230,14 +230,18 @@
+     )
+     await sweeper.start()
+     stack.push_async_callback(sweeper.stop)
+ 
++    from ._service._knowledge_base import KnowledgeBaseServiceConfig
++
+     knowledge_base_service = KnowledgeBaseService(
+-        storage=storage,
+-        knowledge_base_manager=knowledge_base_manager,
+-        blob_store=blob_store,
+-        message_bus=message_bus,
+-        resource_access_service=resource_access_service,
++        KnowledgeBaseServiceConfig(
++            storage=storage,
++            knowledge_base_manager=knowledge_base_manager,
++            blob_store=blob_store,
++            message_bus=message_bus,
++            resource_access_service=resource_access_service,
++        ),
+         chunkers=app.state.knowledge_chunkers,
+     )
+ 
+ app.state.knowledge_base_service = knowledge_base_service
+
+[0m
+[0m→ [0mRead src/agentscope/app/_lifespan.py[90m [limit=40, offset=1][0m
+[0m✱ [0mGrep "KnowledgeBaseServiceConfig"[90m in src/agentscope/app/_service · 3 matches[0m
+[0m→ [0mRead src/agentscope/app/_service/__init__.py
+[0m
+[0m← [0mEdit src/agentscope/app/_service/__init__.py
+Index: /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/__init__.py
+===================================================================
+--- /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/__init__.py
++++ /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/__init__.py
+@@ -12,9 +12,9 @@
+ from ._embedding import get_embedding_model
+ from ._index_sweeper import IndexSweeper
+ from ._index_task_consumer import IndexTaskConsumer
+ from ._index_worker import IndexWorker
+-from ._knowledge_base import KnowledgeBaseService
++from ._knowledge_base import KnowledgeBaseService, KnowledgeBaseServiceConfig
+ from ._mcp_render import MCPRenderError, render_mcp
+ from ._model import get_model
+ from ._tts_model import get_tts_model
+ from ._session import SessionService, SessionStatus
+
+[0m
+[0m← [0mEdit src/agentscope/app/_lifespan.py
+Index: /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_lifespan.py
+===================================================================
+--- /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_lifespan.py
++++ /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_lifespan.py
+@@ -18,8 +18,9 @@
+     IndexSweeper,
+     IndexTaskConsumer,
+     IndexWorker,
+     KnowledgeBaseService,
++    KnowledgeBaseServiceConfig,
+     ResourceAccessService,
+     SessionService,
+     WorkspaceService,
+ )
+
+[0m
+[0m← [0mEdit src/agentscope/app/_service/__init__.py
+Index: /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/__init__.py
+===================================================================
+--- /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/__init__.py
++++ /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_service/__init__.py
+@@ -33,8 +33,9 @@
+ "IndexSweeper",
+ "IndexTaskConsumer",
+ "IndexWorker",
+ "KnowledgeBaseService",
++"KnowledgeBaseServiceConfig",
+ "KnowledgeBaseStatusCounts",
+ "KnowledgeBaseView",
+ "MCPRenderError",
+ "ResourceAccessService",
+
+[0m
+Now let me verify the changes look correct:
+[0m→ [0mRead src/agentscope/app/_lifespan.py[90m [offset=220, limit=30][0m
+[0m→ [0mRead src/agentscope/app/_service/_knowledge_base.py[90m [limit=100][0m
+I see there's a duplicate inline import. Let me remove it since `KnowledgeBaseServiceConfig` is now exported from `._service`:
+[0m
+[0m← [0mEdit src/agentscope/app/_lifespan.py
+Index: /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_lifespan.py
+===================================================================
+--- /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_lifespan.py
++++ /tmp/py-smell-tn88c_j3/worktree/src/agentscope/app/_lifespan.py
+@@ -231,10 +231,8 @@
+ )
+ await sweeper.start()
+ stack.push_async_callback(sweeper.stop)
+ 
+-from ._service._knowledge_base import KnowledgeBaseServiceConfig
+-
+ knowledge_base_service = KnowledgeBaseService(
+     KnowledgeBaseServiceConfig(
+         storage=storage,
+         knowledge_base_manager=knowledge_base_manager,
+
+[0m
+[0m# [0mTodos
+[✓] Refactor __init__ to reduce parameter count (6 -> 5 or fewer)
+[✓] Extract magic number 20 on line 741 to a named constant
+[•] Verify the changes preserve behavior
+[0m
+Let me verify the final state of the modified files and check for any tests:
+[0m→ [0mRead src/agentscope/app/_lifespan.py[90m [offset=225, limit=30][0m
+[0m→ [0mRead src/agentscope/app/_lifespan.py[90m [offset=1, limit=30][0m
+[0m✱ [0mGlob "**/test*knowledge*base*.py"[90m 0 matches[0m
+[0m
+[0m$ [0mpython3 -m py_compile src/agentscope/app/_service/_knowledge_base.py && python3 -m py_compile src/agentscope/app/_service/__init__.py && python3 -m py_compile src/agentscope/app/_lifespan.py && echo "All files compile OK"
+All files compile OK
+[0m
+[0m# [0mTodos
+[✓] Refactor __init__ to reduce parameter count (6 -> 5 or fewer)
+[✓] Extract magic number 20 on line 741 to a named constant
+[✓] Verify the changes preserve behavior
+[0m
+Both code smells have been fixed. Here's a summary of the changes:
+
+**1. Long parameter list** (`_knowledge_base.py:69-113`): Introduced `KnowledgeBaseServiceConfig` dataclass bundling the 5 mandatory dependencies (`storage`, `knowledge_base_manager`, `blob_store`, `message_bus`, `resource_access_service`). The `__init__` now takes 2 parameters instead of 6. Updated the caller in `_lifespan.py` and re-exported the config class from `__init__.py`.
+
+**2. Magic number** (`_knowledge_base.py:741`): Extracted `1 << 20` to a module-level constant `_STREAM_CHUNK_SIZE: int = 1 << 20` at line 59, replacing the bare shift expression in `_iter_content()`.

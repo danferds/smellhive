@@ -1,0 +1,250 @@
+diff --git a/src/agentscope/middleware/_tracing/_trace.py b/src/agentscope/middleware/_tracing/_trace.py
+index 8a9ac7ef..09fb958c 100644
+--- a/src/agentscope/middleware/_tracing/_trace.py
++++ b/src/agentscope/middleware/_tracing/_trace.py
+@@ -109,6 +109,123 @@ async def _trace_async_generator_wrapper(
+             _set_span_success_status(span)
+ 
+ 
++_STOP_SENTINEL = object()
++
++
++async def _advance_with_context(
++    gen: AsyncGenerator,
++    span_context: object,
++) -> Any:
++    """Advance the generator with the span context attached."""
++    token = otel_context.attach(span_context)
++    try:
++        return await anext(gen)
++    except StopAsyncIteration:
++        return _STOP_SENTINEL
++    finally:
++        otel_context.detach(token)
++
++
++def _setup_reply_span(
++    agent: "Agent",
++    input_kwargs: dict,
++) -> tuple:
++    """Set up the reply span and return common_attrs, span, span_context."""
++    session_id = agent.state.session_id
++    common_attrs = _get_common_attributes(session_id)
++
++    tracer = _get_tracer()
++    request_attributes = _get_agent_request_attributes(
++        agent,
++        input_kwargs,
++    )
++    span_name = _get_agent_span_name(request_attributes)
++
++    span = tracer.start_span(
++        name=span_name,
++        attributes={
++            **request_attributes,
++            **common_attrs,
++        },
++    )
++    # Keep the reply span as parent for downstream spans, but do NOT hold
++    # it as the current OTel context across ``yield`` boundaries.  The
++    # context is only attached while advancing ``next_handler`` and is
++    # detached again within the same ``__anext__`` step, so the token is
++    # always detached in the context it was created in even when this
++    # async generator is closed from another asyncio task (issue #2076).
++    span_context = otel_trace.set_span_in_context(span)
++    return common_attrs, span, span_context
++
++
++def _create_external_tool_spans(
++    input_kwargs: dict,
++    common_attrs: dict,
++    span_context: object,
++) -> None:
++    """Create synthetic execute_tool spans for externally executed tools."""
++    tracer = _get_tracer()
++    event_arg = input_kwargs.get("inputs")
++    if isinstance(event_arg, ExternalExecutionResultEvent):
++        for result in event_arg.execution_results:
++            tool_attrs: dict[str, Any] = {
++                SpanAttributes.GEN_AI_OPERATION_NAME: (
++                    OperationNameValues.EXECUTE_TOOL
++                ),
++                SpanAttributes.GEN_AI_TOOL_CALL_ID: result.id,
++                SpanAttributes.GEN_AI_TOOL_NAME: result.name,
++                SpanAttributes.AGENTSCOPE_IS_EXTERNAL_EXECUTION: (True),
++                **common_attrs,
++            }
++            if result.output is not None:
++                tool_attrs[
++                    SpanAttributes.GEN_AI_TOOL_CALL_RESULT
++                ] = _serialize_to_str(result.output)
++            with tracer.start_as_current_span(
++                name=(
++                    f"{OperationNameValues.EXECUTE_TOOL}" f" {result.name}"
++                ),
++                attributes=tool_attrs,
++                context=span_context,
++            ):
++                pass
++
++
++def _close_reply_span(
++    span: "Span",
++    reply_id: Union[str, None],
++    hitl_pending: list[str],
++    external_pending: list[str],
++    has_error: bool,
++    error_exc: Union[BaseException, None],
++    last_msg: Union["Msg", None],
++) -> None:
++    """Set reply metadata and close the reply span."""
++    if reply_id:
++        span.set_attribute(
++            SpanAttributes.AGENTSCOPE_REPLY_ID,
++            reply_id,
++        )
++    if hitl_pending:
++        span.set_attribute(
++            SpanAttributes.AGENTSCOPE_HITL_PENDING_TOOLS,
++            json.dumps(hitl_pending, ensure_ascii=False),
++        )
++    if external_pending:
++        span.set_attribute(
++            SpanAttributes.AGENTSCOPE_EXTERNAL_EXECUTION_PENDING_TOOLS,  # noqa
++            json.dumps(external_pending, ensure_ascii=False),
++        )
++    if has_error and error_exc is not None:
++        _set_span_error_status(span, error_exc)
++    else:
++        if last_msg is not None:
++            span.set_attributes(
++                _get_agent_response_attributes(last_msg),
++            )
++        _set_span_success_status(span)
++
++
+ # ---------------------------------------------------------------------------
+ # TracingMiddleware
+ # ---------------------------------------------------------------------------
+@@ -145,74 +262,20 @@ class TracingMiddleware(MiddlewareBase):
+                 yield item
+             return
+ 
+-        session_id = agent.state.session_id
+-        common_attrs = _get_common_attributes(session_id)
+-
+-        tracer = _get_tracer()
+-        request_attributes = _get_agent_request_attributes(
+-            agent,
+-            input_kwargs,
+-        )
+-        span_name = _get_agent_span_name(request_attributes)
+-
+-        span = tracer.start_span(
+-            name=span_name,
+-            attributes={
+-                **request_attributes,
+-                **common_attrs,
+-            },
+-        )
+-        # Keep the reply span as parent for downstream spans, but do NOT hold
+-        # it as the current OTel context across ``yield`` boundaries.  The
+-        # context is only attached while advancing ``next_handler`` and is
+-        # detached again within the same ``__anext__`` step, so the token is
+-        # always detached in the context it was created in even when this
+-        # async generator is closed from another asyncio task (issue #2076).
+-        span_context = otel_trace.set_span_in_context(span)
++        common_attrs, span, span_context = _setup_reply_span(agent, input_kwargs)
+ 
+-        # Synthetic execute_tool spans for externally executed tools
+-        event_arg = input_kwargs.get("inputs")
+-        if isinstance(event_arg, ExternalExecutionResultEvent):
+-            for result in event_arg.execution_results:
+-                tool_attrs: dict[str, Any] = {
+-                    SpanAttributes.GEN_AI_OPERATION_NAME: (
+-                        OperationNameValues.EXECUTE_TOOL
+-                    ),
+-                    SpanAttributes.GEN_AI_TOOL_CALL_ID: result.id,
+-                    SpanAttributes.GEN_AI_TOOL_NAME: result.name,
+-                    SpanAttributes.AGENTSCOPE_IS_EXTERNAL_EXECUTION: (True),
+-                    **common_attrs,
+-                }
+-                if result.output is not None:
+-                    tool_attrs[
+-                        SpanAttributes.GEN_AI_TOOL_CALL_RESULT
+-                    ] = _serialize_to_str(result.output)
+-                with tracer.start_as_current_span(
+-                    name=(
+-                        f"{OperationNameValues.EXECUTE_TOOL}" f" {result.name}"
+-                    ),
+-                    attributes=tool_attrs,
+-                    context=span_context,
+-                ):
+-                    pass
++        _create_external_tool_spans(input_kwargs, common_attrs, span_context)
+ 
+-        has_error = False
+-        error_exc: BaseException | None = None
+-        last_msg: Msg | None = None
+-        hitl_pending: list[str] = []
+-        external_pending: list[str] = []
+-        observed_reply_id: str | None = None
++        (has_error, error_exc, last_msg,
++         hitl_pending, external_pending,
++         observed_reply_id) = (False, None, None, [], [], None)
+ 
+         gen = next_handler(**input_kwargs)
+         try:
+             while True:
+-                token = otel_context.attach(span_context)
+-                try:
+-                    item = await anext(gen)
+-                except StopAsyncIteration:
++                item = await _advance_with_context(gen, span_context)
++                if item is _STOP_SENTINEL:
+                     break
+-                finally:
+-                    otel_context.detach(token)
+ 
+                 if isinstance(item, ReplyStartEvent):
+                     observed_reply_id = item.reply_id
+@@ -224,34 +287,14 @@ class TracingMiddleware(MiddlewareBase):
+                     last_msg = item
+                 yield item
+         except BaseException as e:
+-            has_error = True
+-            error_exc = e
++            has_error, error_exc = True, e
+             raise
+         finally:
+             reply_id = observed_reply_id or agent.state.reply_id
+-            if reply_id:
+-                span.set_attribute(
+-                    SpanAttributes.AGENTSCOPE_REPLY_ID,
+-                    reply_id,
+-                )
+-            if hitl_pending:
+-                span.set_attribute(
+-                    SpanAttributes.AGENTSCOPE_HITL_PENDING_TOOLS,
+-                    json.dumps(hitl_pending, ensure_ascii=False),
+-                )
+-            if external_pending:
+-                span.set_attribute(
+-                    SpanAttributes.AGENTSCOPE_EXTERNAL_EXECUTION_PENDING_TOOLS,  # noqa
+-                    json.dumps(external_pending, ensure_ascii=False),
+-                )
+-            if has_error and error_exc is not None:
+-                _set_span_error_status(span, error_exc)
+-            else:
+-                if last_msg is not None:
+-                    span.set_attributes(
+-                        _get_agent_response_attributes(last_msg),
+-                    )
+-                _set_span_success_status(span)
++            _close_reply_span(
++                span, reply_id, hitl_pending, external_pending,
++                has_error, error_exc, last_msg,
++            )
+ 
+     # ------------------------------------------------------------------
+     # on_model_call

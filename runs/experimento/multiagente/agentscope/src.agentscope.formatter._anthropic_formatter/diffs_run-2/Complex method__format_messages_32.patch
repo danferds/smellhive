@@ -1,0 +1,551 @@
+diff --git a/src/agentscope/formatter/_anthropic_formatter.py b/src/agentscope/formatter/_anthropic_formatter.py
+index bfc88293..51b1327e 100644
+--- a/src/agentscope/formatter/_anthropic_formatter.py
++++ b/src/agentscope/formatter/_anthropic_formatter.py
+@@ -28,7 +28,316 @@ class _AnthropicFormatterBase(FormatterBase, ABC):
+     """Mixin for formatting Anthropic formatters to avoid duplication between
+     AnthropicChatFormatter and AnthropicMultiAgentFormatter."""
+ 
+-    # pylint: disable=too-many-branches
++    @staticmethod
++    def _should_flush_buffer(
++        has_tool_result: bool,
++        content_blocks: list,
++        block,
++    ) -> bool:
++        """Check whether accumulated tool_result content must be flushed
++        before a non-ToolResultBlock."""
++        return (
++            has_tool_result
++            and content_blocks
++            and not isinstance(block, ToolResultBlock)
++        )
++
++    def _handle_thinking_block(
++        self,
++        block,
++        content_blocks: list,
++    ) -> None:
++        """Format a ThinkingBlock and append it to content_blocks when
++        valid. Drops blocks without a signature."""
++        redacted_data = getattr(block, "redacted_thinking_data", None)
++        if redacted_data is not None:
++            content_blocks.append(
++                {
++                    "type": "redacted_thinking",
++                    "data": redacted_data,
++                },
++            )
++            return
++
++        signature = getattr(block, "signature", None)
++        if signature:
++            content_blocks.append(
++                {
++                    "type": "thinking",
++                    "thinking": block.thinking,
++                    "signature": signature,
++                },
++            )
++            return
++
++        logger.debug(
++            "Dropping ThinkingBlock without "
++            "signature; Anthropic requires "
++            "a valid signature.",
++        )
++
++    def _build_hint_parts(
++        self,
++        hint,
++    ) -> list[dict] | None:
++        """Build the content list from a non-string hint (a list of
++        sub-blocks). Returns the list or None if empty."""
++        hint_parts: list[dict] = []
++        for sub in hint:
++            if isinstance(sub, TextBlock):
++                hint_parts.append(
++                    {"type": "text", "text": sub.text},
++                )
++            elif isinstance(sub, DataBlock):
++                formatted_sub = self._format_anthropic_data_block(sub)
++                if formatted_sub:
++                    hint_parts.append(formatted_sub)
++        return hint_parts if hint_parts else None
++
++    def _handle_hint_block(
++        self,
++        block,
++        content_blocks: list,
++        has_tool_result: bool,
++        role: str,
++    ) -> tuple[list[dict], bool]:
++        """Handle a HintBlock: flush content_blocks if needed, then
++        append the hint message(s).
++
++        Returns (messages to append, updated has_tool_result).
++        """
++        new_messages: list[dict] = []
++
++        if content_blocks:
++            flush_role = "user" if has_tool_result else role
++            new_messages.append(
++                {"role": flush_role, "content": list(content_blocks)},
++            )
++            content_blocks.clear()
++            has_tool_result = False
++
++        if isinstance(block.hint, str):
++            new_messages.append(
++                {
++                    "role": "user",
++                    "content": [
++                        {"type": "text", "text": block.hint},
++                    ],
++                },
++            )
++        else:
++            hint_content = self._build_hint_parts(block.hint)
++            if hint_content:
++                new_messages.append(
++                    {"role": "user", "content": hint_content},
++                )
++
++        return new_messages, has_tool_result
++
++    def _format_tool_result_output_block(
++        self,
++        out_block,
++    ) -> dict | None:
++        """Format a single output block inside a ToolResultBlock.
++
++        Returns a dict to append, or None if the block should be skipped.
++        """
++        if isinstance(out_block, TextBlock):
++            # Skip empty text -- Anthropic rejects
++            # {"type": "text", "text": ""}.
++            if out_block.text:
++                return {"type": "text", "text": out_block.text}
++            return None
++
++        if isinstance(out_block, DataBlock):
++            fmt_block = self._format_anthropic_data_block(out_block)
++            if fmt_block:
++                return fmt_block
++            source = out_block.source
++            main_type = source.media_type.split("/")[0]
++            if isinstance(source, URLSource):
++                fallback = (
++                    f"[{main_type} file returned, "
++                    f"URL: {source.url}]"
++                )
++            else:
++                fallback = (
++                    f"[{main_type} file returned, "
++                    f"type: {source.media_type}]"
++                )
++            return {"type": "text", "text": fallback}
++
++        return None
++
++    def _build_tool_result_content(
++        self,
++        block,
++    ) -> list[dict]:
++        """Build the content list for a tool_result from a
++        ToolResultBlock. Returns a non-empty list."""
++        tool_result_content: list[dict] = []
++        output = block.output
++        if isinstance(output, str):
++            if output:
++                tool_result_content.append(
++                    {"type": "text", "text": output},
++                )
++        else:
++            for out_block in output:
++                result = self._format_tool_result_output_block(out_block)
++                if result:
++                    tool_result_content.append(result)
++
++        # Anthropic rejects a tool_result whose content list is
++        # empty. If every output block was an empty text (or the
++        # output was an empty string), fall back to a placeholder
++        # so the tool_result remains valid.
++        if not tool_result_content:
++            tool_result_content.append(
++                {"type": "text", "text": "(empty tool output)"},
++            )
++
++        return tool_result_content
++
++    def _handle_tool_result_block(
++        self,
++        block,
++        content_blocks: list,
++        has_tool_result: bool,
++        role: str,
++    ) -> tuple[list[dict], bool]:
++        """Handle a ToolResultBlock: flush preceding content if needed,
++        build tool_result content, and append the tool_result to
++        content_blocks.
++
++        Returns (messages to append, updated has_tool_result).
++        """
++        new_messages: list[dict] = []
++
++        # Only flush when we have non-tool-result content
++        # (i.e. the preceding assistant turn). Once
++        # `has_tool_result` is True we are already accumulating
++        # tool_results into the current user message, so we must
++        # NOT flush on each additional ToolResultBlock -- doing so
++        # would split parallel results into separate user messages
++        # which strict endpoints (e.g. DeepSeek) reject with 400.
++        if content_blocks and not has_tool_result:
++            new_messages.append(
++                {"role": role, "content": list(content_blocks)},
++            )
++            content_blocks.clear()
++
++        tool_result_content = self._build_tool_result_content(block)
++        content_blocks.append(
++            {
++                "type": "tool_result",
++                "tool_use_id": block.id,
++                "content": tool_result_content,
++            },
++        )
++        # Anthropic requires tool_result to be in a "user" message.
++        return new_messages, True
++
++    def _dispatch_group1(
++        self,
++        block,
++        content_blocks: list,
++    ) -> bool:
++        """Handle TextBlock and DataBlock. Returns True if the block
++        was handled by this group."""
++        if isinstance(block, TextBlock):
++            # Anthropic rejects empty text blocks with a 400
++            # ("text blocks must be non-empty"). Empty TextBlocks
++            # occur after a tool-call-only assistant turn whose
++            # streamed text is empty, so drop them here.
++            if block.text:
++                content_blocks.append(
++                    {"type": "text", "text": block.text},
++                )
++            return True
++
++        if isinstance(block, DataBlock):
++            formatted_block = self._format_anthropic_data_block(block)
++            if formatted_block:
++                content_blocks.append(formatted_block)
++            return True
++
++        return False
++
++    def _dispatch_group2(
++        self,
++        block,
++        content_blocks: list,
++        has_tool_result: bool,
++        role: str,
++    ) -> tuple[list[dict], bool]:
++        """Handle ToolCallBlock and ThinkingBlock, then fall through
++        to group3 for HintBlock, ToolResultBlock and unknown blocks.
++
++        Returns (messages to append, updated has_tool_result).
++        """
++        if isinstance(block, ToolCallBlock):
++            content_blocks.append(
++                {
++                    "type": "tool_use",
++                    "id": block.id,
++                    "name": block.name,
++                    # Anthropic API expects input as a dict, not a
++                    # JSON string. Use the repair helper so a
++                    # truncated input (from interrupted streaming or
++                    # context compression) degrades to {} instead of
++                    # raising JSONDecodeError.
++                    "input": _json_loads_with_repair(
++                        block.input or "{}",
++                    ),
++                },
++            )
++            return [], has_tool_result
++
++        if isinstance(block, ThinkingBlock):
++            self._handle_thinking_block(block, content_blocks)
++            return [], has_tool_result
++
++        return self._dispatch_group3(
++            block,
++            content_blocks,
++            has_tool_result,
++            role,
++        )
++
++    def _dispatch_group3(
++        self,
++        block,
++        content_blocks: list,
++        has_tool_result: bool,
++        role: str,
++    ) -> tuple[list[dict], bool]:
++        """Handle HintBlock, ToolResultBlock and unknown blocks.
++
++        Returns (messages to append, updated has_tool_result).
++        """
++        if isinstance(block, HintBlock):
++            return self._handle_hint_block(
++                block,
++                content_blocks,
++                has_tool_result,
++                role,
++            )
++
++        if isinstance(block, ToolResultBlock):
++            return self._handle_tool_result_block(
++                block,
++                content_blocks,
++                has_tool_result,
++                role,
++            )
++
++        logger.warning(
++            "Unsupported block type %s in the message, skipped.",
++            type(block),
++        )
++        return [], has_tool_result
++
+     async def _format_messages(
+         self,
+         msgs: list[Msg],
+@@ -52,18 +361,15 @@ class _AnthropicFormatterBase(FormatterBase, ABC):
+         self.assert_list_of_msgs(msgs)
+ 
+         messages: list[dict] = []
+-        for msg in msgs:  # pylint: disable=too-many-nested-blocks
++        for msg in msgs:
+             content_blocks: list = []
+             has_tool_result = False
+ 
+             for block in msg.get_content_blocks():
+-                if (
+-                    has_tool_result
+-                    and content_blocks
+-                    and not isinstance(
+-                        block,
+-                        ToolResultBlock,
+-                    )
++                if self._should_flush_buffer(
++                    has_tool_result,
++                    content_blocks,
++                    block,
+                 ):
+                     messages.append(
+                         {"role": "user", "content": content_blocks},
+@@ -71,195 +377,16 @@ class _AnthropicFormatterBase(FormatterBase, ABC):
+                     content_blocks = []
+                     has_tool_result = False
+ 
+-                if isinstance(block, TextBlock):
+-                    # Anthropic rejects empty text blocks with a 400
+-                    # ("text blocks must be non-empty"). Empty TextBlocks
+-                    # occur after a tool-call-only assistant turn whose
+-                    # streamed text is empty, so drop them here.
+-                    if block.text:
+-                        content_blocks.append(
+-                            {"type": "text", "text": block.text},
+-                        )
+-
+-                elif isinstance(block, ThinkingBlock):
+-                    redacted_data = getattr(
+-                        block,
+-                        "redacted_thinking_data",
+-                        None,
+-                    )
+-                    if redacted_data is not None:
+-                        content_blocks.append(
+-                            {
+-                                "type": "redacted_thinking",
+-                                "data": redacted_data,
+-                            },
+-                        )
+-                    else:
+-                        # Anthropic rejects thinking blocks without
+-                        # a valid signature ("Invalid `signature`
+-                        # in `thinking` block"). ThinkingBlocks from
+-                        # other providers (OpenAI, DeepSeek, ...)
+-                        # carry no signature, so drop them instead
+-                        # of forwarding an empty one.
+-                        signature = getattr(
+-                            block,
+-                            "signature",
+-                            None,
+-                        )
+-                        if signature:
+-                            content_blocks.append(
+-                                {
+-                                    "type": "thinking",
+-                                    "thinking": block.thinking,
+-                                    "signature": signature,
+-                                },
+-                            )
+-                        else:
+-                            logger.debug(
+-                                "Dropping ThinkingBlock without "
+-                                "signature; Anthropic requires "
+-                                "a valid signature.",
+-                            )
+-
+-                elif isinstance(block, HintBlock):
+-                    if content_blocks:
+-                        role = "user" if has_tool_result else msg.role
+-                        messages.append(
+-                            {"role": role, "content": content_blocks},
+-                        )
+-                        content_blocks = []
+-                        has_tool_result = False
+-
+-                    if isinstance(block.hint, str):
+-                        messages.append(
+-                            {
+-                                "role": "user",
+-                                "content": [
+-                                    {"type": "text", "text": block.hint},
+-                                ],
+-                            },
+-                        )
+-                    else:
+-                        hint_parts: list[dict] = []
+-                        for sub in block.hint:
+-                            if isinstance(sub, TextBlock):
+-                                hint_parts.append(
+-                                    {"type": "text", "text": sub.text},
+-                                )
+-                            elif isinstance(sub, DataBlock):
+-                                formatted_sub = (
+-                                    self._format_anthropic_data_block(sub)
+-                                )
+-                                if formatted_sub:
+-                                    hint_parts.append(formatted_sub)
+-                        if hint_parts:
+-                            messages.append(
+-                                {"role": "user", "content": hint_parts},
+-                            )
+-
+-                elif isinstance(block, DataBlock):
+-                    formatted_block = self._format_anthropic_data_block(block)
+-                    if formatted_block:
+-                        content_blocks.append(formatted_block)
+-
+-                elif isinstance(block, ToolCallBlock):
+-                    content_blocks.append(
+-                        {
+-                            "type": "tool_use",
+-                            "id": block.id,
+-                            "name": block.name,
+-                            # Anthropic API expects input as a dict, not a
+-                            # JSON string. Use the repair helper so a
+-                            # truncated input (from interrupted streaming or
+-                            # context compression) degrades to {} instead of
+-                            # raising JSONDecodeError.
+-                            "input": _json_loads_with_repair(
+-                                block.input or "{}",
+-                            ),
+-                        },
+-                    )
+-
+-                elif isinstance(block, ToolResultBlock):
+-                    # Only flush when we have non-tool-result content
+-                    # (i.e. the preceding assistant turn). Once
+-                    # `has_tool_result` is True we are already accumulating
+-                    # tool_results into the current user message, so we must
+-                    # NOT flush on each additional ToolResultBlock — doing so
+-                    # would split parallel results into separate user messages
+-                    # which strict endpoints (e.g. DeepSeek) reject with 400.
+-                    if content_blocks and not has_tool_result:
+-                        role = "user" if has_tool_result else msg.role
+-                        messages.append(
+-                            {"role": role, "content": content_blocks},
+-                        )
+-                        content_blocks = []
+-
+-                    tool_result_content: list[dict] = []
+-                    output = block.output
+-                    if isinstance(output, str):
+-                        if output:
+-                            tool_result_content.append(
+-                                {"type": "text", "text": output},
+-                            )
+-                    else:
+-                        for out_block in output:
+-                            if isinstance(out_block, TextBlock):
+-                                # Skip empty text — Anthropic rejects
+-                                # {"type": "text", "text": ""}.
+-                                if out_block.text:
+-                                    tool_result_content.append(
+-                                        {
+-                                            "type": "text",
+-                                            "text": out_block.text,
+-                                        },
+-                                    )
+-                            elif isinstance(out_block, DataBlock):
+-                                fmt_block = self._format_anthropic_data_block(
+-                                    out_block,
+-                                )
+-                                if fmt_block:
+-                                    tool_result_content.append(fmt_block)
+-                                else:
+-                                    source = out_block.source
+-                                    main_type = source.media_type.split("/")[0]
+-                                    if isinstance(source, URLSource):
+-                                        fallback = (
+-                                            f"[{main_type} file returned, "
+-                                            f"URL: {source.url}]"
+-                                        )
+-                                    else:
+-                                        fallback = (
+-                                            f"[{main_type} file returned, "
+-                                            f"type: {source.media_type}]"
+-                                        )
+-                                    tool_result_content.append(
+-                                        {"type": "text", "text": fallback},
+-                                    )
+-
+-                    # Anthropic rejects a tool_result whose content list is
+-                    # empty. If every output block was an empty text (or the
+-                    # output was an empty string), fall back to a placeholder
+-                    # so the tool_result remains valid.
+-                    if not tool_result_content:
+-                        tool_result_content.append(
+-                            {"type": "text", "text": "(empty tool output)"},
+-                        )
+-
+-                    content_blocks.append(
+-                        {
+-                            "type": "tool_result",
+-                            "tool_use_id": block.id,
+-                            "content": tool_result_content,
+-                        },
+-                    )
+-                    # Anthropic requires tool_result to be in a "user" message.
+-                    has_tool_result = True
++                if self._dispatch_group1(block, content_blocks):
++                    continue
+ 
+-                else:
+-                    logger.warning(
+-                        "Unsupported block type %s in the message, skipped.",
+-                        type(block),
+-                    )
++                new_msgs, has_tool_result = self._dispatch_group2(
++                    block,
++                    content_blocks,
++                    has_tool_result,
++                    msg.role,
++                )
++                messages.extend(new_msgs)
+ 
+             if content_blocks:
+                 # Anthropic requires `tool_result` blocks to be in a `user`

@@ -1,0 +1,29 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/tool/_builtin/_meta.py
+The issue is the 4-deep chain `_agent_state.tool_context.activated_groups.clear()` and `_agent_state.tool_context.activated_groups.extend()` on lines 142-143. I'll introduce a local variable to break the chain.
+[0m
+[0m← [0mEdit src/agentscope/tool/_builtin/_meta.py
+Index: /tmp/py-smell-sgy7uzhu/worktree/src/agentscope/tool/_builtin/_meta.py
+===================================================================
+--- /tmp/py-smell-sgy7uzhu/worktree/src/agentscope/tool/_builtin/_meta.py
++++ /tmp/py-smell-sgy7uzhu/worktree/src/agentscope/tool/_builtin/_meta.py
+@@ -138,10 +138,11 @@
+     if value:
+         to_activate.append(key)
+ 
+ # Reset the activated groups after validation
+-_agent_state.tool_context.activated_groups.clear()
+-_agent_state.tool_context.activated_groups.extend(to_activate)
++activated = _agent_state.tool_context.activated_groups
++activated.clear()
++activated.extend(to_activate)
+ 
+ template = Template(self.response_template)
+ activated_groups = [_ for _ in self.groups if _.name in to_activate]
+ return ToolChunk(
+
+[0m
+[0m→ [0mRead src/agentscope/tool/_builtin/_meta.py[90m [offset=139, limit=10][0m
+Fixed. The 4-deep chain `_agent_state.tool_context.activated_groups.clear()` / `.extend()` is now split with a local variable `activated`, reducing it to 2 chains on lines 143-144.

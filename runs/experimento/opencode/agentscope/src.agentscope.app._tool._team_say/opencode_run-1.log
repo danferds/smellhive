@@ -1,0 +1,55 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/app/_tool/_team_say.py
+[0m✱ [0mGrep "import logging|logger|logging\."[90m in src/agentscope/app/_tool · 0 matches[0m
+[0m✱ [0mGrep "import logging|logger|logging\."[90m in src/agentscope/app · 100 matches[0m
+[0m→ [0mRead src/agentscope/app/_tool/_team_say.py[90m [offset=1, limit=14][0m
+The catch block catches the exception but only uses `str(e)` in a return message without logging. I'll add proper exception logging using the project's `logger` pattern.
+[0m
+[0m← [0mEdit src/agentscope/app/_tool/_team_say.py
+Index: /tmp/py-smell-f5g_ekr5/worktree/src/agentscope/app/_tool/_team_say.py
+===================================================================
+--- /tmp/py-smell-f5g_ekr5/worktree/src/agentscope/app/_tool/_team_say.py
++++ /tmp/py-smell-f5g_ekr5/worktree/src/agentscope/app/_tool/_team_say.py
+@@ -2,8 +2,10 @@
+ """The TeamSay tool — sends a message to one or all team members."""
+ import json
+ from typing import Any
+ 
++from ..._logging import logger
++
+ from pydantic import Field
+ 
+ from ._constants import HANDLE_LEN
+ from ._team_tool_base import _TeamToolBase
+
+[0m
+[0m← [0mEdit src/agentscope/app/_tool/_team_say.py
+Index: /tmp/py-smell-f5g_ekr5/worktree/src/agentscope/app/_tool/_team_say.py
+===================================================================
+--- /tmp/py-smell-f5g_ekr5/worktree/src/agentscope/app/_tool/_team_say.py
++++ /tmp/py-smell-f5g_ekr5/worktree/src/agentscope/app/_tool/_team_say.py
+@@ -302,8 +302,9 @@
+             ),
+         ],
+     )
+ except Exception as e:  # pylint: disable=broad-except
++    logger.exception("TeamSay failed")
+     return ToolChunk(
+         content=[TextBlock(text=f"TeamSay failed: {e}")],
+         state=ToolResultState.ERROR,
+     )
+
+[0m
+[0m→ [0mRead src/agentscope/app/_tool/_team_say.py[90m [offset=1, limit=6][0m
+[0m→ [0mRead src/agentscope/app/_tool/_team_say.py[90m [offset=300, limit=10][0m
+The file looks correct. Let me verify it's syntactically valid:
+[0m
+[0m$ [0mpython -c "import ast; ast.parse(open('src/agentscope/app/_tool/_team_say.py').read()); print('Syntax OK')"
+Syntax OK
+[0m
+Done. Two changes were made to `src/agentscope/app/_tool/_team_say.py`:
+
+1. **Line 6**: Added `from ..._logging import logger` import (following the project's existing logging pattern).
+2. **Line 306**: Added `logger.exception("TeamSay failed")` before the return, so the exception is properly logged rather than silently swallowed. This preserves the existing behavior (still returns the error `ToolChunk`) while eliminating the empty catch block smell.

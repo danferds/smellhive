@@ -1,0 +1,2000 @@
+{
+  "info": {
+    "id": "ses_defe6b79fffeRrr4UWOUaujNj2",
+    "slug": "curious-cabin",
+    "projectID": "5c0acfe14583772b0723b3caf34fa2c061a3fa4a",
+    "directory": "/tmp/py-smell-2sn971xh/worktree",
+    "path": "",
+    "title": "Refactor _extract_input_schema in _utils.py",
+    "agent": "build",
+    "model": {
+      "id": "deepseek/deepseek-v4-flash",
+      "providerID": "openrouter",
+      "variant": "default"
+    },
+    "version": "1.19.5",
+    "summary": {
+      "additions": 0,
+      "deletions": 0,
+      "files": 0
+    },
+    "cost": 0.005775372,
+    "tokens": {
+      "input": 17976,
+      "output": 3179,
+      "reasoning": 616,
+      "cache": {
+        "read": 193024,
+        "write": 0
+      }
+    },
+    "permission": [
+      {
+        "permission": "question",
+        "pattern": "*",
+        "action": "deny"
+      },
+      {
+        "permission": "plan_enter",
+        "pattern": "*",
+        "action": "deny"
+      },
+      {
+        "permission": "plan_exit",
+        "pattern": "*",
+        "action": "deny"
+      }
+    ],
+    "time": {
+      "created": 1795566422114,
+      "updated": 1795566540705
+    }
+  },
+  "messages": [
+    {
+      "info": {
+        "role": "user",
+        "time": {
+          "created": 1795566422396
+        },
+        "agent": "build",
+        "model": {
+          "providerID": "openrouter",
+          "modelID": "deepseek/deepseek-v4-flash"
+        },
+        "id": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "text",
+          "text": "\"Refactor the file src/agentscope/tool/_utils.py to remove the code smells listed below.\nThey were reported by DPy, a static analysis tool for Python. The refactoring\nmust preserve the behavior of the program.\n\n## Code smells\n\n1. Long method\n   - DPy: Method '_extract_input_schema' is too long (75 lines).\n   - scope: _extract_input_schema\n   - lines: 78-180\n\nOnly these occurrences are in scope. Edit the files in this repository directly.\n\"",
+          "id": "prt_210194988001cYDRQv3G2A9WPW",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_21019497c001nQL5mJbe2JKsnQ"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.00058005,
+        "tokens": {
+          "total": 6355,
+          "input": 6265,
+          "output": 67,
+          "reasoning": 23,
+          "cache": {
+            "write": 0,
+            "read": 0
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566423372,
+          "completed": 1795566428046
+        },
+        "finish": "tool-calls",
+        "id": "msg_210194d4c001T2pF6yrDV921Wn",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101958a10014nc4m6GJu7KJcD",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_210194d4c001T2pF6yrDV921Wn"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me first look at the file to understand the code structure and the method that needs to be refactored.",
+          "time": {
+            "start": 1795566426300,
+            "end": 1795566427796
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me first look at the file to understand the code structure and the method that needs to be refactored.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101958bc001UqibJ1dTg2TS23",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_210194d4c001T2pF6yrDV921Wn"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_8ec433ec02b441bc9be1d30c",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py"
+            },
+            "output": "<path>/tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py</path>\n<type>file</type>\n<content>\n1: # -*- coding: utf-8 -*-\n2: \"\"\"The tool module utils.\"\"\"\n3: import inspect\n4: import typing\n5: from typing import Any, Dict, Callable\n6: \n7: from docstring_parser import parse\n8: from pydantic import Field, create_model, ConfigDict\n9: \n10: \n11: def _remove_title_field(schema: dict) -> dict:\n12:     \"\"\"Remove the title field from the JSON schema to avoid\n13:     misleading the LLM.\"\"\"\n14:     # The top level title field\n15:     if \"title\" in schema:\n16:         schema.pop(\"title\")\n17: \n18:     # properties\n19:     if \"properties\" in schema:\n20:         for prop in schema[\"properties\"].values():\n21:             if isinstance(prop, dict):\n22:                 _remove_title_field(prop)\n23: \n24:     # items\n25:     if \"items\" in schema and isinstance(schema[\"items\"], dict):\n26:         _remove_title_field(schema[\"items\"])\n27: \n28:     # additionalProperties\n29:     if \"additionalProperties\" in schema and isinstance(\n30:         schema[\"additionalProperties\"],\n31:         dict,\n32:     ):\n33:         _remove_title_field(schema[\"additionalProperties\"])\n34: \n35:     # $defs — referenced sub-schemas, e.g. Pydantic models used as parameter\n36:     # types generate \"$defs\": {\"SubModel\": {\"title\": \"SubModel\", ...}}.\n37:     # These titles are auto-generated noise just like property titles, and\n38:     # should be removed for the same reason.\n39:     if \"$defs\" in schema and isinstance(schema[\"$defs\"], dict):\n40:         for def_schema in schema[\"$defs\"].values():\n41:             if isinstance(def_schema, dict):\n42:                 _remove_title_field(def_schema)\n43: \n44:     return schema\n45: \n46: \n47: def _extract_func_description(docstring: str) -> str:\n48:     \"\"\"Extract the function description from the docstring.\n49: \n50:     Args:\n51:         docstring (`str`):\n52:             The docstring to extract the function description from.\n53: \n54:     Returns:\n55:         `str`:\n56:             The extracted function description.\n57:     \"\"\"\n58:     parsed_docstring = parse(docstring or \"\")\n59:     descriptions = []\n60:     if parsed_docstring.short_description is not None:\n61:         descriptions.append(parsed_docstring.short_description)\n62: \n63:     if parsed_docstring.long_description is not None:\n64:         descriptions.append(parsed_docstring.long_description)\n65: \n66:     return \"\\n\".join(descriptions)\n67: \n68: \n69: def _build_param_field(description: str | None, default: Any) -> Any:\n70:     \"\"\"Build the pydantic ``Field`` for a parameter, omitting an absent\n71:     description so it doesn't override metadata carried by\n72:     ``Annotated[..., Field(...)]`` annotations.\"\"\"\n73:     if description is None:\n74:         return Field(default=default)\n75:     return Field(description=description, default=default)\n76: \n77: \n78: def _extract_input_schema(\n79:     tool_func: Callable,\n80:     include_var_positional: bool = False,\n81:     include_var_keyword: bool = False,\n82: ) -> dict:\n83:     \"\"\"Extract input schema from the tool function's docstring\n84: \n85:     Args:\n86:         tool_func (`Callable`):\n87:             The tool function to extract the JSON schema from.\n88:         include_var_positional (`bool`):\n89:             Whether to include variable positional arguments in the JSON\n90:             schema.\n91:         include_var_keyword (`bool`):\n92:             Whether to include variable keyword arguments in the JSON schema.\n93: \n94:     Returns:\n95:         `dict`:\n96:             The extracted input JSON schema.\n97:     \"\"\"\n98:     docstring = parse(tool_func.__doc__ or \"\")\n99:     params_docstring = {_.arg_name: _.description for _ in docstring.params}\n100: \n101:     # Under PEP 563 (`from __future__ import annotations`) the annotations\n102:     # in the signature are raw strings, which pydantic cannot resolve\n103:     # outside the function's own module. Resolve them here instead.\n104:     try:\n105:         type_hints = typing.get_type_hints(tool_func, include_extras=True)\n106:     except Exception:\n107:         # e.g. `functools.partial` objects, or annotations referencing\n108:         # TYPE_CHECKING-only names; fall back to the raw annotations\n109:         type_hints = {}\n110: \n111:     # Create a dynamic model with the function signature\n112:     fields = {}\n113:     for name, param in inspect.signature(tool_func).parameters.items():\n114:         # Skip the `self` and `cls` parameters\n115:         if name in [\"self\", \"cls\"]:\n116:             continue\n117: \n118:         annotation = type_hints.get(name, param.annotation)\n119: \n120:         # Handle `**kwargs`\n121:         if param.kind == inspect.Parameter.VAR_KEYWORD:\n122:             if not include_var_keyword:\n123:                 continue\n124: \n125:             fields[name] = (\n126:                 Dict[str, Any]\n127:                 if annotation == inspect.Parameter.empty\n128:                 else Dict[str, annotation],  # type: ignore\n129:                 _build_param_field(\n130:                     description=params_docstring.get(\n131:                         f\"**{name}\",\n132:                         params_docstring.get(name, None),\n133:                     ),\n134:                     default={}\n135:                     if param.default is param.empty\n136:                     else param.default,\n137:                 ),\n138:             )\n139: \n140:         elif param.kind == inspect.Parameter.VAR_POSITIONAL:\n141:             if not include_var_positional:\n142:                 continue\n143: \n144:             fields[name] = (\n145:                 list[Any]\n146:                 if annotation == inspect.Parameter.empty\n147:                 else list[annotation],  # type: ignore\n148:                 _build_param_field(\n149:                     description=params_docstring.get(\n150:                         f\"*{name}\",\n151:                         params_docstring.get(name, None),\n152:                     ),\n153:                     default=[]\n154:                     if param.default is param.empty\n155:                     else param.default,\n156:                 ),\n157:             )\n158: \n159:         else:\n160:             fields[name] = (\n161:                 Any if annotation == inspect.Parameter.empty else annotation,\n162:                 _build_param_field(\n163:                     description=params_docstring.get(name, None),\n164:                     default=...\n165:                     if param.default is param.empty\n166:                     else param.default,\n167:                 ),\n168:             )\n169: \n170:     base_model = create_model(\n171:         \"_StructuredOutputDynamicClass\",\n172:         __config__=ConfigDict(arbitrary_types_allowed=True),\n173:         **fields,\n174:     )\n175:     params_json_schema = base_model.model_json_schema()\n176: \n177:     # Remove the title from the json schema\n178:     _remove_title_field(params_json_schema)\n179: \n180:     return params_json_schema\n\n(End of file - total 180 lines)\n</content>",
+            "metadata": {
+              "preview": "# -*- coding: utf-8 -*-\n\"\"\"The tool module utils.\"\"\"\nimport inspect\nimport typing\nfrom typing import Any, Dict, Callable\n\nfrom docstring_parser import parse\nfrom pydantic import Field, create_model, ConfigDict\n\n\ndef _remove_title_field(schema: dict) -> dict:\n    \"\"\"Remove the title field from the JSON schema to avoid\n    misleading the LLM.\"\"\"\n    # The top level title field\n    if \"title\" in schema:\n        schema.pop(\"title\")\n\n    # properties\n    if \"properties\" in schema:\n        for prop in schema[\"properties\"].values():",
+              "truncated": false,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py",
+                "text": "# -*- coding: utf-8 -*-\n\"\"\"The tool module utils.\"\"\"\nimport inspect\nimport typing\nfrom typing import Any, Dict, Callable\n\nfrom docstring_parser import parse\nfrom pydantic import Field, create_model, ConfigDict\n\n\ndef _remove_title_field(schema: dict) -> dict:\n    \"\"\"Remove the title field from the JSON schema to avoid\n    misleading the LLM.\"\"\"\n    # The top level title field\n    if \"title\" in schema:\n        schema.pop(\"title\")\n\n    # properties\n    if \"properties\" in schema:\n        for prop in schema[\"properties\"].values():\n            if isinstance(prop, dict):\n                _remove_title_field(prop)\n\n    # items\n    if \"items\" in schema and isinstance(schema[\"items\"], dict):\n        _remove_title_field(schema[\"items\"])\n\n    # additionalProperties\n    if \"additionalProperties\" in schema and isinstance(\n        schema[\"additionalProperties\"],\n        dict,\n    ):\n        _remove_title_field(schema[\"additionalProperties\"])\n\n    # $defs — referenced sub-schemas, e.g. Pydantic models used as parameter\n    # types generate \"$defs\": {\"SubModel\": {\"title\": \"SubModel\", ...}}.\n    # These titles are auto-generated noise just like property titles, and\n    # should be removed for the same reason.\n    if \"$defs\" in schema and isinstance(schema[\"$defs\"], dict):\n        for def_schema in schema[\"$defs\"].values():\n            if isinstance(def_schema, dict):\n                _remove_title_field(def_schema)\n\n    return schema\n\n\ndef _extract_func_description(docstring: str) -> str:\n    \"\"\"Extract the function description from the docstring.\n\n    Args:\n        docstring (`str`):\n            The docstring to extract the function description from.\n\n    Returns:\n        `str`:\n            The extracted function description.\n    \"\"\"\n    parsed_docstring = parse(docstring or \"\")\n    descriptions = []\n    if parsed_docstring.short_description is not None:\n        descriptions.append(parsed_docstring.short_description)\n\n    if parsed_docstring.long_description is not None:\n        descriptions.append(parsed_docstring.long_description)\n\n    return \"\\n\".join(descriptions)\n\n\ndef _build_param_field(description: str | None, default: Any) -> Any:\n    \"\"\"Build the pydantic ``Field`` for a parameter, omitting an absent\n    description so it doesn't override metadata carried by\n    ``Annotated[..., Field(...)]`` annotations.\"\"\"\n    if description is None:\n        return Field(default=default)\n    return Field(description=description, default=default)\n\n\ndef _extract_input_schema(\n    tool_func: Callable,\n    include_var_positional: bool = False,\n    include_var_keyword: bool = False,\n) -> dict:\n    \"\"\"Extract input schema from the tool function's docstring\n\n    Args:\n        tool_func (`Callable`):\n            The tool function to extract the JSON schema from.\n        include_var_positional (`bool`):\n            Whether to include variable positional arguments in the JSON\n            schema.\n        include_var_keyword (`bool`):\n            Whether to include variable keyword arguments in the JSON schema.\n\n    Returns:\n        `dict`:\n            The extracted input JSON schema.\n    \"\"\"\n    docstring = parse(tool_func.__doc__ or \"\")\n    params_docstring = {_.arg_name: _.description for _ in docstring.params}\n\n    # Under PEP 563 (`from __future__ import annotations`) the annotations\n    # in the signature are raw strings, which pydantic cannot resolve\n    # outside the function's own module. Resolve them here instead.\n    try:\n        type_hints = typing.get_type_hints(tool_func, include_extras=True)\n    except Exception:\n        # e.g. `functools.partial` objects, or annotations referencing\n        # TYPE_CHECKING-only names; fall back to the raw annotations\n        type_hints = {}\n\n    # Create a dynamic model with the function signature\n    fields = {}\n    for name, param in inspect.signature(tool_func).parameters.items():\n        # Skip the `self` and `cls` parameters\n        if name in [\"self\", \"cls\"]:\n            continue\n\n        annotation = type_hints.get(name, param.annotation)\n\n        # Handle `**kwargs`\n        if param.kind == inspect.Parameter.VAR_KEYWORD:\n            if not include_var_keyword:\n                continue\n\n            fields[name] = (\n                Dict[str, Any]\n                if annotation == inspect.Parameter.empty\n                else Dict[str, annotation],  # type: ignore\n                _build_param_field(\n                    description=params_docstring.get(\n                        f\"**{name}\",\n                        params_docstring.get(name, None),\n                    ),\n                    default={}\n                    if param.default is param.empty\n                    else param.default,\n                ),\n            )\n\n        elif param.kind == inspect.Parameter.VAR_POSITIONAL:\n            if not include_var_positional:\n                continue\n\n            fields[name] = (\n                list[Any]\n                if annotation == inspect.Parameter.empty\n                else list[annotation],  # type: ignore\n                _build_param_field(\n                    description=params_docstring.get(\n                        f\"*{name}\",\n                        params_docstring.get(name, None),\n                    ),\n                    default=[]\n                    if param.default is param.empty\n                    else param.default,\n                ),\n            )\n\n        else:\n            fields[name] = (\n                Any if annotation == inspect.Parameter.empty else annotation,\n                _build_param_field(\n                    description=params_docstring.get(name, None),\n                    default=...\n                    if param.default is param.empty\n                    else param.default,\n                ),\n            )\n\n    base_model = create_model(\n        \"_StructuredOutputDynamicClass\",\n        __config__=ConfigDict(arbitrary_types_allowed=True),\n        **fields,\n    )\n    params_json_schema = base_model.model_json_schema()\n\n    # Remove the title from the json schema\n    _remove_title_field(params_json_schema)\n\n    return params_json_schema",
+                "lineStart": 1,
+                "lineEnd": 180,
+                "totalLines": 180,
+                "truncated": false
+              }
+            },
+            "title": "src/agentscope/tool/_utils.py",
+            "time": {
+              "start": 1795566427734,
+              "end": 1795566427976
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me first look at the file to understand the code structure and the method that needs to be refactored.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_210195c81001GzRkHsOUw8mT94",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_210194d4c001T2pF6yrDV921Wn"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 6355,
+            "input": 6265,
+            "output": 67,
+            "reasoning": 23,
+            "cache": {
+              "write": 0,
+              "read": 0
+            }
+          },
+          "cost": 0.00058005,
+          "id": "prt_210195f70001ynC5STKCl2xZe1",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_210194d4c001T2pF6yrDV921Wn"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.000651402,
+        "tokens": {
+          "total": 10124,
+          "input": 1951,
+          "output": 1664,
+          "reasoning": 365,
+          "cache": {
+            "write": 0,
+            "read": 6144
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566428062,
+          "completed": 1795566474266
+        },
+        "finish": "tool-calls",
+        "id": "msg_210195f9e0014xaPoICS4bJwsm",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101968dd001XFoE3b6sL3wAHM",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_210195f9e0014xaPoICS4bJwsm"
+        },
+        {
+          "type": "reasoning",
+          "text": "The method `_extract_input_schema` is 103 lines (78-180), and DPy says it's too long at 75 lines. I need to break it down into smaller helper methods.\n\nLooking at the method, I can identify several logical sections:\n\n1. Parse docstring and get type hints (lines 98-109)\n2. Build fields from function signature parameters (lines 111-168) - this has three cases for VAR_KEYWORD, VAR_POSITIONAL, and regular parameters\n3. Create model and generate schema (lines 170-180)\n\nThe largest chunk is the parameter iteration (lines 113-168). Within that, there are three distinct cases for handling different parameter kinds. I could extract:\n\n1. A helper for extracting type hints\n2. A helper for building a single field from a parameter\n3. Maybe keep the loop but extract the field building logic\n\nLet me think about the best way to split this. The most natural extraction would be:\n\n- Extract the logic for processing a single parameter into its own function `_build_param_field_entry`\n- Or extract each parameter kind handler into a separate method\n\nActually, looking more carefully, the cleanest approach would be to extract:\n1. A helper to get type hints safely\n2. A helper to process a single parameter and return a field tuple\n\nLet me refactor by extracting the parameter processing into helper methods.\n\nI'll create:\n1. `_get_type_hints(tool_func)` - extract type hints resolution\n2. `_build_field_for_param(name, param, type_hints, params_docstring, include_var_positional, include_var_keyword)` - build a single field entry\n\nThis would significantly reduce the length of `_extract_input_schema`.",
+          "time": {
+            "start": 1795566430481,
+            "end": 1795566474086
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The method `_extract_input_schema` is 103 lines (78-180), and DPy says it's too long at 75 lines. I need to break it down into smaller helper methods.\n\nLooking at the method, I can identify several logical sections:\n\n1. Parse docstring and get type hints (lines 98-109)\n2. Build fields from function signature parameters (lines 111-168) - this has three cases for VAR_KEYWORD, VAR_POSITIONAL, and regular parameters\n3. Create model and generate schema (lines 170-180)\n\nThe largest chunk is the parameter iteration (lines 113-168). Within that, there are three distinct cases for handling different parameter kinds. I could extract:\n\n1. A helper for extracting type hints\n2. A helper for building a single field from a parameter\n3. Maybe keep the loop but extract the field building logic\n\nLet me think about the best way to split this. The most natural extraction would be:\n\n- Extract the logic for processing a single parameter into its own function `_build_param_field_entry`\n- Or extract each parameter kind handler into a separate method\n\nActually, looking more carefully, the cleanest approach would be to extract:\n1. A helper to get type hints safely\n2. A helper to process a single parameter and return a field tuple\n\nLet me refactor by extracting the parameter processing into helper methods.\n\nI'll create:\n1. `_get_type_hints(tool_func)` - extract type hints resolution\n2. `_build_field_for_param(name, param, type_hints, params_docstring, include_var_positional, include_var_keyword)` - build a single field entry\n\nThis would significantly reduce the length of `_extract_input_schema`.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_210196911001HneYWCnoz1vWn9",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_210195f9e0014xaPoICS4bJwsm"
+        },
+        {
+          "type": "tool",
+          "tool": "edit",
+          "callID": "call_adf3f04ab2bb48208a1efe05",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py",
+              "oldString": "def _extract_input_schema(\n    tool_func: Callable,\n    include_var_positional: bool = False,\n    include_var_keyword: bool = False,\n) -> dict:\n    \"\"\"Extract input schema from the tool function's docstring\n\n    Args:\n        tool_func (`Callable`):\n            The tool function to extract the JSON schema from.\n        include_var_positional (`bool`):\n            Whether to include variable positional arguments in the JSON\n            schema.\n        include_var_keyword (`bool`):\n            Whether to include variable keyword arguments in the JSON schema.\n\n    Returns:\n        `dict`:\n            The extracted input JSON schema.\n    \"\"\"\n    docstring = parse(tool_func.__doc__ or \"\")\n    params_docstring = {_.arg_name: _.description for _ in docstring.params}\n\n    # Under PEP 563 (`from __future__ import annotations`) the annotations\n    # in the signature are raw strings, which pydantic cannot resolve\n    # outside the function's own module. Resolve them here instead.\n    try:\n        type_hints = typing.get_type_hints(tool_func, include_extras=True)\n    except Exception:\n        # e.g. `functools.partial` objects, or annotations referencing\n        # TYPE_CHECKING-only names; fall back to the raw annotations\n        type_hints = {}\n\n    # Create a dynamic model with the function signature\n    fields = {}\n    for name, param in inspect.signature(tool_func).parameters.items():\n        # Skip the `self` and `cls` parameters\n        if name in [\"self\", \"cls\"]:\n            continue\n\n        annotation = type_hints.get(name, param.annotation)\n\n        # Handle `**kwargs`\n        if param.kind == inspect.Parameter.VAR_KEYWORD:\n            if not include_var_keyword:\n                continue\n\n            fields[name] = (\n                Dict[str, Any]\n                if annotation == inspect.Parameter.empty\n                else Dict[str, annotation],  # type: ignore\n                _build_param_field(\n                    description=params_docstring.get(\n                        f\"**{name}\",\n                        params_docstring.get(name, None),\n                    ),\n                    default={}\n                    if param.default is param.empty\n                    else param.default,\n                ),\n            )\n\n        elif param.kind == inspect.Parameter.VAR_POSITIONAL:\n            if not include_var_positional:\n                continue\n\n            fields[name] = (\n                list[Any]\n                if annotation == inspect.Parameter.empty\n                else list[annotation],  # type: ignore\n                _build_param_field(\n                    description=params_docstring.get(\n                        f\"*{name}\",\n                        params_docstring.get(name, None),\n                    ),\n                    default=[]\n                    if param.default is param.empty\n                    else param.default,\n                ),\n            )\n\n        else:\n            fields[name] = (\n                Any if annotation == inspect.Parameter.empty else annotation,\n                _build_param_field(\n                    description=params_docstring.get(name, None),\n                    default=...\n                    if param.default is param.empty\n                    else param.default,\n                ),\n            )\n\n    base_model = create_model(\n        \"_StructuredOutputDynamicClass\",\n        __config__=ConfigDict(arbitrary_types_allowed=True),\n        **fields,\n    )\n    params_json_schema = base_model.model_json_schema()\n\n    # Remove the title from the json schema\n    _remove_title_field(params_json_schema)\n\n    return params_json_schema",
+              "newString": "def _resolve_type_hints(tool_func: Callable) -> dict:\n    \"\"\"Resolve type hints for the tool function, falling back to an empty dict\n    when resolution fails.\"\"\"\n    try:\n        return typing.get_type_hints(tool_func, include_extras=True)\n    except Exception:\n        return {}\n\n\ndef _build_var_keyword_field(\n    name: str,\n    annotation: Any,\n    param: inspect.Parameter,\n    params_docstring: dict,\n) -> tuple:\n    return (\n        Dict[str, Any]\n        if annotation == inspect.Parameter.empty\n        else Dict[str, annotation],  # type: ignore\n        _build_param_field(\n            description=params_docstring.get(\n                f\"**{name}\",\n                params_docstring.get(name, None),\n            ),\n            default={}\n            if param.default is param.empty\n            else param.default,\n        ),\n    )\n\n\ndef _build_var_positional_field(\n    name: str,\n    annotation: Any,\n    param: inspect.Parameter,\n    params_docstring: dict,\n) -> tuple:\n    return (\n        list[Any]\n        if annotation == inspect.Parameter.empty\n        else list[annotation],  # type: ignore\n        _build_param_field(\n            description=params_docstring.get(\n                f\"*{name}\",\n                params_docstring.get(name, None),\n            ),\n            default=[]\n            if param.default is param.empty\n            else param.default,\n        ),\n    )\n\n\ndef _build_regular_field(\n    name: str,\n    annotation: Any,\n    param: inspect.Parameter,\n    params_docstring: dict,\n) -> tuple:\n    return (\n        Any if annotation == inspect.Parameter.empty else annotation,\n        _build_param_field(\n            description=params_docstring.get(name, None),\n            default=...\n            if param.default is param.empty\n            else param.default,\n        ),\n    )\n\n\ndef _extract_input_schema(\n    tool_func: Callable,\n    include_var_positional: bool = False,\n    include_var_keyword: bool = False,\n) -> dict:\n    \"\"\"Extract input schema from the tool function's docstring\n\n    Args:\n        tool_func (`Callable`):\n            The tool function to extract the JSON schema from.\n        include_var_positional (`bool`):\n            Whether to include variable positional arguments in the JSON\n            schema.\n        include_var_keyword (`bool`):\n            Whether to include variable keyword arguments in the JSON schema.\n\n    Returns:\n        `dict`:\n            The extracted input JSON schema.\n    \"\"\"\n    docstring = parse(tool_func.__doc__ or \"\")\n    params_docstring = {_.arg_name: _.description for _ in docstring.params}\n\n    type_hints = _resolve_type_hints(tool_func)\n\n    fields = {}\n    for name, param in inspect.signature(tool_func).parameters.items():\n        if name in [\"self\", \"cls\"]:\n            continue\n\n        annotation = type_hints.get(name, param.annotation)\n\n        if param.kind == inspect.Parameter.VAR_KEYWORD:\n            if not include_var_keyword:\n                continue\n            fields[name] = _build_var_keyword_field(\n                name,\n                annotation,\n                param,\n                params_docstring,\n            )\n\n        elif param.kind == inspect.Parameter.VAR_POSITIONAL:\n            if not include_var_positional:\n                continue\n            fields[name] = _build_var_positional_field(\n                name,\n                annotation,\n                param,\n                params_docstring,\n            )\n\n        else:\n            fields[name] = _build_regular_field(\n                name,\n                annotation,\n                param,\n                params_docstring,\n            )\n\n    base_model = create_model(\n        \"_StructuredOutputDynamicClass\",\n        __config__=ConfigDict(arbitrary_types_allowed=True),\n        **fields,\n    )\n    params_json_schema = base_model.model_json_schema()\n\n    _remove_title_field(params_json_schema)\n\n    return params_json_schema"
+            },
+            "output": "Edit applied successfully.",
+            "metadata": {
+              "diagnostics": {},
+              "diff": "Index: /tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py\n===================================================================\n--- /tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py\n+++ /tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py\n@@ -74,8 +74,78 @@\n         return Field(default=default)\n     return Field(description=description, default=default)\n \n \n+def _resolve_type_hints(tool_func: Callable) -> dict:\n+    \"\"\"Resolve type hints for the tool function, falling back to an empty dict\n+    when resolution fails.\"\"\"\n+    try:\n+        return typing.get_type_hints(tool_func, include_extras=True)\n+    except Exception:\n+        return {}\n+\n+\n+def _build_var_keyword_field(\n+    name: str,\n+    annotation: Any,\n+    param: inspect.Parameter,\n+    params_docstring: dict,\n+) -> tuple:\n+    return (\n+        Dict[str, Any]\n+        if annotation == inspect.Parameter.empty\n+        else Dict[str, annotation],  # type: ignore\n+        _build_param_field(\n+            description=params_docstring.get(\n+                f\"**{name}\",\n+                params_docstring.get(name, None),\n+            ),\n+            default={}\n+            if param.default is param.empty\n+            else param.default,\n+        ),\n+    )\n+\n+\n+def _build_var_positional_field(\n+    name: str,\n+    annotation: Any,\n+    param: inspect.Parameter,\n+    params_docstring: dict,\n+) -> tuple:\n+    return (\n+        list[Any]\n+        if annotation == inspect.Parameter.empty\n+        else list[annotation],  # type: ignore\n+        _build_param_field(\n+            description=params_docstring.get(\n+                f\"*{name}\",\n+                params_docstring.get(name, None),\n+            ),\n+            default=[]\n+            if param.default is param.empty\n+            else param.default,\n+        ),\n+    )\n+\n+\n+def _build_regular_field(\n+    name: str,\n+    annotation: Any,\n+    param: inspect.Parameter,\n+    params_docstring: dict,\n+) -> tuple:\n+    return (\n+        Any if annotation == inspect.Parameter.empty else annotation,\n+        _build_param_field(\n+            description=params_docstring.get(name, None),\n+            default=...\n+            if param.default is param.empty\n+            else param.default,\n+        ),\n+    )\n+\n+\n def _extract_input_schema(\n     tool_func: Callable,\n     include_var_positional: bool = False,\n     include_var_keyword: bool = False,\n@@ -97,75 +167,43 @@\n     \"\"\"\n     docstring = parse(tool_func.__doc__ or \"\")\n     params_docstring = {_.arg_name: _.description for _ in docstring.params}\n \n-    # Under PEP 563 (`from __future__ import annotations`) the annotations\n-    # in the signature are raw strings, which pydantic cannot resolve\n-    # outside the function's own module. Resolve them here instead.\n-    try:\n-        type_hints = typing.get_type_hints(tool_func, include_extras=True)\n-    except Exception:\n-        # e.g. `functools.partial` objects, or annotations referencing\n-        # TYPE_CHECKING-only names; fall back to the raw annotations\n-        type_hints = {}\n+    type_hints = _resolve_type_hints(tool_func)\n \n-    # Create a dynamic model with the function signature\n     fields = {}\n     for name, param in inspect.signature(tool_func).parameters.items():\n-        # Skip the `self` and `cls` parameters\n         if name in [\"self\", \"cls\"]:\n             continue\n \n         annotation = type_hints.get(name, param.annotation)\n \n-        # Handle `**kwargs`\n         if param.kind == inspect.Parameter.VAR_KEYWORD:\n             if not include_var_keyword:\n                 continue\n-\n-            fields[name] = (\n-                Dict[str, Any]\n-                if annotation == inspect.Parameter.empty\n-                else Dict[str, annotation],  # type: ignore\n-                _build_param_field(\n-                    description=params_docstring.get(\n-                        f\"**{name}\",\n-                        params_docstring.get(name, None),\n-                    ),\n-                    default={}\n-                    if param.default is param.empty\n-                    else param.default,\n-                ),\n+            fields[name] = _build_var_keyword_field(\n+                name,\n+                annotation,\n+                param,\n+                params_docstring,\n             )\n \n         elif param.kind == inspect.Parameter.VAR_POSITIONAL:\n             if not include_var_positional:\n                 continue\n-\n-            fields[name] = (\n-                list[Any]\n-                if annotation == inspect.Parameter.empty\n-                else list[annotation],  # type: ignore\n-                _build_param_field(\n-                    description=params_docstring.get(\n-                        f\"*{name}\",\n-                        params_docstring.get(name, None),\n-                    ),\n-                    default=[]\n-                    if param.default is param.empty\n-                    else param.default,\n-                ),\n+            fields[name] = _build_var_positional_field(\n+                name,\n+                annotation,\n+                param,\n+                params_docstring,\n             )\n \n         else:\n-            fields[name] = (\n-                Any if annotation == inspect.Parameter.empty else annotation,\n-                _build_param_field(\n-                    description=params_docstring.get(name, None),\n-                    default=...\n-                    if param.default is param.empty\n-                    else param.default,\n-                ),\n+            fields[name] = _build_regular_field(\n+                name,\n+                annotation,\n+                param,\n+                params_docstring,\n             )\n \n     base_model = create_model(\n         \"_StructuredOutputDynamicClass\",\n@@ -173,8 +211,7 @@\n         **fields,\n     )\n     params_json_schema = base_model.model_json_schema()\n \n-    # Remove the title from the json schema\n     _remove_title_field(params_json_schema)\n \n     return params_json_schema\n",
+              "filediff": {
+                "file": "/tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py",
+                "patch": "Index: /tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py\n===================================================================\n--- /tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py\n+++ /tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py\n@@ -74,8 +74,78 @@\n         return Field(default=default)\n     return Field(description=description, default=default)\n \n \n+def _resolve_type_hints(tool_func: Callable) -> dict:\n+    \"\"\"Resolve type hints for the tool function, falling back to an empty dict\n+    when resolution fails.\"\"\"\n+    try:\n+        return typing.get_type_hints(tool_func, include_extras=True)\n+    except Exception:\n+        return {}\n+\n+\n+def _build_var_keyword_field(\n+    name: str,\n+    annotation: Any,\n+    param: inspect.Parameter,\n+    params_docstring: dict,\n+) -> tuple:\n+    return (\n+        Dict[str, Any]\n+        if annotation == inspect.Parameter.empty\n+        else Dict[str, annotation],  # type: ignore\n+        _build_param_field(\n+            description=params_docstring.get(\n+                f\"**{name}\",\n+                params_docstring.get(name, None),\n+            ),\n+            default={}\n+            if param.default is param.empty\n+            else param.default,\n+        ),\n+    )\n+\n+\n+def _build_var_positional_field(\n+    name: str,\n+    annotation: Any,\n+    param: inspect.Parameter,\n+    params_docstring: dict,\n+) -> tuple:\n+    return (\n+        list[Any]\n+        if annotation == inspect.Parameter.empty\n+        else list[annotation],  # type: ignore\n+        _build_param_field(\n+            description=params_docstring.get(\n+                f\"*{name}\",\n+                params_docstring.get(name, None),\n+            ),\n+            default=[]\n+            if param.default is param.empty\n+            else param.default,\n+        ),\n+    )\n+\n+\n+def _build_regular_field(\n+    name: str,\n+    annotation: Any,\n+    param: inspect.Parameter,\n+    params_docstring: dict,\n+) -> tuple:\n+    return (\n+        Any if annotation == inspect.Parameter.empty else annotation,\n+        _build_param_field(\n+            description=params_docstring.get(name, None),\n+            default=...\n+            if param.default is param.empty\n+            else param.default,\n+        ),\n+    )\n+\n+\n def _extract_input_schema(\n     tool_func: Callable,\n     include_var_positional: bool = False,\n     include_var_keyword: bool = False,\n@@ -97,75 +167,43 @@\n     \"\"\"\n     docstring = parse(tool_func.__doc__ or \"\")\n     params_docstring = {_.arg_name: _.description for _ in docstring.params}\n \n-    # Under PEP 563 (`from __future__ import annotations`) the annotations\n-    # in the signature are raw strings, which pydantic cannot resolve\n-    # outside the function's own module. Resolve them here instead.\n-    try:\n-        type_hints = typing.get_type_hints(tool_func, include_extras=True)\n-    except Exception:\n-        # e.g. `functools.partial` objects, or annotations referencing\n-        # TYPE_CHECKING-only names; fall back to the raw annotations\n-        type_hints = {}\n+    type_hints = _resolve_type_hints(tool_func)\n \n-    # Create a dynamic model with the function signature\n     fields = {}\n     for name, param in inspect.signature(tool_func).parameters.items():\n-        # Skip the `self` and `cls` parameters\n         if name in [\"self\", \"cls\"]:\n             continue\n \n         annotation = type_hints.get(name, param.annotation)\n \n-        # Handle `**kwargs`\n         if param.kind == inspect.Parameter.VAR_KEYWORD:\n             if not include_var_keyword:\n                 continue\n-\n-            fields[name] = (\n-                Dict[str, Any]\n-                if annotation == inspect.Parameter.empty\n-                else Dict[str, annotation],  # type: ignore\n-                _build_param_field(\n-                    description=params_docstring.get(\n-                        f\"**{name}\",\n-                        params_docstring.get(name, None),\n-                    ),\n-                    default={}\n-                    if param.default is param.empty\n-                    else param.default,\n-                ),\n+            fields[name] = _build_var_keyword_field(\n+                name,\n+                annotation,\n+                param,\n+                params_docstring,\n             )\n \n         elif param.kind == inspect.Parameter.VAR_POSITIONAL:\n             if not include_var_positional:\n                 continue\n-\n-            fields[name] = (\n-                list[Any]\n-                if annotation == inspect.Parameter.empty\n-                else list[annotation],  # type: ignore\n-                _build_param_field(\n-                    description=params_docstring.get(\n-                        f\"*{name}\",\n-                        params_docstring.get(name, None),\n-                    ),\n-                    default=[]\n-                    if param.default is param.empty\n-                    else param.default,\n-                ),\n+            fields[name] = _build_var_positional_field(\n+                name,\n+                annotation,\n+                param,\n+                params_docstring,\n             )\n \n         else:\n-            fields[name] = (\n-                Any if annotation == inspect.Parameter.empty else annotation,\n-                _build_param_field(\n-                    description=params_docstring.get(name, None),\n-                    default=...\n-                    if param.default is param.empty\n-                    else param.default,\n-                ),\n+            fields[name] = _build_regular_field(\n+                name,\n+                annotation,\n+                param,\n+                params_docstring,\n             )\n \n     base_model = create_model(\n         \"_StructuredOutputDynamicClass\",\n@@ -173,8 +211,7 @@\n         **fields,\n     )\n     params_json_schema = base_model.model_json_schema()\n \n-    # Remove the title from the json schema\n     _remove_title_field(params_json_schema)\n \n     return params_json_schema\n",
+                "additions": 86,
+                "deletions": 49
+              },
+              "truncated": false
+            },
+            "title": "src/agentscope/tool/_utils.py",
+            "time": {
+              "start": 1795566474065,
+              "end": 1795566474218
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The method `_extract_input_schema` is 103 lines (78-180), and DPy says it's too long at 75 lines. I need to break it down into smaller helper methods.\n\nLooking at the method, I can identify several logical sections:\n\n1. Parse docstring and get type hints (lines 98-109)\n2. Build fields from function signature parameters (lines 111-168) - this has three cases for VAR_KEYWORD, VAR_POSITIONAL, and regular parameters\n3. Create model and generate schema (lines 170-180)\n\nThe largest chunk is the parameter iteration (lines 113-168). Within that, there are three distinct cases for handling different parameter kinds. I could extract:\n\n1. A helper for extracting type hints\n2. A helper for building a single field from a parameter\n3. Maybe keep the loop but extract the field building logic\n\nLet me think about the best way to split this. The most natural extraction would be:\n\n- Extract the logic for processing a single parameter into its own function `_build_param_field_entry`\n- Or extract each parameter kind handler into a separate method\n\nActually, looking more carefully, the cleanest approach would be to extract:\n1. A helper to get type hints safely\n2. A helper to process a single parameter and return a field tuple\n\nLet me refactor by extracting the parameter processing into helper methods.\n\nI'll create:\n1. `_get_type_hints(tool_func)` - extract type hints resolution\n2. `_build_field_for_param(name, param, type_hints, params_docstring, include_var_positional, include_var_keyword)` - build a single field entry\n\nThis would significantly reduce the length of `_extract_input_schema`.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101a12a8001yYDXMk52HLiLBK",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_210195f9e0014xaPoICS4bJwsm"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 10124,
+            "input": 1951,
+            "output": 1664,
+            "reasoning": 365,
+            "cache": {
+              "write": 0,
+              "read": 6144
+            }
+          },
+          "cost": 0.000651402,
+          "id": "prt_2101a1402001X5cFTuw3KXsrBN",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_210195f9e0014xaPoICS4bJwsm"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.000370368,
+        "tokens": {
+          "total": 10301,
+          "input": 2202,
+          "output": 137,
+          "reasoning": 26,
+          "cache": {
+            "write": 0,
+            "read": 7936
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566474295,
+          "completed": 1795566479133
+        },
+        "finish": "tool-calls",
+        "id": "msg_2101a14370017515kBxxrry7wz",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101a197d001epE4GXaHL9LH3y",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a14370017515kBxxrry7wz"
+        },
+        {
+          "type": "reasoning",
+          "text": "The edit was applied. Now let me verify the file looks correct and run any tests to make sure the behavior is preserved.",
+          "time": {
+            "start": 1795566475653,
+            "end": 1795566477098
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The edit was applied. Now let me verify the file looks correct and run any tests to make sure the behavior is preserved.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101a198500178T96JHCDBrX4p",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a14370017515kBxxrry7wz"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_f4c84b31ba314d05ab43fbe6",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py"
+            },
+            "output": "<path>/tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py</path>\n<type>file</type>\n<content>\n1: # -*- coding: utf-8 -*-\n2: \"\"\"The tool module utils.\"\"\"\n3: import inspect\n4: import typing\n5: from typing import Any, Dict, Callable\n6: \n7: from docstring_parser import parse\n8: from pydantic import Field, create_model, ConfigDict\n9: \n10: \n11: def _remove_title_field(schema: dict) -> dict:\n12:     \"\"\"Remove the title field from the JSON schema to avoid\n13:     misleading the LLM.\"\"\"\n14:     # The top level title field\n15:     if \"title\" in schema:\n16:         schema.pop(\"title\")\n17: \n18:     # properties\n19:     if \"properties\" in schema:\n20:         for prop in schema[\"properties\"].values():\n21:             if isinstance(prop, dict):\n22:                 _remove_title_field(prop)\n23: \n24:     # items\n25:     if \"items\" in schema and isinstance(schema[\"items\"], dict):\n26:         _remove_title_field(schema[\"items\"])\n27: \n28:     # additionalProperties\n29:     if \"additionalProperties\" in schema and isinstance(\n30:         schema[\"additionalProperties\"],\n31:         dict,\n32:     ):\n33:         _remove_title_field(schema[\"additionalProperties\"])\n34: \n35:     # $defs — referenced sub-schemas, e.g. Pydantic models used as parameter\n36:     # types generate \"$defs\": {\"SubModel\": {\"title\": \"SubModel\", ...}}.\n37:     # These titles are auto-generated noise just like property titles, and\n38:     # should be removed for the same reason.\n39:     if \"$defs\" in schema and isinstance(schema[\"$defs\"], dict):\n40:         for def_schema in schema[\"$defs\"].values():\n41:             if isinstance(def_schema, dict):\n42:                 _remove_title_field(def_schema)\n43: \n44:     return schema\n45: \n46: \n47: def _extract_func_description(docstring: str) -> str:\n48:     \"\"\"Extract the function description from the docstring.\n49: \n50:     Args:\n51:         docstring (`str`):\n52:             The docstring to extract the function description from.\n53: \n54:     Returns:\n55:         `str`:\n56:             The extracted function description.\n57:     \"\"\"\n58:     parsed_docstring = parse(docstring or \"\")\n59:     descriptions = []\n60:     if parsed_docstring.short_description is not None:\n61:         descriptions.append(parsed_docstring.short_description)\n62: \n63:     if parsed_docstring.long_description is not None:\n64:         descriptions.append(parsed_docstring.long_description)\n65: \n66:     return \"\\n\".join(descriptions)\n67: \n68: \n69: def _build_param_field(description: str | None, default: Any) -> Any:\n70:     \"\"\"Build the pydantic ``Field`` for a parameter, omitting an absent\n71:     description so it doesn't override metadata carried by\n72:     ``Annotated[..., Field(...)]`` annotations.\"\"\"\n73:     if description is None:\n74:         return Field(default=default)\n75:     return Field(description=description, default=default)\n76: \n77: \n78: def _resolve_type_hints(tool_func: Callable) -> dict:\n79:     \"\"\"Resolve type hints for the tool function, falling back to an empty dict\n80:     when resolution fails.\"\"\"\n81:     try:\n82:         return typing.get_type_hints(tool_func, include_extras=True)\n83:     except Exception:\n84:         return {}\n85: \n86: \n87: def _build_var_keyword_field(\n88:     name: str,\n89:     annotation: Any,\n90:     param: inspect.Parameter,\n91:     params_docstring: dict,\n92: ) -> tuple:\n93:     return (\n94:         Dict[str, Any]\n95:         if annotation == inspect.Parameter.empty\n96:         else Dict[str, annotation],  # type: ignore\n97:         _build_param_field(\n98:             description=params_docstring.get(\n99:                 f\"**{name}\",\n100:                 params_docstring.get(name, None),\n101:             ),\n102:             default={}\n103:             if param.default is param.empty\n104:             else param.default,\n105:         ),\n106:     )\n107: \n108: \n109: def _build_var_positional_field(\n110:     name: str,\n111:     annotation: Any,\n112:     param: inspect.Parameter,\n113:     params_docstring: dict,\n114: ) -> tuple:\n115:     return (\n116:         list[Any]\n117:         if annotation == inspect.Parameter.empty\n118:         else list[annotation],  # type: ignore\n119:         _build_param_field(\n120:             description=params_docstring.get(\n121:                 f\"*{name}\",\n122:                 params_docstring.get(name, None),\n123:             ),\n124:             default=[]\n125:             if param.default is param.empty\n126:             else param.default,\n127:         ),\n128:     )\n129: \n130: \n131: def _build_regular_field(\n132:     name: str,\n133:     annotation: Any,\n134:     param: inspect.Parameter,\n135:     params_docstring: dict,\n136: ) -> tuple:\n137:     return (\n138:         Any if annotation == inspect.Parameter.empty else annotation,\n139:         _build_param_field(\n140:             description=params_docstring.get(name, None),\n141:             default=...\n142:             if param.default is param.empty\n143:             else param.default,\n144:         ),\n145:     )\n146: \n147: \n148: def _extract_input_schema(\n149:     tool_func: Callable,\n150:     include_var_positional: bool = False,\n151:     include_var_keyword: bool = False,\n152: ) -> dict:\n153:     \"\"\"Extract input schema from the tool function's docstring\n154: \n155:     Args:\n156:         tool_func (`Callable`):\n157:             The tool function to extract the JSON schema from.\n158:         include_var_positional (`bool`):\n159:             Whether to include variable positional arguments in the JSON\n160:             schema.\n161:         include_var_keyword (`bool`):\n162:             Whether to include variable keyword arguments in the JSON schema.\n163: \n164:     Returns:\n165:         `dict`:\n166:             The extracted input JSON schema.\n167:     \"\"\"\n168:     docstring = parse(tool_func.__doc__ or \"\")\n169:     params_docstring = {_.arg_name: _.description for _ in docstring.params}\n170: \n171:     type_hints = _resolve_type_hints(tool_func)\n172: \n173:     fields = {}\n174:     for name, param in inspect.signature(tool_func).parameters.items():\n175:         if name in [\"self\", \"cls\"]:\n176:             continue\n177: \n178:         annotation = type_hints.get(name, param.annotation)\n179: \n180:         if param.kind == inspect.Parameter.VAR_KEYWORD:\n181:             if not include_var_keyword:\n182:                 continue\n183:             fields[name] = _build_var_keyword_field(\n184:                 name,\n185:                 annotation,\n186:                 param,\n187:                 params_docstring,\n188:             )\n189: \n190:         elif param.kind == inspect.Parameter.VAR_POSITIONAL:\n191:             if not include_var_positional:\n192:                 continue\n193:             fields[name] = _build_var_positional_field(\n194:                 name,\n195:                 annotation,\n196:                 param,\n197:                 params_docstring,\n198:             )\n199: \n200:         else:\n201:             fields[name] = _build_regular_field(\n202:                 name,\n203:                 annotation,\n204:                 param,\n205:                 params_docstring,\n206:             )\n207: \n208:     base_model = create_model(\n209:         \"_StructuredOutputDynamicClass\",\n210:         __config__=ConfigDict(arbitrary_types_allowed=True),\n211:         **fields,\n212:     )\n213:     params_json_schema = base_model.model_json_schema()\n214: \n215:     _remove_title_field(params_json_schema)\n216: \n217:     return params_json_schema\n\n(End of file - total 217 lines)\n</content>",
+            "metadata": {
+              "preview": "# -*- coding: utf-8 -*-\n\"\"\"The tool module utils.\"\"\"\nimport inspect\nimport typing\nfrom typing import Any, Dict, Callable\n\nfrom docstring_parser import parse\nfrom pydantic import Field, create_model, ConfigDict\n\n\ndef _remove_title_field(schema: dict) -> dict:\n    \"\"\"Remove the title field from the JSON schema to avoid\n    misleading the LLM.\"\"\"\n    # The top level title field\n    if \"title\" in schema:\n        schema.pop(\"title\")\n\n    # properties\n    if \"properties\" in schema:\n        for prop in schema[\"properties\"].values():",
+              "truncated": false,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py",
+                "text": "# -*- coding: utf-8 -*-\n\"\"\"The tool module utils.\"\"\"\nimport inspect\nimport typing\nfrom typing import Any, Dict, Callable\n\nfrom docstring_parser import parse\nfrom pydantic import Field, create_model, ConfigDict\n\n\ndef _remove_title_field(schema: dict) -> dict:\n    \"\"\"Remove the title field from the JSON schema to avoid\n    misleading the LLM.\"\"\"\n    # The top level title field\n    if \"title\" in schema:\n        schema.pop(\"title\")\n\n    # properties\n    if \"properties\" in schema:\n        for prop in schema[\"properties\"].values():\n            if isinstance(prop, dict):\n                _remove_title_field(prop)\n\n    # items\n    if \"items\" in schema and isinstance(schema[\"items\"], dict):\n        _remove_title_field(schema[\"items\"])\n\n    # additionalProperties\n    if \"additionalProperties\" in schema and isinstance(\n        schema[\"additionalProperties\"],\n        dict,\n    ):\n        _remove_title_field(schema[\"additionalProperties\"])\n\n    # $defs — referenced sub-schemas, e.g. Pydantic models used as parameter\n    # types generate \"$defs\": {\"SubModel\": {\"title\": \"SubModel\", ...}}.\n    # These titles are auto-generated noise just like property titles, and\n    # should be removed for the same reason.\n    if \"$defs\" in schema and isinstance(schema[\"$defs\"], dict):\n        for def_schema in schema[\"$defs\"].values():\n            if isinstance(def_schema, dict):\n                _remove_title_field(def_schema)\n\n    return schema\n\n\ndef _extract_func_description(docstring: str) -> str:\n    \"\"\"Extract the function description from the docstring.\n\n    Args:\n        docstring (`str`):\n            The docstring to extract the function description from.\n\n    Returns:\n        `str`:\n            The extracted function description.\n    \"\"\"\n    parsed_docstring = parse(docstring or \"\")\n    descriptions = []\n    if parsed_docstring.short_description is not None:\n        descriptions.append(parsed_docstring.short_description)\n\n    if parsed_docstring.long_description is not None:\n        descriptions.append(parsed_docstring.long_description)\n\n    return \"\\n\".join(descriptions)\n\n\ndef _build_param_field(description: str | None, default: Any) -> Any:\n    \"\"\"Build the pydantic ``Field`` for a parameter, omitting an absent\n    description so it doesn't override metadata carried by\n    ``Annotated[..., Field(...)]`` annotations.\"\"\"\n    if description is None:\n        return Field(default=default)\n    return Field(description=description, default=default)\n\n\ndef _resolve_type_hints(tool_func: Callable) -> dict:\n    \"\"\"Resolve type hints for the tool function, falling back to an empty dict\n    when resolution fails.\"\"\"\n    try:\n        return typing.get_type_hints(tool_func, include_extras=True)\n    except Exception:\n        return {}\n\n\ndef _build_var_keyword_field(\n    name: str,\n    annotation: Any,\n    param: inspect.Parameter,\n    params_docstring: dict,\n) -> tuple:\n    return (\n        Dict[str, Any]\n        if annotation == inspect.Parameter.empty\n        else Dict[str, annotation],  # type: ignore\n        _build_param_field(\n            description=params_docstring.get(\n                f\"**{name}\",\n                params_docstring.get(name, None),\n            ),\n            default={}\n            if param.default is param.empty\n            else param.default,\n        ),\n    )\n\n\ndef _build_var_positional_field(\n    name: str,\n    annotation: Any,\n    param: inspect.Parameter,\n    params_docstring: dict,\n) -> tuple:\n    return (\n        list[Any]\n        if annotation == inspect.Parameter.empty\n        else list[annotation],  # type: ignore\n        _build_param_field(\n            description=params_docstring.get(\n                f\"*{name}\",\n                params_docstring.get(name, None),\n            ),\n            default=[]\n            if param.default is param.empty\n            else param.default,\n        ),\n    )\n\n\ndef _build_regular_field(\n    name: str,\n    annotation: Any,\n    param: inspect.Parameter,\n    params_docstring: dict,\n) -> tuple:\n    return (\n        Any if annotation == inspect.Parameter.empty else annotation,\n        _build_param_field(\n            description=params_docstring.get(name, None),\n            default=...\n            if param.default is param.empty\n            else param.default,\n        ),\n    )\n\n\ndef _extract_input_schema(\n    tool_func: Callable,\n    include_var_positional: bool = False,\n    include_var_keyword: bool = False,\n) -> dict:\n    \"\"\"Extract input schema from the tool function's docstring\n\n    Args:\n        tool_func (`Callable`):\n            The tool function to extract the JSON schema from.\n        include_var_positional (`bool`):\n            Whether to include variable positional arguments in the JSON\n            schema.\n        include_var_keyword (`bool`):\n            Whether to include variable keyword arguments in the JSON schema.\n\n    Returns:\n        `dict`:\n            The extracted input JSON schema.\n    \"\"\"\n    docstring = parse(tool_func.__doc__ or \"\")\n    params_docstring = {_.arg_name: _.description for _ in docstring.params}\n\n    type_hints = _resolve_type_hints(tool_func)\n\n    fields = {}\n    for name, param in inspect.signature(tool_func).parameters.items():\n        if name in [\"self\", \"cls\"]:\n            continue\n\n        annotation = type_hints.get(name, param.annotation)\n\n        if param.kind == inspect.Parameter.VAR_KEYWORD:\n            if not include_var_keyword:\n                continue\n            fields[name] = _build_var_keyword_field(\n                name,\n                annotation,\n                param,\n                params_docstring,\n            )\n\n        elif param.kind == inspect.Parameter.VAR_POSITIONAL:\n            if not include_var_positional:\n                continue\n            fields[name] = _build_var_positional_field(\n                name,\n                annotation,\n                param,\n                params_docstring,\n            )\n\n        else:\n            fields[name] = _build_regular_field(\n                name,\n                annotation,\n                param,\n                params_docstring,\n            )\n\n    base_model = create_model(\n        \"_StructuredOutputDynamicClass\",\n        __config__=ConfigDict(arbitrary_types_allowed=True),\n        **fields,\n    )\n    params_json_schema = base_model.model_json_schema()\n\n    _remove_title_field(params_json_schema)\n\n    return params_json_schema",
+                "lineStart": 1,
+                "lineEnd": 217,
+                "totalLines": 217,
+                "truncated": false
+              }
+            },
+            "title": "src/agentscope/tool/_utils.py",
+            "time": {
+              "start": 1795566477016,
+              "end": 1795566477265
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The edit was applied. Now let me verify the file looks correct and run any tests to make sure the behavior is preserved.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101a1ebf001lNr5QJJJbt7lG7",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a14370017515kBxxrry7wz"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_b917c4dbff9c4d3790467a9d",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "cd /tmp/py-smell-2sn971xh/worktree && python -c \"from src.agentscope.tool._utils import _extract_input_schema; print('import OK')\""
+            },
+            "output": "import OK\n",
+            "metadata": {
+              "output": "import OK\n",
+              "exit": 0,
+              "truncated": false
+            },
+            "title": "cd /tmp/py-smell-2sn971xh/worktree && python -c \"from src.agentscope.tool._utils import _extract_input_schema; print('import OK')\"",
+            "time": {
+              "start": 1795566477047,
+              "end": 1795566479098
+            }
+          },
+          "id": "prt_2101a1ee2001HMSGEBcMxZd13V",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a14370017515kBxxrry7wz"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 10301,
+            "input": 2202,
+            "output": 137,
+            "reasoning": 26,
+            "cache": {
+              "write": 0,
+              "read": 7936
+            }
+          },
+          "cost": 0.000370368,
+          "id": "prt_2101a270b001pD1ctUu2aSPffl",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a14370017515kBxxrry7wz"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.000404262,
+        "tokens": {
+          "total": 12361,
+          "input": 2259,
+          "output": 100,
+          "reasoning": 18,
+          "cache": {
+            "write": 0,
+            "read": 9984
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566479154,
+          "completed": 1795566482831
+        },
+        "finish": "tool-calls",
+        "id": "msg_2101a27320015YD5emyAIAC2jk",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101a2c08001nsqLrj2LgM4PZj",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a27320015YD5emyAIAC2jk"
+        },
+        {
+          "type": "reasoning",
+          "text": "The import works. Now let me run the existing tests to make sure nothing is broken.",
+          "time": {
+            "start": 1795566480405,
+            "end": 1795566481544
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The import works. Now let me run the existing tests to make sure nothing is broken.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101a2c15001PnNVziMqvILcon",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a27320015YD5emyAIAC2jk"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_c310932301844c6c861cb3a6",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "cd /tmp/py-smell-2sn971xh/worktree && python -m pytest src/agentscope/tool/ -x -q 2>&1 | tail -20",
+              "timeout": 60000
+            },
+            "output": "\nno tests ran in 0.02s\n",
+            "metadata": {
+              "output": "\nno tests ran in 0.02s\n",
+              "exit": 0,
+              "truncated": false
+            },
+            "title": "cd /tmp/py-smell-2sn971xh/worktree && python -m pytest src/agentscope/tool/ -x -q 2>&1 | tail -20",
+            "time": {
+              "start": 1795566481525,
+              "end": 1795566482808
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The import works. Now let me run the existing tests to make sure nothing is broken.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101a30430011RFf3JBxLA9cBl",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a27320015YD5emyAIAC2jk"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 12361,
+            "input": 2259,
+            "output": 100,
+            "reasoning": 18,
+            "cache": {
+              "write": 0,
+              "read": 9984
+            }
+          },
+          "cost": 0.000404262,
+          "id": "prt_2101a3582001FwHNjH80sgeyS1",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a27320015YD5emyAIAC2jk"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.000269676,
+        "tokens": {
+          "total": 12502,
+          "input": 350,
+          "output": 102,
+          "reasoning": 18,
+          "cache": {
+            "write": 0,
+            "read": 12032
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566482849,
+          "completed": 1795566485324
+        },
+        "finish": "tool-calls",
+        "id": "msg_2101a35a0001aANJEH5Tz51WVT",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101a3a8800185JANUjRvybkfZ",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a35a0001aANJEH5Tz51WVT"
+        },
+        {
+          "type": "reasoning",
+          "text": "No tests found in the tool directory specifically. Let me search for tests more broadly.",
+          "time": {
+            "start": 1795566484109,
+            "end": 1795566485019
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "No tests found in the tool directory specifically. Let me search for tests more broadly.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101a3a8d001VKUlUERzp4ucPS",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a35a0001aANJEH5Tz51WVT"
+        },
+        {
+          "type": "tool",
+          "tool": "glob",
+          "callID": "call_f02b3268c58c45f8b991a8d3",
+          "state": {
+            "status": "completed",
+            "input": {
+              "pattern": "**/test*_utils*.py"
+            },
+            "output": "No files found",
+            "metadata": {
+              "count": 0,
+              "truncated": false
+            },
+            "title": "",
+            "time": {
+              "start": 1795566484997,
+              "end": 1795566485300
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "No tests found in the tool directory specifically. Let me search for tests more broadly.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101a3df70018I1nWpqkBCrcjA",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a35a0001aANJEH5Tz51WVT"
+        },
+        {
+          "type": "tool",
+          "tool": "grep",
+          "callID": "call_4b84c6840c3247078871c8b6",
+          "state": {
+            "status": "completed",
+            "input": {
+              "pattern": "_extract_input_schema",
+              "include": "*.py"
+            },
+            "output": "Found 7 matches\n/tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_adapters.py:\n  Line 23:     _extract_input_schema,\n\n  Line 103:         self.input_schema = input_schema or _extract_input_schema(func)\n\n\n/tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py:\n  Line 148: def _extract_input_schema(\n\n\n/tmp/py-smell-2sn971xh/worktree/tests/tool_lazy_annotations_test.py:\n  Line 17: from agentscope.tool._utils import _extract_input_schema\n\n  Line 52:         schema = _extract_input_schema(annotated_tool)\n\n  Line 73:         schema = _extract_input_schema(\n\n  Line 96:         schema = _extract_input_schema(model_tool)\n",
+            "metadata": {
+              "matches": 7,
+              "truncated": false
+            },
+            "title": "_extract_input_schema",
+            "time": {
+              "start": 1795566485015,
+              "end": 1795566485312
+            }
+          },
+          "id": "prt_2101a3e0b001bD61099MZJ6cvv",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a35a0001aANJEH5Tz51WVT"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 12502,
+            "input": 350,
+            "output": 102,
+            "reasoning": 18,
+            "cache": {
+              "write": 0,
+              "read": 12032
+            }
+          },
+          "cost": 0.000269676,
+          "id": "prt_2101a3f44001wo6dQLGtNvfL4U",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a35a0001aANJEH5Tz51WVT"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.000282834,
+        "tokens": {
+          "total": 12850,
+          "input": 439,
+          "output": 102,
+          "reasoning": 21,
+          "cache": {
+            "write": 0,
+            "read": 12288
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566485329,
+          "completed": 1795566489331
+        },
+        "finish": "tool-calls",
+        "id": "msg_2101a3f51001rXlPp3F33b8B20",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101a4423001TwqqV00xZpP2As",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a3f51001rXlPp3F33b8B20"
+        },
+        {
+          "type": "reasoning",
+          "text": "There are tests in `tests/tool_lazy_annotations_test.py`. Let me run them.",
+          "time": {
+            "start": 1795566486567,
+            "end": 1795566487574
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "There are tests in `tests/tool_lazy_annotations_test.py`. Let me run them.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101a4427001LoUeT7sP9p3qDY",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a3f51001rXlPp3F33b8B20"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_e44c3e48a1f44d188885d3fa",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "cd /tmp/py-smell-2sn971xh/worktree && python -m pytest tests/tool_lazy_annotations_test.py -x -q 2>&1 | tail -20",
+              "timeout": 60000
+            },
+            "output": "\n==================================== ERRORS ====================================\n_____________ ERROR collecting tests/tool_lazy_annotations_test.py _____________\nImportError while importing test module '/tmp/py-smell-2sn971xh/worktree/tests/tool_lazy_annotations_test.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntests/tool_lazy_annotations_test.py:16: in <module>\n    from agentscope.tool import FunctionTool\nE   ModuleNotFoundError: No module named 'agentscope'\n=========================== short test summary info ============================\nERROR tests/tool_lazy_annotations_test.py\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n1 error in 0.13s\n",
+            "metadata": {
+              "output": "\n==================================== ERRORS ====================================\n_____________ ERROR collecting tests/tool_lazy_annotations_test.py _____________\nImportError while importing test module '/tmp/py-smell-2sn971xh/worktree/tests/tool_lazy_annotations_test.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntests/tool_lazy_annotations_test.py:16: in <module>\n    from agentscope.tool import FunctionTool\nE   ModuleNotFoundError: No module named 'agentscope'\n=========================== short test summary info ============================\nERROR tests/tool_lazy_annotations_test.py\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n1 error in 0.13s\n",
+              "exit": 0,
+              "truncated": false
+            },
+            "title": "cd /tmp/py-smell-2sn971xh/worktree && python -m pytest tests/tool_lazy_annotations_test.py -x -q 2>&1 | tail -20",
+            "time": {
+              "start": 1795566487560,
+              "end": 1795566489297
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "There are tests in `tests/tool_lazy_annotations_test.py`. Let me run them.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101a47e90018AVGI8UEEfgIxz",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a3f51001rXlPp3F33b8B20"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 12850,
+            "input": 439,
+            "output": 102,
+            "reasoning": 21,
+            "cache": {
+              "write": 0,
+              "read": 12288
+            }
+          },
+          "cost": 0.000282834,
+          "id": "prt_2101a4edf001AE8fDRDuoT8Uy6",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a3f51001rXlPp3F33b8B20"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.000292932,
+        "tokens": {
+          "total": 13189,
+          "input": 544,
+          "output": 87,
+          "reasoning": 14,
+          "cache": {
+            "write": 0,
+            "read": 12544
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566489350,
+          "completed": 1795566498611
+        },
+        "finish": "tool-calls",
+        "id": "msg_2101a4f06001DksXl3jnAHDcdd",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101a561f001vM56Ofaf9zmadK",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a4f06001DksXl3jnAHDcdd"
+        },
+        {
+          "type": "reasoning",
+          "text": "The package isn't installed. Let me install it first.",
+          "time": {
+            "start": 1795566491178,
+            "end": 1795566491665
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The package isn't installed. Let me install it first.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101a562a001g5ItRc48WoIq2s",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a4f06001DksXl3jnAHDcdd"
+        },
+        {
+          "type": "text",
+          "text": "\n\n",
+          "time": {
+            "start": 1795566491673,
+            "end": 1795566494198
+          },
+          "id": "prt_2101a5819001Fe7vOZD39LTxA6",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a4f06001DksXl3jnAHDcdd"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_c9b50dda5fbb44358b6390d3",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "cd /tmp/py-smell-2sn971xh/worktree && pip install -e . 2>&1 | tail -5",
+              "timeout": 120000
+            },
+            "output": "Successfully installed agentscope-2.0.7.post1\nWARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.\n\n[notice] A new release of pip is available: 25.0.1 -> 26.3\n[notice] To update, run: pip install --upgrade pip\n",
+            "metadata": {
+              "output": "Successfully installed agentscope-2.0.7.post1\nWARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.\n\n[notice] A new release of pip is available: 25.0.1 -> 26.3\n[notice] To update, run: pip install --upgrade pip\n",
+              "exit": 0,
+              "truncated": false
+            },
+            "title": "cd /tmp/py-smell-2sn971xh/worktree && pip install -e . 2>&1 | tail -5",
+            "time": {
+              "start": 1795566494186,
+              "end": 1795566498572
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The package isn't installed. Let me install it first.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101a61d0001xxIB1zMQnauIHt",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a4f06001DksXl3jnAHDcdd"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 13189,
+            "input": 544,
+            "output": 87,
+            "reasoning": 14,
+            "cache": {
+              "write": 0,
+              "read": 12544
+            }
+          },
+          "cost": 0.000292932,
+          "id": "prt_2101a731f0019r5K2QDxN3p2OM",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a4f06001DksXl3jnAHDcdd"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.000277218,
+        "tokens": {
+          "total": 13427,
+          "input": 273,
+          "output": 98,
+          "reasoning": 0,
+          "cache": {
+            "write": 0,
+            "read": 13056
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566498631,
+          "completed": 1795566504677
+        },
+        "finish": "tool-calls",
+        "id": "msg_2101a73460016j7pFE2Qgmhs9H",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101a7ac5001M49DGnlviyWfuG",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a73460016j7pFE2Qgmhs9H"
+        },
+        {
+          "type": "text",
+          "text": "\n\n",
+          "time": {
+            "start": 1795566500556,
+            "end": 1795566502996
+          },
+          "id": "prt_2101a7acc001s4EIVUG8KVgNQq",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a73460016j7pFE2Qgmhs9H"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_5f8096c62b3b45978584735a",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "cd /tmp/py-smell-2sn971xh/worktree && python -m pytest tests/tool_lazy_annotations_test.py -x -q 2>&1",
+              "timeout": 60000
+            },
+            "output": "\n==================================== ERRORS ====================================\n_____________ ERROR collecting tests/tool_lazy_annotations_test.py _____________\nImportError while importing test module '/tmp/py-smell-2sn971xh/worktree/tests/tool_lazy_annotations_test.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntests/tool_lazy_annotations_test.py:16: in <module>\n    from agentscope.tool import FunctionTool\nE   ModuleNotFoundError: No module named 'agentscope'\n=========================== short test summary info ============================\nERROR tests/tool_lazy_annotations_test.py\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n1 error in 0.16s\n",
+            "metadata": {
+              "output": "\n==================================== ERRORS ====================================\n_____________ ERROR collecting tests/tool_lazy_annotations_test.py _____________\nImportError while importing test module '/tmp/py-smell-2sn971xh/worktree/tests/tool_lazy_annotations_test.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntests/tool_lazy_annotations_test.py:16: in <module>\n    from agentscope.tool import FunctionTool\nE   ModuleNotFoundError: No module named 'agentscope'\n=========================== short test summary info ============================\nERROR tests/tool_lazy_annotations_test.py\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n1 error in 0.16s\n",
+              "exit": 2,
+              "truncated": false
+            },
+            "title": "cd /tmp/py-smell-2sn971xh/worktree && python -m pytest tests/tool_lazy_annotations_test.py -x -q 2>&1",
+            "time": {
+              "start": 1795566502978,
+              "end": 1795566504660
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": []
+            }
+          },
+          "id": "prt_2101a8407001SqtbxtiIH6fNmu",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a73460016j7pFE2Qgmhs9H"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 13427,
+            "input": 273,
+            "output": 98,
+            "reasoning": 0,
+            "cache": {
+              "write": 0,
+              "read": 13056
+            }
+          },
+          "cost": 0.000277218,
+          "id": "prt_2101a8adb001bq48YuRfxRHnV1",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a73460016j7pFE2Qgmhs9H"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.000298746,
+        "tokens": {
+          "total": 13817,
+          "input": 353,
+          "output": 129,
+          "reasoning": 23,
+          "cache": {
+            "write": 0,
+            "read": 13312
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566504698,
+          "completed": 1795566509464
+        },
+        "finish": "tool-calls",
+        "id": "msg_2101a8afa001N2wb4tNO4Fm0Em",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101a92e7001T3EYvRrWsN9OUK",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a8afa001N2wb4tNO4Fm0Em"
+        },
+        {
+          "type": "reasoning",
+          "text": "It seems the package didn't install properly or the test has a different path. Let me check the structure more.",
+          "time": {
+            "start": 1795566506734,
+            "end": 1795566509374
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "It seems the package didn't install properly or the test has a different path. Let me check the structure more.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101a92ed0013wVOlnr2fU1vux",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a8afa001N2wb4tNO4Fm0Em"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_f8a5644f777b465a93d53784",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "cd /tmp/py-smell-2sn971xh/worktree && python -c \"import agentscope; print(agentscope.__file__)\""
+            },
+            "output": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nModuleNotFoundError: No module named 'agentscope'\n",
+            "metadata": {
+              "output": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nModuleNotFoundError: No module named 'agentscope'\n",
+              "exit": 1,
+              "truncated": false
+            },
+            "title": "cd /tmp/py-smell-2sn971xh/worktree && python -c \"import agentscope; print(agentscope.__file__)\"",
+            "time": {
+              "start": 1795566509328,
+              "end": 1795566509449
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "It seems the package didn't install properly or the test has a different path. Let me check the structure more.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101a9cf9001eKHJY2ZvN8V117",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a8afa001N2wb4tNO4Fm0Em"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_a3803fcfc68c419081d4361f",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-2sn971xh/worktree/tests/tool_lazy_annotations_test.py"
+            },
+            "output": "<path>/tmp/py-smell-2sn971xh/worktree/tests/tool_lazy_annotations_test.py</path>\n<type>file</type>\n<content>\n1: # -*- coding: utf-8 -*-\n2: # pylint: disable=unused-argument\n3: \"\"\"Test schema extraction under PEP 563 lazy annotations.\n4: \n5: The ``from __future__ import annotations`` import below is the point of\n6: this test module: it turns all annotations into strings, which must be\n7: resolved back to real types before being handed to pydantic.\n8: \"\"\"\n9: from __future__ import annotations\n10: \n11: from typing import Annotated\n12: from unittest import TestCase\n13: \n14: from pydantic import BaseModel, Field\n15: \n16: from agentscope.tool import FunctionTool\n17: from agentscope.tool._utils import _extract_input_schema\n18: \n19: \n20: class Location(BaseModel):\n21:     \"\"\"A location model used as a parameter type.\"\"\"\n22: \n23:     city: str = Field(description=\"The city name\")\n24: \n25: \n26: def annotated_tool(\n27:     query: Annotated[str, Field(description=\"The search query\")],\n28:     limit: int = 5,\n29: ) -> str:\n30:     \"\"\"Search for something.\"\"\"\n31:     return query\n32: \n33: \n34: def kwargs_tool(**kwargs: Annotated[str, Field(description=\"Extras\")]) -> None:\n35:     \"\"\"A tool receiving keyword arguments only.\"\"\"\n36: \n37: \n38: def model_tool(location: Location) -> str:\n39:     \"\"\"Report the weather.\n40: \n41:     Args:\n42:         location: Where to report the weather for.\n43:     \"\"\"\n44:     return location.city\n45: \n46: \n47: class LazyAnnotationsTest(TestCase):\n48:     \"\"\"Schema extraction must work with stringized annotations.\"\"\"\n49: \n50:     def test_annotated_field_parameter(self) -> None:\n51:         \"\"\"`Annotated[str, Field(...)]` params must be resolved.\"\"\"\n52:         schema = _extract_input_schema(annotated_tool)\n53:         self.assertDictEqual(\n54:             schema,\n55:             {\n56:                 \"type\": \"object\",\n57:                 \"properties\": {\n58:                     \"query\": {\n59:                         \"type\": \"string\",\n60:                         \"description\": \"The search query\",\n61:                     },\n62:                     \"limit\": {\n63:                         \"type\": \"integer\",\n64:                         \"default\": 5,\n65:                     },\n66:                 },\n67:                 \"required\": [\"query\"],\n68:             },\n69:         )\n70: \n71:     def test_annotated_var_keyword(self) -> None:\n72:         \"\"\"`**kwargs` annotations must be resolved as well.\"\"\"\n73:         schema = _extract_input_schema(\n74:             kwargs_tool,\n75:             include_var_keyword=True,\n76:         )\n77:         self.assertDictEqual(\n78:             schema,\n79:             {\n80:                 \"type\": \"object\",\n81:                 \"properties\": {\n82:                     \"kwargs\": {\n83:                         \"type\": \"object\",\n84:                         \"additionalProperties\": {\n85:                             \"type\": \"string\",\n86:                             \"description\": \"Extras\",\n87:                         },\n88:                         \"default\": {},\n89:                     },\n90:                 },\n91:             },\n92:         )\n93: \n94:     def test_pydantic_model_parameter(self) -> None:\n95:         \"\"\"Custom model types must be resolved from the defining module.\"\"\"\n96:         schema = _extract_input_schema(model_tool)\n97:         self.assertDictEqual(\n98:             schema,\n99:             {\n100:                 \"type\": \"object\",\n101:                 \"$defs\": {\n102:                     \"Location\": {\n103:                         \"type\": \"object\",\n104:                         \"description\": (\n105:                             \"A location model used as a parameter type.\"\n106:                         ),\n107:                         \"properties\": {\n108:                             \"city\": {\n109:                                 \"type\": \"string\",\n110:                                 \"description\": \"The city name\",\n111:                             },\n112:                         },\n113:                         \"required\": [\"city\"],\n114:                     },\n115:                 },\n116:                 \"properties\": {\n117:                     \"location\": {\n118:                         \"$ref\": \"#/$defs/Location\",\n119:                         \"description\": \"Where to report the weather for.\",\n120:                     },\n121:                 },\n122:                 \"required\": [\"location\"],\n123:             },\n124:         )\n125: \n126:     def test_function_tool_registration(self) -> None:\n127:         \"\"\"FunctionTool must expose the resolved schema end to end.\"\"\"\n128:         tool = FunctionTool(annotated_tool)\n129:         self.assertDictEqual(\n130:             tool.input_schema,\n131:             {\n132:                 \"type\": \"object\",\n133:                 \"properties\": {\n134:                     \"query\": {\n135:                         \"type\": \"string\",\n136:                         \"description\": \"The search query\",\n137:                     },\n138:                     \"limit\": {\n139:                         \"type\": \"integer\",\n140:                         \"default\": 5,\n141:                     },\n142:                 },\n143:                 \"required\": [\"query\"],\n144:             },\n145:         )\n\n(End of file - total 145 lines)\n</content>",
+            "metadata": {
+              "preview": "# -*- coding: utf-8 -*-\n# pylint: disable=unused-argument\n\"\"\"Test schema extraction under PEP 563 lazy annotations.\n\nThe ``from __future__ import annotations`` import below is the point of\nthis test module: it turns all annotations into strings, which must be\nresolved back to real types before being handed to pydantic.\n\"\"\"\nfrom __future__ import annotations\n\nfrom typing import Annotated\nfrom unittest import TestCase\n\nfrom pydantic import BaseModel, Field\n\nfrom agentscope.tool import FunctionTool\nfrom agentscope.tool._utils import _extract_input_schema\n\n\nclass Location(BaseModel):",
+              "truncated": false,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-2sn971xh/worktree/tests/tool_lazy_annotations_test.py",
+                "text": "# -*- coding: utf-8 -*-\n# pylint: disable=unused-argument\n\"\"\"Test schema extraction under PEP 563 lazy annotations.\n\nThe ``from __future__ import annotations`` import below is the point of\nthis test module: it turns all annotations into strings, which must be\nresolved back to real types before being handed to pydantic.\n\"\"\"\nfrom __future__ import annotations\n\nfrom typing import Annotated\nfrom unittest import TestCase\n\nfrom pydantic import BaseModel, Field\n\nfrom agentscope.tool import FunctionTool\nfrom agentscope.tool._utils import _extract_input_schema\n\n\nclass Location(BaseModel):\n    \"\"\"A location model used as a parameter type.\"\"\"\n\n    city: str = Field(description=\"The city name\")\n\n\ndef annotated_tool(\n    query: Annotated[str, Field(description=\"The search query\")],\n    limit: int = 5,\n) -> str:\n    \"\"\"Search for something.\"\"\"\n    return query\n\n\ndef kwargs_tool(**kwargs: Annotated[str, Field(description=\"Extras\")]) -> None:\n    \"\"\"A tool receiving keyword arguments only.\"\"\"\n\n\ndef model_tool(location: Location) -> str:\n    \"\"\"Report the weather.\n\n    Args:\n        location: Where to report the weather for.\n    \"\"\"\n    return location.city\n\n\nclass LazyAnnotationsTest(TestCase):\n    \"\"\"Schema extraction must work with stringized annotations.\"\"\"\n\n    def test_annotated_field_parameter(self) -> None:\n        \"\"\"`Annotated[str, Field(...)]` params must be resolved.\"\"\"\n        schema = _extract_input_schema(annotated_tool)\n        self.assertDictEqual(\n            schema,\n            {\n                \"type\": \"object\",\n                \"properties\": {\n                    \"query\": {\n                        \"type\": \"string\",\n                        \"description\": \"The search query\",\n                    },\n                    \"limit\": {\n                        \"type\": \"integer\",\n                        \"default\": 5,\n                    },\n                },\n                \"required\": [\"query\"],\n            },\n        )\n\n    def test_annotated_var_keyword(self) -> None:\n        \"\"\"`**kwargs` annotations must be resolved as well.\"\"\"\n        schema = _extract_input_schema(\n            kwargs_tool,\n            include_var_keyword=True,\n        )\n        self.assertDictEqual(\n            schema,\n            {\n                \"type\": \"object\",\n                \"properties\": {\n                    \"kwargs\": {\n                        \"type\": \"object\",\n                        \"additionalProperties\": {\n                            \"type\": \"string\",\n                            \"description\": \"Extras\",\n                        },\n                        \"default\": {},\n                    },\n                },\n            },\n        )\n\n    def test_pydantic_model_parameter(self) -> None:\n        \"\"\"Custom model types must be resolved from the defining module.\"\"\"\n        schema = _extract_input_schema(model_tool)\n        self.assertDictEqual(\n            schema,\n            {\n                \"type\": \"object\",\n                \"$defs\": {\n                    \"Location\": {\n                        \"type\": \"object\",\n                        \"description\": (\n                            \"A location model used as a parameter type.\"\n                        ),\n                        \"properties\": {\n                            \"city\": {\n                                \"type\": \"string\",\n                                \"description\": \"The city name\",\n                            },\n                        },\n                        \"required\": [\"city\"],\n                    },\n                },\n                \"properties\": {\n                    \"location\": {\n                        \"$ref\": \"#/$defs/Location\",\n                        \"description\": \"Where to report the weather for.\",\n                    },\n                },\n                \"required\": [\"location\"],\n            },\n        )\n\n    def test_function_tool_registration(self) -> None:\n        \"\"\"FunctionTool must expose the resolved schema end to end.\"\"\"\n        tool = FunctionTool(annotated_tool)\n        self.assertDictEqual(\n            tool.input_schema,\n            {\n                \"type\": \"object\",\n                \"properties\": {\n                    \"query\": {\n                        \"type\": \"string\",\n                        \"description\": \"The search query\",\n                    },\n                    \"limit\": {\n                        \"type\": \"integer\",\n                        \"default\": 5,\n                    },\n                },\n                \"required\": [\"query\"],\n            },\n        )",
+                "lineStart": 1,
+                "lineEnd": 145,
+                "totalLines": 145,
+                "truncated": false
+              }
+            },
+            "title": "tests/tool_lazy_annotations_test.py",
+            "time": {
+              "start": 1795566509367,
+              "end": 1795566509455
+            }
+          },
+          "id": "prt_2101a9d24001mX5CFUtyXZvPUn",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a8afa001N2wb4tNO4Fm0Em"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 13817,
+            "input": 353,
+            "output": 129,
+            "reasoning": 23,
+            "cache": {
+              "write": 0,
+              "read": 13312
+            }
+          },
+          "cost": 0.000298746,
+          "id": "prt_2101a9d93001H018g7l6GS540j",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a8afa001N2wb4tNO4Fm0Em"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.000397404,
+        "tokens": {
+          "total": 15172,
+          "input": 1506,
+          "output": 86,
+          "reasoning": 12,
+          "cache": {
+            "write": 0,
+            "read": 13568
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566509471,
+          "completed": 1795566515570
+        },
+        "finish": "tool-calls",
+        "id": "msg_2101a9d9f001sae7ZCoB5cSdMM",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101aa100001iRq3jWYCfz2YgR",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a9d9f001sae7ZCoB5cSdMM"
+        },
+        {
+          "type": "reasoning",
+          "text": "The package isn't installed. Let me install it properly.",
+          "time": {
+            "start": 1795566510339,
+            "end": 1795566511070
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The package isn't installed. Let me install it properly.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101aa103001Oba0KwU16iEqdM",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a9d9f001sae7ZCoB5cSdMM"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_e5bdc2acae014202aa9c9e4b",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "pip install -e /tmp/py-smell-2sn971xh/worktree 2>&1 | tail -5",
+              "timeout": 120000
+            },
+            "output": "Successfully installed agentscope-2.0.7.post1\nWARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.\n\n[notice] A new release of pip is available: 25.0.1 -> 26.3\n[notice] To update, run: pip install --upgrade pip\n",
+            "metadata": {
+              "output": "Successfully installed agentscope-2.0.7.post1\nWARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.\n\n[notice] A new release of pip is available: 25.0.1 -> 26.3\n[notice] To update, run: pip install --upgrade pip\n",
+              "exit": 0,
+              "truncated": false
+            },
+            "title": "pip install -e /tmp/py-smell-2sn971xh/worktree 2>&1 | tail -5",
+            "time": {
+              "start": 1795566511053,
+              "end": 1795566515553
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The package isn't installed. Let me install it properly.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101aa3ac001Nubxhz6swOQxSz",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a9d9f001sae7ZCoB5cSdMM"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 15172,
+            "input": 1506,
+            "output": 86,
+            "reasoning": 12,
+            "cache": {
+              "write": 0,
+              "read": 13568
+            }
+          },
+          "cost": 0.000397404,
+          "id": "prt_2101ab569001enfgaI7UQDKbXU",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101a9d9f001sae7ZCoB5cSdMM"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.000320004,
+        "tokens": {
+          "total": 15373,
+          "input": 464,
+          "output": 61,
+          "reasoning": 0,
+          "cache": {
+            "write": 0,
+            "read": 14848
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566515587,
+          "completed": 1795566517178
+        },
+        "finish": "tool-calls",
+        "id": "msg_2101ab583001bHinx9ZkxLXIAy",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101abafc0011h1b6xqaw2EB7L",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101ab583001bHinx9ZkxLXIAy"
+        },
+        {
+          "type": "text",
+          "text": "\n\n",
+          "time": {
+            "start": 1795566516992,
+            "end": 1795566517138
+          },
+          "id": "prt_2101abb00001P75LetWYC9JP73",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101ab583001bHinx9ZkxLXIAy"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_c28a3601cf6c4177971f9156",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "python -c \"import agentscope; print(agentscope.__file__)\""
+            },
+            "output": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nModuleNotFoundError: No module named 'agentscope'\n",
+            "metadata": {
+              "output": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nModuleNotFoundError: No module named 'agentscope'\n",
+              "exit": 1,
+              "truncated": false
+            },
+            "title": "python -c \"import agentscope; print(agentscope.__file__)\"",
+            "time": {
+              "start": 1795566517132,
+              "end": 1795566517169
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": []
+            }
+          },
+          "id": "prt_2101abb7d001ZmZHbwTVntWpwI",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101ab583001bHinx9ZkxLXIAy"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 15373,
+            "input": 464,
+            "output": 61,
+            "reasoning": 0,
+            "cache": {
+              "write": 0,
+              "read": 14848
+            }
+          },
+          "cost": 0.000320004,
+          "id": "prt_2101abbb4001WuGyLFj2gHul8h",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101ab583001bHinx9ZkxLXIAy"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.000316872,
+        "tokens": {
+          "total": 15511,
+          "input": 314,
+          "output": 59,
+          "reasoning": 34,
+          "cache": {
+            "write": 0,
+            "read": 15104
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566517183,
+          "completed": 1795566519803
+        },
+        "finish": "tool-calls",
+        "id": "msg_2101abbbf001m1TwuoicTdV5r2",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101ac1fa001yZ1yZHRZQQIahE",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101abbbf001m1TwuoicTdV5r2"
+        },
+        {
+          "type": "reasoning",
+          "text": "The pip install is succeeding but the module isn't importable. Let me check what python is being used and whether it's the same as the pip installation.",
+          "time": {
+            "start": 1795566518787,
+            "end": 1795566518975
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The pip install is succeeding but the module isn't importable. Let me check what python is being used and whether it's the same as the pip installation.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101ac203001a0hGhmDV1v3tyl",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101abbbf001m1TwuoicTdV5r2"
+        },
+        {
+          "type": "text",
+          "text": "\n\n",
+          "time": {
+            "start": 1795566518980,
+            "end": 1795566519244
+          },
+          "id": "prt_2101ac2c40019t6g3wg3pS5D03",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101abbbf001m1TwuoicTdV5r2"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_637e244cb5614fd8b9d21b6f",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "which python && which pip && pip list 2>/dev/null | grep agentscope"
+            },
+            "output": "/app/.venv/bin/python\n/usr/local/bin/pip\nagentscope                               2.0.7.post1 /tmp/py-smell-2sn971xh/worktree\n",
+            "metadata": {
+              "output": "/app/.venv/bin/python\n/usr/local/bin/pip\nagentscope                               2.0.7.post1 /tmp/py-smell-2sn971xh/worktree\n",
+              "exit": 0,
+              "truncated": false
+            },
+            "title": "which python && which pip && pip list 2>/dev/null | grep agentscope",
+            "time": {
+              "start": 1795566519231,
+              "end": 1795566519790
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The pip install is succeeding but the module isn't importable. Let me check what python is being used and whether it's the same as the pip installation.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101ac3b2001UcvDYNyyLJ3d99",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101abbbf001m1TwuoicTdV5r2"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 15511,
+            "input": 314,
+            "output": 59,
+            "reasoning": 34,
+            "cache": {
+              "write": 0,
+              "read": 15104
+            }
+          },
+          "cost": 0.000316872,
+          "id": "prt_2101ac5f3001T7onGQ0o7MqANA",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101abbbf001m1TwuoicTdV5r2"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.00031635,
+        "tokens": {
+          "total": 15682,
+          "input": 201,
+          "output": 93,
+          "reasoning": 28,
+          "cache": {
+            "write": 0,
+            "read": 15360
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566519811,
+          "completed": 1795566522347
+        },
+        "finish": "tool-calls",
+        "id": "msg_2101ac603001sNAI7mgRfH1Y9G",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101acb76001cuBgnjBta7M43e",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101ac603001sNAI7mgRfH1Y9G"
+        },
+        {
+          "type": "reasoning",
+          "text": "The package is installed from a different pip (global) vs the python being used (venv). Let me use the venv python.",
+          "time": {
+            "start": 1795566521208,
+            "end": 1795566522310
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The package is installed from a different pip (global) vs the python being used (venv). Let me use the venv python.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101acb78001q3RD3YoLGDFf5V",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101ac603001sNAI7mgRfH1Y9G"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_84bba1647b2148ec9dfc9b0c",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "/app/.venv/bin/pip install -e /tmp/py-smell-2sn971xh/worktree 2>&1 | tail -5",
+              "timeout": 120000
+            },
+            "output": "/usr/bin/bash: line 1: /app/.venv/bin/pip: No such file or directory\n",
+            "metadata": {
+              "output": "/usr/bin/bash: line 1: /app/.venv/bin/pip: No such file or directory\n",
+              "exit": 0,
+              "truncated": false
+            },
+            "title": "/app/.venv/bin/pip install -e /tmp/py-smell-2sn971xh/worktree 2>&1 | tail -5",
+            "time": {
+              "start": 1795566522294,
+              "end": 1795566522333
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The package is installed from a different pip (global) vs the python being used (venv). Let me use the venv python.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101acfa5001bz08gkVPgkHQhN",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101ac603001sNAI7mgRfH1Y9G"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 15682,
+            "input": 201,
+            "output": 93,
+            "reasoning": 28,
+            "cache": {
+              "write": 0,
+              "read": 15360
+            }
+          },
+          "cost": 0.00031635,
+          "id": "prt_2101acfe2001POl50wOneeInPR",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101ac603001sNAI7mgRfH1Y9G"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.00033174,
+        "tokens": {
+          "total": 15845,
+          "input": 356,
+          "output": 95,
+          "reasoning": 34,
+          "cache": {
+            "write": 0,
+            "read": 15360
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566522356,
+          "completed": 1795566530750
+        },
+        "finish": "tool-calls",
+        "id": "msg_2101acff4001UmaTTopaNIVzwi",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101ad67d001ObolCu8Y33oeE6",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101acff4001UmaTTopaNIVzwi"
+        },
+        {
+          "type": "reasoning",
+          "text": "The `which python` returns `/app/.venv/bin/python` but pip is not in that location. Let me use the python from the venv to install.",
+          "time": {
+            "start": 1795566524035,
+            "end": 1795566525674
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The `which python` returns `/app/.venv/bin/python` but pip is not in that location. Let me use the python from the venv to install.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101ad683001Q1ORBoyfINkx45",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101acff4001UmaTTopaNIVzwi"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_6f458a4e054b4685bbb609c6",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "/app/.venv/bin/python -m pip install -e /tmp/py-smell-2sn971xh/worktree 2>&1 | tail -5",
+              "timeout": 120000
+            },
+            "output": "      Successfully uninstalled agentscope-2.0.7.post1\nSuccessfully installed agentscope-2.0.7.post1\n\n[notice] A new release of pip is available: 25.0.1 -> 26.3\n[notice] To update, run: pip3 install --upgrade pip\n",
+            "metadata": {
+              "output": "      Successfully uninstalled agentscope-2.0.7.post1\nSuccessfully installed agentscope-2.0.7.post1\n\n[notice] A new release of pip is available: 25.0.1 -> 26.3\n[notice] To update, run: pip3 install --upgrade pip\n",
+              "exit": 0,
+              "truncated": false
+            },
+            "title": "/app/.venv/bin/python -m pip install -e /tmp/py-smell-2sn971xh/worktree 2>&1 | tail -5",
+            "time": {
+              "start": 1795566525665,
+              "end": 1795566530719
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The `which python` returns `/app/.venv/bin/python` but pip is not in that location. Let me use the python from the venv to install.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2101adcd40017h94qHy6WB1Jp1",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101acff4001UmaTTopaNIVzwi"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 15845,
+            "input": 356,
+            "output": 95,
+            "reasoning": 34,
+            "cache": {
+              "write": 0,
+              "read": 15360
+            }
+          },
+          "cost": 0.00033174,
+          "id": "prt_2101af0ae001sAAainkP9d1QQL",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101acff4001UmaTTopaNIVzwi"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.000327888,
+        "tokens": {
+          "total": 16032,
+          "input": 312,
+          "output": 104,
+          "reasoning": 0,
+          "cache": {
+            "write": 0,
+            "read": 15616
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566530770,
+          "completed": 1795566535993
+        },
+        "finish": "tool-calls",
+        "id": "msg_2101af0d2001Qg53TSqM9QWAiP",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101af71e001e6O5Qor5MAMIw3",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101af0d2001Qg53TSqM9QWAiP"
+        },
+        {
+          "type": "text",
+          "text": "\n\n\n\n",
+          "time": {
+            "start": 1795566532388,
+            "end": 1795566534099
+          },
+          "id": "prt_2101af72400138cu0P8XFzjft8",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101af0d2001Qg53TSqM9QWAiP"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_ea78c7be48914f4e912c73b1",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "cd /tmp/py-smell-2sn971xh/worktree && /app/.venv/bin/python -m pytest tests/tool_lazy_annotations_test.py -x -q 2>&1",
+              "timeout": 60000
+            },
+            "output": "....                                                                     [100%]\n4 passed in 0.60s\n",
+            "metadata": {
+              "output": "....                                                                     [100%]\n4 passed in 0.60s\n",
+              "exit": 0,
+              "truncated": false
+            },
+            "title": "cd /tmp/py-smell-2sn971xh/worktree && /app/.venv/bin/python -m pytest tests/tool_lazy_annotations_test.py -x -q 2>&1",
+            "time": {
+              "start": 1795566534083,
+              "end": 1795566535971
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": []
+            }
+          },
+          "id": "prt_2101afda9001ISpG7KtmpkTSoN",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101af0d2001Qg53TSqM9QWAiP"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 16032,
+            "input": 312,
+            "output": 104,
+            "reasoning": 0,
+            "cache": {
+              "write": 0,
+              "read": 15616
+            }
+          },
+          "cost": 0.000327888,
+          "id": "prt_2101b052c001ncKP7kf8I40k1V",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101af0d2001Qg53TSqM9QWAiP"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21019497c001nQL5mJbe2JKsnQ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-2sn971xh/worktree",
+          "root": "/tmp/py-smell-2sn971xh/worktree"
+        },
+        "cost": 0.000337626,
+        "tokens": {
+          "total": 16254,
+          "input": 187,
+          "output": 195,
+          "reasoning": 0,
+          "cache": {
+            "write": 0,
+            "read": 15872
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795566536007,
+          "completed": 1795566540582
+        },
+        "finish": "stop",
+        "id": "msg_2101b0547001Rz0EMOMBe9zhw1",
+        "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2101b0ac6001jUfb0hI3kWddZX",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101b0547001Rz0EMOMBe9zhw1"
+        },
+        {
+          "type": "text",
+          "text": "All 4 tests pass. The refactoring is complete.\n\n**Summary of changes:**\n\nExtracted four helper methods from the long `_extract_input_schema` method (previously 75 lines, now ~70 → reduced to 33 lines at `_utils.py:148`):\n\n1. `_resolve_type_hints` (`_utils.py:78`) — wraps `typing.get_type_hints` with a try/except fallback\n2. `_build_var_keyword_field` (`_utils.py:87`) — builds the field tuple for `**kwargs` parameters\n3. `_build_var_positional_field` (`_utils.py:109`) — builds the field tuple for `*args` parameters\n4. `_build_regular_field` (`_utils.py:131`) — builds the field tuple for standard parameters\n\nThe refactoring preserves all original behavior — all 4 existing tests pass.",
+          "time": {
+            "start": 1795566537420,
+            "end": 1795566540539
+          },
+          "id": "prt_2101b0acc001UeGO48bhF47qYa",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101b0547001Rz0EMOMBe9zhw1"
+        },
+        {
+          "reason": "stop",
+          "type": "step-finish",
+          "tokens": {
+            "total": 16254,
+            "input": 187,
+            "output": 195,
+            "reasoning": 0,
+            "cache": {
+              "write": 0,
+              "read": 15872
+            }
+          },
+          "cost": 0.000337626,
+          "id": "prt_2101b170a001LzCHhB7VOnOIuf",
+          "sessionID": "ses_defe6b79fffeRrr4UWOUaujNj2",
+          "messageID": "msg_2101b0547001Rz0EMOMBe9zhw1"
+        }
+      ]
+    }
+  ]
+}

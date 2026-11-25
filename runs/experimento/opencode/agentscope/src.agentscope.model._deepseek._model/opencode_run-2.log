@@ -1,0 +1,31 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/model/_deepseek/_model.py
+The issue is that the `super().__init__()` call is considered one logical statement with 190 characters. I'll extract `parameters or self.Parameters()` into a variable to shorten the statement.
+[0m
+[0m← [0mEdit src/agentscope/model/_deepseek/_model.py
+Index: /tmp/py-smell-izwa5bzt/worktree/src/agentscope/model/_deepseek/_model.py
+===================================================================
+--- /tmp/py-smell-izwa5bzt/worktree/src/agentscope/model/_deepseek/_model.py
++++ /tmp/py-smell-izwa5bzt/worktree/src/agentscope/model/_deepseek/_model.py
+@@ -114,12 +114,13 @@
+     client_kwargs (`dict[str, Any] | None`, defaults to `None`):
+         Extra keyword arguments forwarded to ``openai.AsyncClient``
+         (e.g. ``timeout``, ``default_headers``, ``http_client``).
+ """
++_params = parameters or self.Parameters()
+ super().__init__(
+     credential=credential,
+     model=model,
+-    parameters=parameters or self.Parameters(),
++    parameters=_params,
+     stream=stream,
+     max_retries=max_retries,
+     retry_delay=retry_delay,
+     context_size=context_size,
+
+[0m
+Let me verify the change:
+[0m→ [0mRead src/agentscope/model/_deepseek/_model.py[90m [offset=115, limit=20][0m
+Done. The `parameters or self.Parameters()` expression was extracted to a separate variable `_params` on line 118, breaking up the long logical statement. The behavior is preserved.

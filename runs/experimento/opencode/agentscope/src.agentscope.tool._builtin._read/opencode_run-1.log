@@ -1,0 +1,28 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/tool/_builtin/_read.py
+The issue is line 107-109 — a 173-char f-string. I'll split it across multiple lines using implicit string concatenation:
+[0m
+[0m← [0mEdit src/agentscope/tool/_builtin/_read.py
+Index: /tmp/py-smell-x1hrv4ro/worktree/src/agentscope/tool/_builtin/_read.py
+===================================================================
+--- /tmp/py-smell-x1hrv4ro/worktree/src/agentscope/tool/_builtin/_read.py
++++ /tmp/py-smell-x1hrv4ro/worktree/src/agentscope/tool/_builtin/_read.py
+@@ -104,9 +104,11 @@
+     t for t in self.model_input_types if t.startswith("image/")
+ ]
+ if image_types:
+     lines.append(
+-        f"- This tool allows you to read images ({', '.join(image_types)}). When reading an image file the contents are presented visually as you're a multimodal LLM.",  # noqa: E501
++        f"- This tool allows you to read images ({', '.join(image_types)}). "
++        "When reading an image file the contents are presented visually "
++        "as you're a multimodal LLM.",
+     )
+ pdf_presentation = (
+     "When reading a PDF file the pages are presented to you as a document."  # noqa: E501
+     if any(
+
+[0m
+[0m→ [0mRead src/agentscope/tool/_builtin/_read.py[90m [offset=103, limit=12][0m
+All lines are now under 100 characters. The f-string was split across three lines using implicit string concatenation (adjacent string literals are joined at compile time), preserving the exact same runtime behavior.

@@ -1,0 +1,34 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/middleware/_tts_middleware.py
+Let me look at the TTSResponse type to understand the attribute chain.
+[0m✱ [0mGrep "class.*Source|source.*media_type"[90m in src/agentscope/tts · 1 match[0m
+[0m✱ [0mGrep "class TTSResponse"[90m 1 match[0m
+[0m→ [0mRead src/agentscope/tts/_tts_response.py
+The issue is `tts_res.content.source.media_type` and `tts_res.content.source.data` — a chain of 4 attributes. I'll extract the intermediate `source` variable.
+[0m
+[0m← [0mEdit src/agentscope/middleware/_tts_middleware.py
+Index: /tmp/py-smell-z4rhs_p8/worktree/src/agentscope/middleware/_tts_middleware.py
+===================================================================
+--- /tmp/py-smell-z4rhs_p8/worktree/src/agentscope/middleware/_tts_middleware.py
++++ /tmp/py-smell-z4rhs_p8/worktree/src/agentscope/middleware/_tts_middleware.py
+@@ -156,10 +156,11 @@
+ """Emit one TTSResponse chunk as ``DATA_BLOCK_START`` (if needed)
+ followed by ``DATA_BLOCK_DELTA``."""
+ if tts_res is None or tts_res.content is None:
+     return
+-media_type = tts_res.content.source.media_type
+-data = tts_res.content.source.data
++source = tts_res.content.source
++media_type = source.media_type
++data = source.data
+ if not data:
+     return
+ 
+ if audio_block_id is None:
+
+[0m
+Let me verify the result.
+[0m→ [0mRead src/agentscope/middleware/_tts_middleware.py[90m [offset=149, limit=35][0m
+Done. The chain `tts_res.content.source.media_type` / `tts_res.content.source.data` (4 attributes each) has been refactored into a local variable `source = tts_res.content.source`, then accessing `source.media_type` and `source.data` (2 attributes each), eliminating the long message chain.

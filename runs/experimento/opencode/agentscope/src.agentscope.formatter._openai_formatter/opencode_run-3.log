@@ -1,0 +1,34 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/formatter/_openai_formatter.py[90m [offset=430, limit=40][0m
+[0m→ [0mRead src/agentscope/formatter/_openai_formatter.py[90m [offset=460, limit=40][0m
+[0m✱ [0mGrep "_group_messages"[90m in src/agentscope/formatter/_openai_formatter.py · 10 matches[0m
+[0m→ [0mRead src/agentscope/formatter/_formatter_base.py[90m [offset=180, limit=80][0m
+Let me check if other formatters already have a default case for this pattern:
+[0m→ [0mRead src/agentscope/formatter/_openai_response_formatter.py[90m [limit=15, offset=444][0m
+[0m→ [0mRead src/agentscope/formatter/_anthropic_formatter.py[90m [limit=15, offset=434][0m
+[0m→ [0mRead src/agentscope/formatter/_dashscope_formatter.py[90m [limit=15, offset=462][0m
+[0m
+[0m← [0mEdit src/agentscope/formatter/_openai_formatter.py
+Index: /tmp/py-smell-1udngh3u/worktree/src/agentscope/formatter/_openai_formatter.py
+===================================================================
+--- /tmp/py-smell-1udngh3u/worktree/src/agentscope/formatter/_openai_formatter.py
++++ /tmp/py-smell-1udngh3u/worktree/src/agentscope/formatter/_openai_formatter.py
+@@ -469,8 +469,12 @@
+                         is_first_agent_message,
+                     ),
+                 )
+                 is_first_agent_message = False
++            case _:
++                raise ValueError(
++                    f"Unknown message type: {typ}",
++                )
+ 
+     return formatted_msgs
+ 
+ async def _format_tool_sequence(
+
+[0m
+[0m→ [0mRead src/agentscope/formatter/_openai_formatter.py[90m [limit=30, offset=458][0m
+Added a `case _:` default branch to the `match` statement at line 473 that raises a `ValueError` for unknown message types. The two known cases (`"tool_sequence"` and `"agent_message"`) continue to work identically, so behavior is preserved.

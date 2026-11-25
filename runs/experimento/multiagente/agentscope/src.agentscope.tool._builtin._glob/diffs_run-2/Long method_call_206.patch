@@ -1,0 +1,69 @@
+diff --git a/src/agentscope/tool/_builtin/_glob.py b/src/agentscope/tool/_builtin/_glob.py
+index f5261c19..0a386c75 100644
+--- a/src/agentscope/tool/_builtin/_glob.py
++++ b/src/agentscope/tool/_builtin/_glob.py
+@@ -203,6 +203,36 @@ codebase."""  # ignore: E501
+             ),
+         ]
+ 
++    def _parse_glob_result(
++        self,
++        result: Any,
++        pattern: str,
++    ) -> ToolChunk:
++        """Parse the glob helper JSON output and return a ToolChunk."""
++        try:
++            matches = json.loads(
++                result.stdout.decode("utf-8", errors="replace"),
++            )
++        except (json.JSONDecodeError, ValueError):
++            matches = []
++
++        if len(matches) == 0:
++            return ToolChunk(
++                content=[
++                    TextBlock(
++                        text=f"No files found matching pattern: {pattern}",
++                    ),
++                ],
++                state=ToolResultState.RUNNING,
++                is_last=True,
++            )
++
++        return ToolChunk(
++            content=[TextBlock(text="\n".join(matches))],
++            state=ToolResultState.RUNNING,
++            is_last=True,
++        )
++
+     async def call(  # type: ignore[override]
+         self,
+         pattern: str,
+@@ -280,26 +310,4 @@ codebase."""  # ignore: E501
+                 is_last=True,
+             )
+ 
+-        try:
+-            matches = json.loads(
+-                result.stdout.decode("utf-8", errors="replace"),
+-            )
+-        except (json.JSONDecodeError, ValueError):
+-            matches = []
+-
+-        if len(matches) == 0:
+-            return ToolChunk(
+-                content=[
+-                    TextBlock(
+-                        text=f"No files found matching pattern: {pattern}",
+-                    ),
+-                ],
+-                state=ToolResultState.RUNNING,
+-                is_last=True,
+-            )
+-
+-        return ToolChunk(
+-            content=[TextBlock(text="\n".join(matches))],
+-            state=ToolResultState.RUNNING,
+-            is_last=True,
+-        )
++        return self._parse_glob_result(result, pattern)

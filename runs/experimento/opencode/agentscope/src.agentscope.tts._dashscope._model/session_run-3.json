@@ -1,0 +1,670 @@
+{
+  "info": {
+    "id": "ses_def9d8aabffed2eHqOaXutkjRy",
+    "slug": "eager-river",
+    "projectID": "5c0acfe14583772b0723b3caf34fa2c061a3fa4a",
+    "directory": "/tmp/py-smell-93gg1as9/worktree",
+    "path": "",
+    "title": "Refactor DashScope TTS _parse_into_async_generator",
+    "agent": "build",
+    "model": {
+      "id": "deepseek/deepseek-v4-flash",
+      "providerID": "openrouter",
+      "variant": "default"
+    },
+    "version": "1.19.5",
+    "summary": {
+      "additions": 0,
+      "deletions": 0,
+      "files": 0
+    },
+    "cost": 0.003017664,
+    "tokens": {
+      "input": 16274,
+      "output": 1743,
+      "reasoning": 2584,
+      "cache": {
+        "read": 43008,
+        "write": 0
+      }
+    },
+    "permission": [
+      {
+        "permission": "question",
+        "pattern": "*",
+        "action": "deny"
+      },
+      {
+        "permission": "plan_enter",
+        "pattern": "*",
+        "action": "deny"
+      },
+      {
+        "permission": "plan_exit",
+        "pattern": "*",
+        "action": "deny"
+      }
+    ],
+    "time": {
+      "created": 1795571217749,
+      "updated": 1795571272893
+    }
+  },
+  "messages": [
+    {
+      "info": {
+        "role": "user",
+        "time": {
+          "created": 1795571217818
+        },
+        "agent": "build",
+        "model": {
+          "providerID": "openrouter",
+          "modelID": "deepseek/deepseek-v4-flash"
+        },
+        "id": "msg_21062759a001t5OlETWoCHhuyZ",
+        "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy"
+      },
+      "parts": [
+        {
+          "type": "text",
+          "text": "\"Refactor the file src/agentscope/tts/_dashscope/_model.py to remove the code smells listed below.\nThey were reported by DPy, a static analysis tool for Python. The refactoring\nmust preserve the behavior of the program.\n\n## Code smells\n\n1. Complex method\n   - DPy: Method '_parse_into_async_generator' has a cyclomatic complexity of 11, exceeding the max of 6.\n   - scope: DashScopeTTSModel._parse_into_async_generator\n   - lines: 179-251\n\nOnly these occurrences are in scope. Edit the files in this repository directly.\n\"",
+          "id": "prt_2106275a3001KPTvDT4VI7A7cq",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_21062759a001t5OlETWoCHhuyZ"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21062759a001t5OlETWoCHhuyZ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-93gg1as9/worktree",
+          "root": "/tmp/py-smell-93gg1as9/worktree"
+        },
+        "cost": 0.00058158,
+        "tokens": {
+          "total": 6376,
+          "input": 6290,
+          "output": 73,
+          "reasoning": 13,
+          "cache": {
+            "write": 0,
+            "read": 0
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795571218547,
+          "completed": 1795571223574
+        },
+        "finish": "tool-calls",
+        "id": "msg_210627872001F9bWBcq7h2DP1X",
+        "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2106282280013j9G4988ZLB0mN",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210627872001F9bWBcq7h2DP1X"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me start by reading the file to understand the current implementation.",
+          "time": {
+            "start": 1795571221037,
+            "end": 1795571223452
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me start by reading the file to understand the current implementation.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_21062822c001oEb84lv7eEMdqO",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210627872001F9bWBcq7h2DP1X"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_eceb1eb2371040d8a9746f56",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-93gg1as9/worktree/src/agentscope/tts/_dashscope/_model.py"
+            },
+            "output": "<path>/tmp/py-smell-93gg1as9/worktree/src/agentscope/tts/_dashscope/_model.py</path>\n<type>file</type>\n<content>\n1: # -*- coding: utf-8 -*-\n2: \"\"\"DashScope TTS model implementation using MultiModalConversation API.\"\"\"\n3: import base64\n4: import io\n5: import wave\n6: from datetime import datetime\n7: from typing import (\n8:     Any,\n9:     AsyncGenerator,\n10:     Generator,\n11:     Literal,\n12:     TYPE_CHECKING,\n13: )\n14: \n15: from pydantic import BaseModel, Field\n16: \n17: from .._tts_base import TTSModelBase\n18: from .._tts_response import TTSResponse, TTSUsage\n19: from ..._utils._audio import _build_streaming_wav_header\n20: from ...credential import DashScopeCredential\n21: from ...message import DataBlock, Base64Source\n22: \n23: if TYPE_CHECKING:\n24:     from dashscope.api_entities.dashscope_response import (\n25:         MultiModalConversationResponse,\n26:     )\n27: \n28: \n29: # DashScope TTS returns raw PCM (24kHz, mono, 16-bit). We wrap it as WAV\n30: # on the way out so the frontend can play it: streaming deltas get a\n31: # streaming WAV header on the first chunk; non-streaming returns a\n32: # self-contained fixed-size WAV.\n33: _TTS_SAMPLE_RATE = 24000\n34: _TTS_CHANNELS = 1\n35: _TTS_BITS_PER_SAMPLE = 16\n36: _DEFAULT_MEDIA_TYPE = \"audio/wav\"\n37: _SENTINEL = object()\n38: \n39: \n40: def _parse_usage(usage: Any, elapsed: float) -> TTSUsage | None:\n41:     \"\"\"Extract a TTSUsage from the DashScope usage object, or None.\"\"\"\n42:     if usage is None:\n43:         return None\n44:     return TTSUsage(\n45:         input_tokens=getattr(usage, \"input_tokens\", 0) or 0,\n46:         output_tokens=getattr(usage, \"output_tokens\", 0) or 0,\n47:         time=elapsed,\n48:     )\n49: \n50: \n51: class DashScopeTTSModel(TTSModelBase):\n52:     \"\"\"DashScope TTS model implementation using the MultiModalConversation\n53:     API. For more details please see the `official document\n54:     <https://bailian.console.aliyun.com/?tab=doc#/doc/?type=model&url=2879134>`_.\n55:     \"\"\"\n56: \n57:     class Parameters(BaseModel):\n58:         \"\"\"Frontend-exposed parameters for DashScope TTS models.\"\"\"\n59: \n60:         voice: str = Field(\n61:             default=\"Cherry\",\n62:             title=\"Voice\",\n63:             description=\"The voice to use for synthesis.\",\n64:         )\n65: \n66:     type: Literal[\"dashscope_tts\"] = \"dashscope_tts\"\n67:     \"\"\"The type of the TTS model.\"\"\"\n68: \n69:     realtime: bool = False\n70: \n71:     def __init__(\n72:         self,\n73:         credential: DashScopeCredential,\n74:         model: str = \"qwen3-tts-flash\",\n75:         parameters: \"DashScopeTTSModel.Parameters | None\" = None,\n76:         stream: bool = True,\n77:     ) -> None:\n78:         \"\"\"Initialize the DashScope TTS model.\n79: \n80:         .. note:: More details about the parameters, such as ``model``\n81:          and ``voice``, can be found in the `official document\n82:          <https://bailian.console.aliyun.com/?tab=doc#/doc/?type=model&url=2879134>`_.\n83: \n84:         Args:\n85:             credential (`DashScopeCredential`):\n86:                 The DashScope credential used to authenticate the API call.\n87:             model (`str`, defaults to ``\"qwen3-tts-flash\"``):\n88:                 The TTS model name. Supported models include\n89:                 ``qwen3-tts-flash``, ``qwen-tts``, etc.\n90:             parameters (`DashScopeTTSModel.Parameters | None`, defaults to \\\n91:             `None`):\n92:                 The TTS parameters (voice, language, etc.). When ``None``,\n93:                 the default parameters will be used.\n94:             stream (`bool`, defaults to `True`):\n95:                 Whether to use streaming output. When `True`,\n96:                 :meth:`synthesize` returns an async generator yielding\n97:                 ``TTSResponse`` chunks; when `False`, it returns a single\n98:                 aggregated ``TTSResponse``.\n99:         \"\"\"\n100:         super().__init__(\n101:             credential=credential,\n102:             model=model,\n103:             parameters=parameters,\n104:             stream=stream,\n105:         )\n106: \n107:     async def synthesize(\n108:         self,\n109:         text: str | None = None,\n110:         **kwargs: Any,\n111:     ) -> TTSResponse | AsyncGenerator[TTSResponse, None]:\n112:         \"\"\"Call the DashScope TTS API to synthesize speech from text.\n113: \n114:         Args:\n115:             text (`str | None`, optional):\n116:                 The text to be synthesized.\n117:             **kwargs (`Any`):\n118:                 Additional keyword arguments to pass to the TTS API call.\n119: \n120:         Returns:\n121:             `TTSResponse | AsyncGenerator[TTSResponse, None]`:\n122:                 A single ``TTSResponse`` when ``stream=False``, or an async\n123:                 generator yielding ``TTSResponse`` chunks when ``stream=True``.\n124:         \"\"\"\n125:         if not text:\n126:             return TTSResponse(content=None)\n127: \n128:         import dashscope\n129: \n130:         response = dashscope.MultiModalConversation.call(\n131:             model=self.model,\n132:             api_key=self.credential.api_key.get_secret_value(),\n133:             text=text,\n134:             voice=self.parameters.voice,\n135:             stream=True,\n136:             **kwargs,\n137:         )\n138: \n139:         if self.stream:\n140:             return self._parse_into_async_generator(response)\n141: \n142:         return self._aggregate_sync(response)\n143: \n144:     @staticmethod\n145:     def _aggregate_sync(\n146:         response: Generator[\"MultiModalConversationResponse\", None, None],\n147:     ) -> TTSResponse:\n148:         \"\"\"Aggregate all streaming chunks into a single self-contained WAV.\"\"\"\n149:         start_datetime = datetime.now()\n150:         audio_bytes = bytearray()\n151:         usage = None\n152:         for chunk in response:\n153:             if chunk.usage is not None:\n154:                 usage = chunk.usage\n155:             if chunk.output is not None:\n156:                 audio = chunk.output.audio\n157:                 if audio and audio.data:\n158:                     audio_bytes += base64.b64decode(audio.data)\n159:         elapsed = (datetime.now() - start_datetime).total_seconds()\n160: \n161:         buf = io.BytesIO()\n162:         with wave.open(buf, \"wb\") as wav:\n163:             wav.setnchannels(_TTS_CHANNELS)\n164:             wav.setsampwidth(_TTS_BITS_PER_SAMPLE // 8)\n165:             wav.setframerate(_TTS_SAMPLE_RATE)\n166:             wav.writeframes(bytes(audio_bytes))\n167: \n168:         return TTSResponse(\n169:             content=DataBlock(\n170:                 source=Base64Source(\n171:                     data=base64.b64encode(buf.getvalue()).decode(\"ascii\"),\n172:                     media_type=_DEFAULT_MEDIA_TYPE,\n173:                 ),\n174:             ),\n175:             usage=_parse_usage(usage, elapsed),\n176:         )\n177: \n178:     @staticmethod\n179:     async def _parse_into_async_generator(\n180:         response: Generator[\"MultiModalConversationResponse\", None, None],\n181:     ) -> AsyncGenerator[TTSResponse, None]:\n182:         \"\"\"Parse the streaming TTS response into an async generator.\n183: \n184:         Each yielded ``TTSResponse`` carries an **incremental** WAV chunk:\n185:         the first chunk is prefixed with a streaming WAV/RIFF header so the\n186:         frontend can start playback immediately (without waiting for\n187:         end-of-stream); subsequent chunks are raw PCM bytes appended to that\n188:         open stream. The final response has ``is_last=True``.\n189: \n190:         Args:\n191:             response (`Generator[MultiModalConversationResponse, None, None]`):\n192:                 The streaming response from the DashScope TTS API.\n193: \n194:         Yields:\n195:             `TTSResponse`:\n196:                 A ``TTSResponse`` for each incremental audio chunk; the final\n197:                 response has ``is_last=True``.\n198:         \"\"\"\n199:         pending: TTSResponse | None = None\n200:         header_sent = False\n201:         usage = None\n202:         start_datetime = datetime.now()\n203:         it = iter(response)\n204:         while True:\n205:             chunk = next(it, _SENTINEL)\n206:             if chunk is _SENTINEL:\n207:                 break\n208:             if chunk.usage is not None:\n209:                 usage = chunk.usage\n210:             if chunk.output is None:\n211:                 continue\n212:             audio = chunk.output.audio\n213:             if not audio or not audio.data:\n214:                 continue\n215:             delta_bytes = base64.b64decode(audio.data)\n216:             if not delta_bytes:\n217:                 continue\n218:             if not header_sent:\n219:                 payload = (\n220:                     _build_streaming_wav_header(\n221:                         sample_rate=_TTS_SAMPLE_RATE,\n222:                         channels=_TTS_CHANNELS,\n223:                         bits_per_sample=_TTS_BITS_PER_SAMPLE,\n224:                     )\n225:                     + delta_bytes\n226:                 )\n227:                 header_sent = True\n228:             else:\n229:                 payload = delta_bytes\n230:             if pending is not None:\n231:                 yield pending\n232:             pending = TTSResponse(\n233:                 content=DataBlock(\n234:                     source=Base64Source(\n235:                         data=base64.b64encode(payload).decode(\"ascii\"),\n236:                         media_type=_DEFAULT_MEDIA_TYPE,\n237:                     ),\n238:                 ),\n239:                 is_last=False,\n240:             )\n241:         elapsed = (datetime.now() - start_datetime).total_seconds()\n242: \n243:         if pending is not None:\n244:             pending.is_last = True\n245:             pending.usage = _parse_usage(usage, elapsed)\n246:             yield pending\n247:         else:\n248:             yield TTSResponse(\n249:                 content=None,\n250:                 is_last=True,\n251:                 usage=_parse_usage(usage, elapsed),\n252:             )\n\n(End of file - total 252 lines)\n</content>",
+            "metadata": {
+              "preview": "# -*- coding: utf-8 -*-\n\"\"\"DashScope TTS model implementation using MultiModalConversation API.\"\"\"\nimport base64\nimport io\nimport wave\nfrom datetime import datetime\nfrom typing import (\n    Any,\n    AsyncGenerator,\n    Generator,\n    Literal,\n    TYPE_CHECKING,\n)\n\nfrom pydantic import BaseModel, Field\n\nfrom .._tts_base import TTSModelBase\nfrom .._tts_response import TTSResponse, TTSUsage\nfrom ..._utils._audio import _build_streaming_wav_header\nfrom ...credential import DashScopeCredential",
+              "truncated": false,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-93gg1as9/worktree/src/agentscope/tts/_dashscope/_model.py",
+                "text": "# -*- coding: utf-8 -*-\n\"\"\"DashScope TTS model implementation using MultiModalConversation API.\"\"\"\nimport base64\nimport io\nimport wave\nfrom datetime import datetime\nfrom typing import (\n    Any,\n    AsyncGenerator,\n    Generator,\n    Literal,\n    TYPE_CHECKING,\n)\n\nfrom pydantic import BaseModel, Field\n\nfrom .._tts_base import TTSModelBase\nfrom .._tts_response import TTSResponse, TTSUsage\nfrom ..._utils._audio import _build_streaming_wav_header\nfrom ...credential import DashScopeCredential\nfrom ...message import DataBlock, Base64Source\n\nif TYPE_CHECKING:\n    from dashscope.api_entities.dashscope_response import (\n        MultiModalConversationResponse,\n    )\n\n\n# DashScope TTS returns raw PCM (24kHz, mono, 16-bit). We wrap it as WAV\n# on the way out so the frontend can play it: streaming deltas get a\n# streaming WAV header on the first chunk; non-streaming returns a\n# self-contained fixed-size WAV.\n_TTS_SAMPLE_RATE = 24000\n_TTS_CHANNELS = 1\n_TTS_BITS_PER_SAMPLE = 16\n_DEFAULT_MEDIA_TYPE = \"audio/wav\"\n_SENTINEL = object()\n\n\ndef _parse_usage(usage: Any, elapsed: float) -> TTSUsage | None:\n    \"\"\"Extract a TTSUsage from the DashScope usage object, or None.\"\"\"\n    if usage is None:\n        return None\n    return TTSUsage(\n        input_tokens=getattr(usage, \"input_tokens\", 0) or 0,\n        output_tokens=getattr(usage, \"output_tokens\", 0) or 0,\n        time=elapsed,\n    )\n\n\nclass DashScopeTTSModel(TTSModelBase):\n    \"\"\"DashScope TTS model implementation using the MultiModalConversation\n    API. For more details please see the `official document\n    <https://bailian.console.aliyun.com/?tab=doc#/doc/?type=model&url=2879134>`_.\n    \"\"\"\n\n    class Parameters(BaseModel):\n        \"\"\"Frontend-exposed parameters for DashScope TTS models.\"\"\"\n\n        voice: str = Field(\n            default=\"Cherry\",\n            title=\"Voice\",\n            description=\"The voice to use for synthesis.\",\n        )\n\n    type: Literal[\"dashscope_tts\"] = \"dashscope_tts\"\n    \"\"\"The type of the TTS model.\"\"\"\n\n    realtime: bool = False\n\n    def __init__(\n        self,\n        credential: DashScopeCredential,\n        model: str = \"qwen3-tts-flash\",\n        parameters: \"DashScopeTTSModel.Parameters | None\" = None,\n        stream: bool = True,\n    ) -> None:\n        \"\"\"Initialize the DashScope TTS model.\n\n        .. note:: More details about the parameters, such as ``model``\n         and ``voice``, can be found in the `official document\n         <https://bailian.console.aliyun.com/?tab=doc#/doc/?type=model&url=2879134>`_.\n\n        Args:\n            credential (`DashScopeCredential`):\n                The DashScope credential used to authenticate the API call.\n            model (`str`, defaults to ``\"qwen3-tts-flash\"``):\n                The TTS model name. Supported models include\n                ``qwen3-tts-flash``, ``qwen-tts``, etc.\n            parameters (`DashScopeTTSModel.Parameters | None`, defaults to \\\n            `None`):\n                The TTS parameters (voice, language, etc.). When ``None``,\n                the default parameters will be used.\n            stream (`bool`, defaults to `True`):\n                Whether to use streaming output. When `True`,\n                :meth:`synthesize` returns an async generator yielding\n                ``TTSResponse`` chunks; when `False`, it returns a single\n                aggregated ``TTSResponse``.\n        \"\"\"\n        super().__init__(\n            credential=credential,\n            model=model,\n            parameters=parameters,\n            stream=stream,\n        )\n\n    async def synthesize(\n        self,\n        text: str | None = None,\n        **kwargs: Any,\n    ) -> TTSResponse | AsyncGenerator[TTSResponse, None]:\n        \"\"\"Call the DashScope TTS API to synthesize speech from text.\n\n        Args:\n            text (`str | None`, optional):\n                The text to be synthesized.\n            **kwargs (`Any`):\n                Additional keyword arguments to pass to the TTS API call.\n\n        Returns:\n            `TTSResponse | AsyncGenerator[TTSResponse, None]`:\n                A single ``TTSResponse`` when ``stream=False``, or an async\n                generator yielding ``TTSResponse`` chunks when ``stream=True``.\n        \"\"\"\n        if not text:\n            return TTSResponse(content=None)\n\n        import dashscope\n\n        response = dashscope.MultiModalConversation.call(\n            model=self.model,\n            api_key=self.credential.api_key.get_secret_value(),\n            text=text,\n            voice=self.parameters.voice,\n            stream=True,\n            **kwargs,\n        )\n\n        if self.stream:\n            return self._parse_into_async_generator(response)\n\n        return self._aggregate_sync(response)\n\n    @staticmethod\n    def _aggregate_sync(\n        response: Generator[\"MultiModalConversationResponse\", None, None],\n    ) -> TTSResponse:\n        \"\"\"Aggregate all streaming chunks into a single self-contained WAV.\"\"\"\n        start_datetime = datetime.now()\n        audio_bytes = bytearray()\n        usage = None\n        for chunk in response:\n            if chunk.usage is not None:\n                usage = chunk.usage\n            if chunk.output is not None:\n                audio = chunk.output.audio\n                if audio and audio.data:\n                    audio_bytes += base64.b64decode(audio.data)\n        elapsed = (datetime.now() - start_datetime).total_seconds()\n\n        buf = io.BytesIO()\n        with wave.open(buf, \"wb\") as wav:\n            wav.setnchannels(_TTS_CHANNELS)\n            wav.setsampwidth(_TTS_BITS_PER_SAMPLE // 8)\n            wav.setframerate(_TTS_SAMPLE_RATE)\n            wav.writeframes(bytes(audio_bytes))\n\n        return TTSResponse(\n            content=DataBlock(\n                source=Base64Source(\n                    data=base64.b64encode(buf.getvalue()).decode(\"ascii\"),\n                    media_type=_DEFAULT_MEDIA_TYPE,\n                ),\n            ),\n            usage=_parse_usage(usage, elapsed),\n        )\n\n    @staticmethod\n    async def _parse_into_async_generator(\n        response: Generator[\"MultiModalConversationResponse\", None, None],\n    ) -> AsyncGenerator[TTSResponse, None]:\n        \"\"\"Parse the streaming TTS response into an async generator.\n\n        Each yielded ``TTSResponse`` carries an **incremental** WAV chunk:\n        the first chunk is prefixed with a streaming WAV/RIFF header so the\n        frontend can start playback immediately (without waiting for\n        end-of-stream); subsequent chunks are raw PCM bytes appended to that\n        open stream. The final response has ``is_last=True``.\n\n        Args:\n            response (`Generator[MultiModalConversationResponse, None, None]`):\n                The streaming response from the DashScope TTS API.\n\n        Yields:\n            `TTSResponse`:\n                A ``TTSResponse`` for each incremental audio chunk; the final\n                response has ``is_last=True``.\n        \"\"\"\n        pending: TTSResponse | None = None\n        header_sent = False\n        usage = None\n        start_datetime = datetime.now()\n        it = iter(response)\n        while True:\n            chunk = next(it, _SENTINEL)\n            if chunk is _SENTINEL:\n                break\n            if chunk.usage is not None:\n                usage = chunk.usage\n            if chunk.output is None:\n                continue\n            audio = chunk.output.audio\n            if not audio or not audio.data:\n                continue\n            delta_bytes = base64.b64decode(audio.data)\n            if not delta_bytes:\n                continue\n            if not header_sent:\n                payload = (\n                    _build_streaming_wav_header(\n                        sample_rate=_TTS_SAMPLE_RATE,\n                        channels=_TTS_CHANNELS,\n                        bits_per_sample=_TTS_BITS_PER_SAMPLE,\n                    )\n                    + delta_bytes\n                )\n                header_sent = True\n            else:\n                payload = delta_bytes\n            if pending is not None:\n                yield pending\n            pending = TTSResponse(\n                content=DataBlock(\n                    source=Base64Source(\n                        data=base64.b64encode(payload).decode(\"ascii\"),\n                        media_type=_DEFAULT_MEDIA_TYPE,\n                    ),\n                ),\n                is_last=False,\n            )\n        elapsed = (datetime.now() - start_datetime).total_seconds()\n\n        if pending is not None:\n            pending.is_last = True\n            pending.usage = _parse_usage(usage, elapsed)\n            yield pending\n        else:\n            yield TTSResponse(\n                content=None,\n                is_last=True,\n                usage=_parse_usage(usage, elapsed),\n            )",
+                "lineStart": 1,
+                "lineEnd": 252,
+                "totalLines": 252,
+                "truncated": false
+              }
+            },
+            "title": "src/agentscope/tts/_dashscope/_model.py",
+            "time": {
+              "start": 1795571223448,
+              "end": 1795571223550
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me start by reading the file to understand the current implementation.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_210628b88001JWbmOHrkN1VHI7",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210627872001F9bWBcq7h2DP1X"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 6376,
+            "input": 6290,
+            "output": 73,
+            "reasoning": 13,
+            "cache": {
+              "write": 0,
+              "read": 0
+            }
+          },
+          "cost": 0.00058158,
+          "id": "prt_210628c0a001tDN0w6TESdI9BV",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210627872001F9bWBcq7h2DP1X"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21062759a001t5OlETWoCHhuyZ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-93gg1as9/worktree",
+          "root": "/tmp/py-smell-93gg1as9/worktree"
+        },
+        "cost": 0.001039302,
+        "tokens": {
+          "total": 12717,
+          "input": 2827,
+          "output": 1361,
+          "reasoning": 2385,
+          "cache": {
+            "write": 0,
+            "read": 6144
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795571223579,
+          "completed": 1795571261273
+        },
+        "finish": "tool-calls",
+        "id": "msg_210628c1b0017EtOSjz5gS5J5D",
+        "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2106293b8001nO69aeBX5L73R0",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210628c1b0017EtOSjz5gS5J5D"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me analyze the cyclomatic complexity of `_parse_into_async_generator`:\n\n1. `while True:` (1)\n2. `if chunk is _SENTINEL:` (2) + `break`\n3. `if chunk.usage is not None:` (3)\n4. `if chunk.output is None:` (4) + `continue`\n5. `if not audio or not audio.data:` (5) + `continue`\n6. `if not delta_bytes:` (6) + `continue`\n7. `if not header_sent:` (7) - else (8)\n8. `if pending is not None:` (9) - the yield (10)\n\nWait, let me recount. The cyclomatic complexity = number of decision points + 1.\n\nDecision points (if, while, for, except, and, or):\n1. `while True` - 1\n2. `if chunk is _SENTINEL` - 1\n3. `if chunk.usage is not None` - 1\n4. `if chunk.output is None` - 1\n5. `if not audio or not audio.data` - 2 (the `or` adds one)\n6. `if not delta_bytes` - 1\n7. `if not header_sent` - 1 (the else is implied)\n8. `if pending is not None` - 1\n\nTotal: 1 + 1 + 1 + 1 + 2 + 1 + 1 + 1 = 9, plus the implicit +1 for the method = 10. Hmm, but DPy says 11.\n\nLet me recount more carefully. The `or` adds 1:\n- `if not audio or not audio.data` has 2 conditions connected by `or`, so that's 2 decision points.\n\nSo: while(1) + sentinel(1) + usage(1) + output(1) + audio or data(2) + delta(1) + header(1) + pending(1) = 9 decision points. Plus the base of 1 = 10. Still not 11.\n\nWait, `break` and `continue` don't count. Let me think again...\n\nActually, CC = number of branch points + 1. Branch points are:\n- `while True` - loop creates a branch\n- `if chunk is _SENTINEL` - 1\n- `if chunk.usage is not None` - 1\n- `if chunk.output is None` - 1\n- `if not audio or not audio.data` - the `or` creates 2 conditions\n- `if not delta_bytes` - 1\n- `if not header_sent` - 1 (else is a branch too)\n- `if pending is not None` - 1\n\nHmm, maybe DPy counts it as 11. Let me just refactor to reduce the complexity below 6.\n\nThe approach: extract the inner logic into smaller helper methods.\n\nThe main loop processes chunks from the generator. I can extract:\n1. The \"process a single chunk\" logic into a helper method\n2. Maybe the \"build payload\" logic into another helper\n\nLet me think about the cleanest decomposition:\n\nThe while loop body does:\n1. Get next chunk (or sentinel)\n2. Check for sentinel (break)\n3. Update usage\n4. Skip if output is None\n5. Skip if no audio data\n6. Skip if empty delta\n7. Build payload (with or without header)\n8. Yield pending (if exists)\n9. Set pending\n\nI can extract steps 3-7 into a method that processes a single chunk and returns (payload_bytes, should_continue). But the usage update is a side effect...\n\nBetter approach: extract the chunk iteration/processing into a separate generator function, or extract the payload construction.\n\nLet me think of a cleaner decomposition:\n\n1. Extract `_process_chunk` that takes a chunk and returns (delta_bytes, has_audio) - this handles decoding and validation\n2. The main loop gets simpler\n\nActually, let me try a different approach. I can refactor the while loop body into a helper method that processes one chunk:\n\n```python\n@staticmethod\ndef _process_chunk(chunk, header_sent):\n    \"\"\"Process a single chunk and return (payload, header_sent, should_continue) or None if should skip.\"\"\"\n    ...\n```\n\nOr better, let me extract the validation/skip logic into one helper and the payload construction into another.\n\nLet me think about the simplest refactoring that reduces CC from 11 to <= 6.\n\nThe key complexity comes from the deeply nested ifs. I can:\n\n1. Extract a method `_decode_chunk` that handles the chunk decoding logic (returns audio bytes or None)\n2. Extract a method `_build_payload` that handles the header logic\n\nAfter extraction:\n- `_parse_into_async_generator` would have: while(1), sentinel check(1), decode_chunk result check(1), pending yield(1) = 4, plus base = 5. That's under 6!\n- `_decode_chunk` would have: usage(1), output check(1), audio check with or(2), delta check(1), header check(1) = 6, plus base = 7. Still too high!\n\nHmm, I need to be more careful. Let me split differently.\n\nActually, `_decode_chunk` has 6 decision points + 1 = 7. Still too high.\n\nLet me split further:\n- `_update_usage_if_needed(chunk)` - 1 if\n- `_extract_audio_delta(chunk)` - handles output check(1), audio check with or(2), delta check(1) = 4 + 1 = 5. Under 6!\n\nThen the main loop becomes:\n```python\nwhile True:\n    chunk = next(it, _SENTINEL)\n    if chunk is _SENTINEL:\n        break\n    _update_usage_if_needed(chunk, usage)  # need to handle mutable ref\n    delta = _extract_audio_delta(chunk)\n    if delta is None:\n        continue\n    if not header_sent:\n        payload = header + delta\n        header_sent = True\n    else:\n        payload = delta\n    if pending is not None:\n        yield pending\n    pending = TTSResponse(...)\n```\n\nThis has: while(1), sentinel(1), delta is None(1), header_sent(1), pending(1) = 5 + 1 = 6. Exactly at the limit!\n\nWait, but `_update_usage_if_needed` needs to modify `usage` which is a local variable. In Python, you can't modify a local variable from a called function without making it nonlocal or passing a mutable container.\n\nLet me just inline the usage update and extract only the audio delta extraction:\n\n```python\n@staticmethod\ndef _extract_audio_delta(chunk):\n    if chunk.output is None:\n        return None\n    audio = chunk.output.audio\n    if not audio or not audio.data:\n        return None\n    delta_bytes = base64.b64decode(audio.data)\n    if not delta_bytes:\n        return None\n    return delta_bytes\n```\n\nThis has: output(1), audio or data(2), delta(1) = 4 + 1 = 5. Under 6! ✓\n\nThen the main loop:\n```python\nwhile True:\n    chunk = next(it, _SENTINEL)\n    if chunk is _SENTINEL:\n        break\n    if chunk.usage is not None:\n        usage = chunk.usage\n    delta_bytes = _extract_audio_delta(chunk)\n    if delta_bytes is None:\n        continue\n    if not header_sent:\n        payload = header + delta_bytes\n        header_sent = True\n    else:\n        payload = delta_bytes\n    if pending is not None:\n        yield pending\n    pending = TTSResponse(...)\n```\n\nComplexity: while(1), sentinel(1), usage(1), delta(1), header(1), pending(1) = 6 + 1 = 7. Still over 6.\n\nHmm, one over. Let me extract the payload building too:\n\n```python\n@staticmethod\ndef _build_chunk_payload(delta_bytes, header_sent):\n    if not header_sent:\n        return _build_streaming_wav_header(...) + delta_bytes, True\n    return delta_bytes, header_sent\n```\n\nThis has: header(1) = 1 + 1 = 2. Under 6! ✓\n\nThen main loop:\n```python\nwhile True:\n    chunk = next(it, _SENTINEL)\n    if chunk is _SENTINEL:\n        break\n    if chunk.usage is not None:\n        usage = chunk.usage\n    delta_bytes = _extract_audio_delta(chunk)\n    if delta_bytes is None:\n        continue\n    payload, header_sent = _build_chunk_payload(delta_bytes, header_sent)\n    if pending is not None:\n        yield pending\n    pending = TTSResponse(...)\n```\n\nComplexity: while(1), sentinel(1), usage(1), delta(1), pending(1) = 5 + 1 = 6. Exactly at the limit! ✓\n\nWait, let me reconsider. The `and` in the `if not header_sent` check - actually `if not header_sent` is just one condition. And `_build_chunk_payload` handles the header logic internally.\n\nBut `_build_chunk_payload` returns a tuple `(payload, header_sent)`. That's fine.\n\nLet me also reconsider `_extract_audio_delta`:\n```python\n@staticmethod\ndef _extract_audio_delta(chunk):\n    if chunk.output is None:          # 1\n        return None\n    audio = chunk.output.audio\n    if not audio or not audio.data:   # 2 (or)\n        return None\n    delta_bytes = base64.b64decode(audio.data)\n    if not delta_bytes:               # 3\n        return None\n    return delta_bytes\n```\n\nComplexity: 3 + 1 = 4. Under 6! ✓\n\nGreat, this decomposition works.\n\nNow let me also check `_build_chunk_payload`:\n```python\n@staticmethod\ndef _build_chunk_payload(delta_bytes, header_sent):\n    if not header_sent:               # 1\n        return _build_streaming_wav_header(...) + delta_bytes, True\n    return delta_bytes, header_sent\n```\n\nComplexity: 1 + 1 = 2. Under 6! ✓\n\nAnd the main loop: while(1), sentinel(1), usage(1), delta(1), pending(1) = 5 + 1 = 6. At the limit! ✓\n\nWait, does `while True` count? Yes, loops count as decision points in cyclomatic complexity.\n\nLet me write the refactored code now.",
+          "time": {
+            "start": 1795571225531,
+            "end": 1795571261137
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me analyze the cyclomatic complexity of `_parse_into_async_generator`:\n\n1. `while True:` (1)\n2. `if chunk is _SENTINEL:` (2) + `break`\n3. `if chunk.usage is not None:` (3)\n4. `if chunk.output is None:` (4) + `continue`\n5. `if not audio or not audio.data:` (5) + `continue`\n6. `if not delta_bytes:` (6) + `continue`\n7. `if not header_sent:` (7) - else (8)\n8. `if pending is not None:` (9) - the yield (10)\n\nWait, let me recount. The cyclomatic complexity = number of decision points + 1.\n\nDecision points (if, while, for, except, and, or):\n1. `while True` - 1\n2. `if chunk is _SENTINEL` - 1\n3. `if chunk.usage is not None` - 1\n4. `if chunk.output is None` - 1\n5. `if not audio or not audio.data` - 2 (the `or` adds one)\n6. `if not delta_bytes` - 1\n7. `if not header_sent` - 1 (the else is implied)\n8. `if pending is not None` - 1\n\nTotal: 1 + 1 + 1 + 1 + 2 + 1 + 1 + 1 = 9, plus the implicit +1 for the method = 10. Hmm, but DPy says 11.\n\nLet me recount more carefully. The `or` adds 1:\n- `if not audio or not audio.data` has 2 conditions connected by `or`, so that's 2 decision points.\n\nSo: while(1) + sentinel(1) + usage(1) + output(1) + audio or data(2) + delta(1) + header(1) + pending(1) = 9 decision points. Plus the base of 1 = 10. Still not 11.\n\nWait, `break` and `continue` don't count. Let me think again...\n\nActually, CC = number of branch points + 1. Branch points are:\n- `while True` - loop creates a branch\n- `if chunk is _SENTINEL` - 1\n- `if chunk.usage is not None` - 1\n- `if chunk.output is None` - 1\n- `if not audio or not audio.data` - the `or` creates 2 conditions\n- `if not delta_bytes` - 1\n- `if not header_sent` - 1 (else is a branch too)\n- `if pending is not None` - 1\n\nHmm, maybe DPy counts it as 11. Let me just refactor to reduce the complexity below 6.\n\nThe approach: extract the inner logic into smaller helper methods.\n\nThe main loop processes chunks from the generator. I can extract:\n1. The \"process a single chunk\" logic into a helper method\n2. Maybe the \"build payload\" logic into another helper\n\nLet me think about the cleanest decomposition:\n\nThe while loop body does:\n1. Get next chunk (or sentinel)\n2. Check for sentinel (break)\n3. Update usage\n4. Skip if output is None\n5. Skip if no audio data\n6. Skip if empty delta\n7. Build payload (with or without header)\n8. Yield pending (if exists)\n9. Set pending\n\nI can extract steps 3-7 into a method that processes a single chunk and returns (payload_bytes, should_continue). But the usage update is a side effect...\n\nBetter approach: extract the chunk iteration/processing into a separate generator function, or extract the payload construction.\n\nLet me think of a cleaner decomposition:\n\n1. Extract `_process_chunk` that takes a chunk and returns (delta_bytes, has_audio) - this handles decoding and validation\n2. The main loop gets simpler\n\nActually, let me try a different approach. I can refactor the while loop body into a helper method that processes one chunk:\n\n```python\n@staticmethod\ndef _process_chunk(chunk, header_sent):\n    \"\"\"Process a single chunk and return (payload, header_sent, should_continue) or None if should skip.\"\"\"\n    ...\n```\n\nOr better, let me extract the validation/skip logic into one helper and the payload construction into another.\n\nLet me think about the simplest refactoring that reduces CC from 11 to <= 6.\n\nThe key complexity comes from the deeply nested ifs. I can:\n\n1. Extract a method `_decode_chunk` that handles the chunk decoding logic (returns audio bytes or None)\n2. Extract a method `_build_payload` that handles the header logic\n\nAfter extraction:\n- `_parse_into_async_generator` would have: while(1), sentinel check(1), decode_chunk result check(1), pending yield(1) = 4, plus base = 5. That's under 6!\n- `_decode_chunk` would have: usage(1), output check(1), audio check with or(2), delta check(1), header check(1) = 6, plus base = 7. Still too high!\n\nHmm, I need to be more careful. Let me split differently.\n\nActually, `_decode_chunk` has 6 decision points + 1 = 7. Still too high.\n\nLet me split further:\n- `_update_usage_if_needed(chunk)` - 1 if\n- `_extract_audio_delta(chunk)` - handles output check(1), audio check with or(2), delta check(1) = 4 + 1 = 5. Under 6!\n\nThen the main loop becomes:\n```python\nwhile True:\n    chunk = next(it, _SENTINEL)\n    if chunk is _SENTINEL:\n        break\n    _update_usage_if_needed(chunk, usage)  # need to handle mutable ref\n    delta = _extract_audio_delta(chunk)\n    if delta is None:\n        continue\n    if not header_sent:\n        payload = header + delta\n        header_sent = True\n    else:\n        payload = delta\n    if pending is not None:\n        yield pending\n    pending = TTSResponse(...)\n```\n\nThis has: while(1), sentinel(1), delta is None(1), header_sent(1), pending(1) = 5 + 1 = 6. Exactly at the limit!\n\nWait, but `_update_usage_if_needed` needs to modify `usage` which is a local variable. In Python, you can't modify a local variable from a called function without making it nonlocal or passing a mutable container.\n\nLet me just inline the usage update and extract only the audio delta extraction:\n\n```python\n@staticmethod\ndef _extract_audio_delta(chunk):\n    if chunk.output is None:\n        return None\n    audio = chunk.output.audio\n    if not audio or not audio.data:\n        return None\n    delta_bytes = base64.b64decode(audio.data)\n    if not delta_bytes:\n        return None\n    return delta_bytes\n```\n\nThis has: output(1), audio or data(2), delta(1) = 4 + 1 = 5. Under 6! ✓\n\nThen the main loop:\n```python\nwhile True:\n    chunk = next(it, _SENTINEL)\n    if chunk is _SENTINEL:\n        break\n    if chunk.usage is not None:\n        usage = chunk.usage\n    delta_bytes = _extract_audio_delta(chunk)\n    if delta_bytes is None:\n        continue\n    if not header_sent:\n        payload = header + delta_bytes\n        header_sent = True\n    else:\n        payload = delta_bytes\n    if pending is not None:\n        yield pending\n    pending = TTSResponse(...)\n```\n\nComplexity: while(1), sentinel(1), usage(1), delta(1), header(1), pending(1) = 6 + 1 = 7. Still over 6.\n\nHmm, one over. Let me extract the payload building too:\n\n```python\n@staticmethod\ndef _build_chunk_payload(delta_bytes, header_sent):\n    if not header_sent:\n        return _build_streaming_wav_header(...) + delta_bytes, True\n    return delta_bytes, header_sent\n```\n\nThis has: header(1) = 1 + 1 = 2. Under 6! ✓\n\nThen main loop:\n```python\nwhile True:\n    chunk = next(it, _SENTINEL)\n    if chunk is _SENTINEL:\n        break\n    if chunk.usage is not None:\n        usage = chunk.usage\n    delta_bytes = _extract_audio_delta(chunk)\n    if delta_bytes is None:\n        continue\n    payload, header_sent = _build_chunk_payload(delta_bytes, header_sent)\n    if pending is not None:\n        yield pending\n    pending = TTSResponse(...)\n```\n\nComplexity: while(1), sentinel(1), usage(1), delta(1), pending(1) = 5 + 1 = 6. Exactly at the limit! ✓\n\nWait, let me reconsider. The `and` in the `if not header_sent` check - actually `if not header_sent` is just one condition. And `_build_chunk_payload` handles the header logic internally.\n\nBut `_build_chunk_payload` returns a tuple `(payload, header_sent)`. That's fine.\n\nLet me also reconsider `_extract_audio_delta`:\n```python\n@staticmethod\ndef _extract_audio_delta(chunk):\n    if chunk.output is None:          # 1\n        return None\n    audio = chunk.output.audio\n    if not audio or not audio.data:   # 2 (or)\n        return None\n    delta_bytes = base64.b64decode(audio.data)\n    if not delta_bytes:               # 3\n        return None\n    return delta_bytes\n```\n\nComplexity: 3 + 1 = 4. Under 6! ✓\n\nGreat, this decomposition works.\n\nNow let me also check `_build_chunk_payload`:\n```python\n@staticmethod\ndef _build_chunk_payload(delta_bytes, header_sent):\n    if not header_sent:               # 1\n        return _build_streaming_wav_header(...) + delta_bytes, True\n    return delta_bytes, header_sent\n```\n\nComplexity: 1 + 1 = 2. Under 6! ✓\n\nAnd the main loop: while(1), sentinel(1), usage(1), delta(1), pending(1) = 5 + 1 = 6. At the limit! ✓\n\nWait, does `while True` count? Yes, loops count as decision points in cyclomatic complexity.\n\nLet me write the refactored code now.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2106293bb001cEdDtJBSEyANlF",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210628c1b0017EtOSjz5gS5J5D"
+        },
+        {
+          "type": "tool",
+          "tool": "edit",
+          "callID": "call_e7956e80f243465381303570",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-93gg1as9/worktree/src/agentscope/tts/_dashscope/_model.py",
+              "oldString": "@staticmethod\n    async def _parse_into_async_generator(\n        response: Generator[\"MultiModalConversationResponse\", None, None],\n    ) -> AsyncGenerator[TTSResponse, None]:\n        \"\"\"Parse the streaming TTS response into an async generator.\n\n        Each yielded ``TTSResponse`` carries an **incremental** WAV chunk:\n        the first chunk is prefixed with a streaming WAV/RIFF header so the\n        frontend can start playback immediately (without waiting for\n        end-of-stream); subsequent chunks are raw PCM bytes appended to that\n        open stream. The final response has ``is_last=True``.\n\n        Args:\n            response (`Generator[MultiModalConversationResponse, None, None]`):\n                The streaming response from the DashScope TTS API.\n\n        Yields:\n            `TTSResponse`:\n                A ``TTSResponse`` for each incremental audio chunk; the final\n                response has ``is_last=True``.\n        \"\"\"\n        pending: TTSResponse | None = None\n        header_sent = False\n        usage = None\n        start_datetime = datetime.now()\n        it = iter(response)\n        while True:\n            chunk = next(it, _SENTINEL)\n            if chunk is _SENTINEL:\n                break\n            if chunk.usage is not None:\n                usage = chunk.usage\n            if chunk.output is None:\n                continue\n            audio = chunk.output.audio\n            if not audio or not audio.data:\n                continue\n            delta_bytes = base64.b64decode(audio.data)\n            if not delta_bytes:\n                continue\n            if not header_sent:\n                payload = (\n                    _build_streaming_wav_header(\n                        sample_rate=_TTS_SAMPLE_RATE,\n                        channels=_TTS_CHANNELS,\n                        bits_per_sample=_TTS_BITS_PER_SAMPLE,\n                    )\n                    + delta_bytes\n                )\n                header_sent = True\n            else:\n                payload = delta_bytes\n            if pending is not None:\n                yield pending\n            pending = TTSResponse(\n                content=DataBlock(\n                    source=Base64Source(\n                        data=base64.b64encode(payload).decode(\"ascii\"),\n                        media_type=_DEFAULT_MEDIA_TYPE,\n                    ),\n                ),\n                is_last=False,\n            )\n        elapsed = (datetime.now() - start_datetime).total_seconds()\n\n        if pending is not None:\n            pending.is_last = True\n            pending.usage = _parse_usage(usage, elapsed)\n            yield pending\n        else:\n            yield TTSResponse(\n                content=None,\n                is_last=True,\n                usage=_parse_usage(usage, elapsed),\n            )",
+              "newString": "@staticmethod\n    def _extract_audio_delta(\n        chunk: \"MultiModalConversationResponse\",\n    ) -> bytes | None:\n        if chunk.output is None:\n            return None\n        audio = chunk.output.audio\n        if not audio or not audio.data:\n            return None\n        delta_bytes = base64.b64decode(audio.data)\n        if not delta_bytes:\n            return None\n        return delta_bytes\n\n    @staticmethod\n    def _build_chunk_payload(\n        delta_bytes: bytes,\n        header_sent: bool,\n    ) -> tuple[bytes, bool]:\n        if not header_sent:\n            return (\n                _build_streaming_wav_header(\n                    sample_rate=_TTS_SAMPLE_RATE,\n                    channels=_TTS_CHANNELS,\n                    bits_per_sample=_TTS_BITS_PER_SAMPLE,\n                )\n                + delta_bytes,\n                True,\n            )\n        return delta_bytes, header_sent\n\n    @staticmethod\n    async def _parse_into_async_generator(\n        response: Generator[\"MultiModalConversationResponse\", None, None],\n    ) -> AsyncGenerator[TTSResponse, None]:\n        \"\"\"Parse the streaming TTS response into an async generator.\n\n        Each yielded ``TTSResponse`` carries an **incremental** WAV chunk:\n        the first chunk is prefixed with a streaming WAV/RIFF header so the\n        frontend can start playback immediately (without waiting for\n        end-of-stream); subsequent chunks are raw PCM bytes appended to that\n        open stream. The final response has ``is_last=True``.\n\n        Args:\n            response (`Generator[MultiModalConversationResponse, None, None]`):\n                The streaming response from the DashScope TTS API.\n\n        Yields:\n            `TTSResponse`:\n                A ``TTSResponse`` for each incremental audio chunk; the final\n                response has ``is_last=True``.\n        \"\"\"\n        pending: TTSResponse | None = None\n        header_sent = False\n        usage = None\n        start_datetime = datetime.now()\n        it = iter(response)\n        while True:\n            chunk = next(it, _SENTINEL)\n            if chunk is _SENTINEL:\n                break\n            if chunk.usage is not None:\n                usage = chunk.usage\n            delta_bytes = DashScopeTTSModel._extract_audio_delta(chunk)\n            if delta_bytes is None:\n                continue\n            payload, header_sent = DashScopeTTSModel._build_chunk_payload(\n                delta_bytes,\n                header_sent,\n            )\n            if pending is not None:\n                yield pending\n            pending = TTSResponse(\n                content=DataBlock(\n                    source=Base64Source(\n                        data=base64.b64encode(payload).decode(\"ascii\"),\n                        media_type=_DEFAULT_MEDIA_TYPE,\n                    ),\n                ),\n                is_last=False,\n            )\n        elapsed = (datetime.now() - start_datetime).total_seconds()\n\n        if pending is not None:\n            pending.is_last = True\n            pending.usage = _parse_usage(usage, elapsed)\n            yield pending\n        else:\n            yield TTSResponse(\n                content=None,\n                is_last=True,\n                usage=_parse_usage(usage, elapsed),\n            )"
+            },
+            "output": "Edit applied successfully.",
+            "metadata": {
+              "diagnostics": {},
+              "diff": "Index: /tmp/py-smell-93gg1as9/worktree/src/agentscope/tts/_dashscope/_model.py\n===================================================================\n--- /tmp/py-smell-93gg1as9/worktree/src/agentscope/tts/_dashscope/_model.py\n+++ /tmp/py-smell-93gg1as9/worktree/src/agentscope/tts/_dashscope/_model.py\n@@ -175,8 +175,39 @@\n         usage=_parse_usage(usage, elapsed),\n     )\n \n @staticmethod\n+def _extract_audio_delta(\n+    chunk: \"MultiModalConversationResponse\",\n+) -> bytes | None:\n+    if chunk.output is None:\n+        return None\n+    audio = chunk.output.audio\n+    if not audio or not audio.data:\n+        return None\n+    delta_bytes = base64.b64decode(audio.data)\n+    if not delta_bytes:\n+        return None\n+    return delta_bytes\n+\n+@staticmethod\n+def _build_chunk_payload(\n+    delta_bytes: bytes,\n+    header_sent: bool,\n+) -> tuple[bytes, bool]:\n+    if not header_sent:\n+        return (\n+            _build_streaming_wav_header(\n+                sample_rate=_TTS_SAMPLE_RATE,\n+                channels=_TTS_CHANNELS,\n+                bits_per_sample=_TTS_BITS_PER_SAMPLE,\n+            )\n+            + delta_bytes,\n+            True,\n+        )\n+    return delta_bytes, header_sent\n+\n+@staticmethod\n async def _parse_into_async_generator(\n     response: Generator[\"MultiModalConversationResponse\", None, None],\n ) -> AsyncGenerator[TTSResponse, None]:\n     \"\"\"Parse the streaming TTS response into an async generator.\n@@ -206,28 +237,15 @@\n         if chunk is _SENTINEL:\n             break\n         if chunk.usage is not None:\n             usage = chunk.usage\n-        if chunk.output is None:\n+        delta_bytes = DashScopeTTSModel._extract_audio_delta(chunk)\n+        if delta_bytes is None:\n             continue\n-        audio = chunk.output.audio\n-        if not audio or not audio.data:\n-            continue\n-        delta_bytes = base64.b64decode(audio.data)\n-        if not delta_bytes:\n-            continue\n-        if not header_sent:\n-            payload = (\n-                _build_streaming_wav_header(\n-                    sample_rate=_TTS_SAMPLE_RATE,\n-                    channels=_TTS_CHANNELS,\n-                    bits_per_sample=_TTS_BITS_PER_SAMPLE,\n-                )\n-                + delta_bytes\n-            )\n-            header_sent = True\n-        else:\n-            payload = delta_bytes\n+        payload, header_sent = DashScopeTTSModel._build_chunk_payload(\n+            delta_bytes,\n+            header_sent,\n+        )\n         if pending is not None:\n             yield pending\n         pending = TTSResponse(\n             content=DataBlock(\n",
+              "filediff": {
+                "file": "/tmp/py-smell-93gg1as9/worktree/src/agentscope/tts/_dashscope/_model.py",
+                "patch": "Index: /tmp/py-smell-93gg1as9/worktree/src/agentscope/tts/_dashscope/_model.py\n===================================================================\n--- /tmp/py-smell-93gg1as9/worktree/src/agentscope/tts/_dashscope/_model.py\n+++ /tmp/py-smell-93gg1as9/worktree/src/agentscope/tts/_dashscope/_model.py\n@@ -175,8 +175,39 @@\n         usage=_parse_usage(usage, elapsed),\n     )\n \n @staticmethod\n+def _extract_audio_delta(\n+    chunk: \"MultiModalConversationResponse\",\n+) -> bytes | None:\n+    if chunk.output is None:\n+        return None\n+    audio = chunk.output.audio\n+    if not audio or not audio.data:\n+        return None\n+    delta_bytes = base64.b64decode(audio.data)\n+    if not delta_bytes:\n+        return None\n+    return delta_bytes\n+\n+@staticmethod\n+def _build_chunk_payload(\n+    delta_bytes: bytes,\n+    header_sent: bool,\n+) -> tuple[bytes, bool]:\n+    if not header_sent:\n+        return (\n+            _build_streaming_wav_header(\n+                sample_rate=_TTS_SAMPLE_RATE,\n+                channels=_TTS_CHANNELS,\n+                bits_per_sample=_TTS_BITS_PER_SAMPLE,\n+            )\n+            + delta_bytes,\n+            True,\n+        )\n+    return delta_bytes, header_sent\n+\n+@staticmethod\n async def _parse_into_async_generator(\n     response: Generator[\"MultiModalConversationResponse\", None, None],\n ) -> AsyncGenerator[TTSResponse, None]:\n     \"\"\"Parse the streaming TTS response into an async generator.\n@@ -206,28 +237,15 @@\n         if chunk is _SENTINEL:\n             break\n         if chunk.usage is not None:\n             usage = chunk.usage\n-        if chunk.output is None:\n+        delta_bytes = DashScopeTTSModel._extract_audio_delta(chunk)\n+        if delta_bytes is None:\n             continue\n-        audio = chunk.output.audio\n-        if not audio or not audio.data:\n-            continue\n-        delta_bytes = base64.b64decode(audio.data)\n-        if not delta_bytes:\n-            continue\n-        if not header_sent:\n-            payload = (\n-                _build_streaming_wav_header(\n-                    sample_rate=_TTS_SAMPLE_RATE,\n-                    channels=_TTS_CHANNELS,\n-                    bits_per_sample=_TTS_BITS_PER_SAMPLE,\n-                )\n-                + delta_bytes\n-            )\n-            header_sent = True\n-        else:\n-            payload = delta_bytes\n+        payload, header_sent = DashScopeTTSModel._build_chunk_payload(\n+            delta_bytes,\n+            header_sent,\n+        )\n         if pending is not None:\n             yield pending\n         pending = TTSResponse(\n             content=DataBlock(\n",
+                "additions": 37,
+                "deletions": 19
+              },
+              "truncated": false
+            },
+            "title": "src/agentscope/tts/_dashscope/_model.py",
+            "time": {
+              "start": 1795571261119,
+              "end": 1795571261236
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me analyze the cyclomatic complexity of `_parse_into_async_generator`:\n\n1. `while True:` (1)\n2. `if chunk is _SENTINEL:` (2) + `break`\n3. `if chunk.usage is not None:` (3)\n4. `if chunk.output is None:` (4) + `continue`\n5. `if not audio or not audio.data:` (5) + `continue`\n6. `if not delta_bytes:` (6) + `continue`\n7. `if not header_sent:` (7) - else (8)\n8. `if pending is not None:` (9) - the yield (10)\n\nWait, let me recount. The cyclomatic complexity = number of decision points + 1.\n\nDecision points (if, while, for, except, and, or):\n1. `while True` - 1\n2. `if chunk is _SENTINEL` - 1\n3. `if chunk.usage is not None` - 1\n4. `if chunk.output is None` - 1\n5. `if not audio or not audio.data` - 2 (the `or` adds one)\n6. `if not delta_bytes` - 1\n7. `if not header_sent` - 1 (the else is implied)\n8. `if pending is not None` - 1\n\nTotal: 1 + 1 + 1 + 1 + 2 + 1 + 1 + 1 = 9, plus the implicit +1 for the method = 10. Hmm, but DPy says 11.\n\nLet me recount more carefully. The `or` adds 1:\n- `if not audio or not audio.data` has 2 conditions connected by `or`, so that's 2 decision points.\n\nSo: while(1) + sentinel(1) + usage(1) + output(1) + audio or data(2) + delta(1) + header(1) + pending(1) = 9 decision points. Plus the base of 1 = 10. Still not 11.\n\nWait, `break` and `continue` don't count. Let me think again...\n\nActually, CC = number of branch points + 1. Branch points are:\n- `while True` - loop creates a branch\n- `if chunk is _SENTINEL` - 1\n- `if chunk.usage is not None` - 1\n- `if chunk.output is None` - 1\n- `if not audio or not audio.data` - the `or` creates 2 conditions\n- `if not delta_bytes` - 1\n- `if not header_sent` - 1 (else is a branch too)\n- `if pending is not None` - 1\n\nHmm, maybe DPy counts it as 11. Let me just refactor to reduce the complexity below 6.\n\nThe approach: extract the inner logic into smaller helper methods.\n\nThe main loop processes chunks from the generator. I can extract:\n1. The \"process a single chunk\" logic into a helper method\n2. Maybe the \"build payload\" logic into another helper\n\nLet me think about the cleanest decomposition:\n\nThe while loop body does:\n1. Get next chunk (or sentinel)\n2. Check for sentinel (break)\n3. Update usage\n4. Skip if output is None\n5. Skip if no audio data\n6. Skip if empty delta\n7. Build payload (with or without header)\n8. Yield pending (if exists)\n9. Set pending\n\nI can extract steps 3-7 into a method that processes a single chunk and returns (payload_bytes, should_continue). But the usage update is a side effect...\n\nBetter approach: extract the chunk iteration/processing into a separate generator function, or extract the payload construction.\n\nLet me think of a cleaner decomposition:\n\n1. Extract `_process_chunk` that takes a chunk and returns (delta_bytes, has_audio) - this handles decoding and validation\n2. The main loop gets simpler\n\nActually, let me try a different approach. I can refactor the while loop body into a helper method that processes one chunk:\n\n```python\n@staticmethod\ndef _process_chunk(chunk, header_sent):\n    \"\"\"Process a single chunk and return (payload, header_sent, should_continue) or None if should skip.\"\"\"\n    ...\n```\n\nOr better, let me extract the validation/skip logic into one helper and the payload construction into another.\n\nLet me think about the simplest refactoring that reduces CC from 11 to <= 6.\n\nThe key complexity comes from the deeply nested ifs. I can:\n\n1. Extract a method `_decode_chunk` that handles the chunk decoding logic (returns audio bytes or None)\n2. Extract a method `_build_payload` that handles the header logic\n\nAfter extraction:\n- `_parse_into_async_generator` would have: while(1), sentinel check(1), decode_chunk result check(1), pending yield(1) = 4, plus base = 5. That's under 6!\n- `_decode_chunk` would have: usage(1), output check(1), audio check with or(2), delta check(1), header check(1) = 6, plus base = 7. Still too high!\n\nHmm, I need to be more careful. Let me split differently.\n\nActually, `_decode_chunk` has 6 decision points + 1 = 7. Still too high.\n\nLet me split further:\n- `_update_usage_if_needed(chunk)` - 1 if\n- `_extract_audio_delta(chunk)` - handles output check(1), audio check with or(2), delta check(1) = 4 + 1 = 5. Under 6!\n\nThen the main loop becomes:\n```python\nwhile True:\n    chunk = next(it, _SENTINEL)\n    if chunk is _SENTINEL:\n        break\n    _update_usage_if_needed(chunk, usage)  # need to handle mutable ref\n    delta = _extract_audio_delta(chunk)\n    if delta is None:\n        continue\n    if not header_sent:\n        payload = header + delta\n        header_sent = True\n    else:\n        payload = delta\n    if pending is not None:\n        yield pending\n    pending = TTSResponse(...)\n```\n\nThis has: while(1), sentinel(1), delta is None(1), header_sent(1), pending(1) = 5 + 1 = 6. Exactly at the limit!\n\nWait, but `_update_usage_if_needed` needs to modify `usage` which is a local variable. In Python, you can't modify a local variable from a called function without making it nonlocal or passing a mutable container.\n\nLet me just inline the usage update and extract only the audio delta extraction:\n\n```python\n@staticmethod\ndef _extract_audio_delta(chunk):\n    if chunk.output is None:\n        return None\n    audio = chunk.output.audio\n    if not audio or not audio.data:\n        return None\n    delta_bytes = base64.b64decode(audio.data)\n    if not delta_bytes:\n        return None\n    return delta_bytes\n```\n\nThis has: output(1), audio or data(2), delta(1) = 4 + 1 = 5. Under 6! ✓\n\nThen the main loop:\n```python\nwhile True:\n    chunk = next(it, _SENTINEL)\n    if chunk is _SENTINEL:\n        break\n    if chunk.usage is not None:\n        usage = chunk.usage\n    delta_bytes = _extract_audio_delta(chunk)\n    if delta_bytes is None:\n        continue\n    if not header_sent:\n        payload = header + delta_bytes\n        header_sent = True\n    else:\n        payload = delta_bytes\n    if pending is not None:\n        yield pending\n    pending = TTSResponse(...)\n```\n\nComplexity: while(1), sentinel(1), usage(1), delta(1), header(1), pending(1) = 6 + 1 = 7. Still over 6.\n\nHmm, one over. Let me extract the payload building too:\n\n```python\n@staticmethod\ndef _build_chunk_payload(delta_bytes, header_sent):\n    if not header_sent:\n        return _build_streaming_wav_header(...) + delta_bytes, True\n    return delta_bytes, header_sent\n```\n\nThis has: header(1) = 1 + 1 = 2. Under 6! ✓\n\nThen main loop:\n```python\nwhile True:\n    chunk = next(it, _SENTINEL)\n    if chunk is _SENTINEL:\n        break\n    if chunk.usage is not None:\n        usage = chunk.usage\n    delta_bytes = _extract_audio_delta(chunk)\n    if delta_bytes is None:\n        continue\n    payload, header_sent = _build_chunk_payload(delta_bytes, header_sent)\n    if pending is not None:\n        yield pending\n    pending = TTSResponse(...)\n```\n\nComplexity: while(1), sentinel(1), usage(1), delta(1), pending(1) = 5 + 1 = 6. Exactly at the limit! ✓\n\nWait, let me reconsider. The `and` in the `if not header_sent` check - actually `if not header_sent` is just one condition. And `_build_chunk_payload` handles the header logic internally.\n\nBut `_build_chunk_payload` returns a tuple `(payload, header_sent)`. That's fine.\n\nLet me also reconsider `_extract_audio_delta`:\n```python\n@staticmethod\ndef _extract_audio_delta(chunk):\n    if chunk.output is None:          # 1\n        return None\n    audio = chunk.output.audio\n    if not audio or not audio.data:   # 2 (or)\n        return None\n    delta_bytes = base64.b64decode(audio.data)\n    if not delta_bytes:               # 3\n        return None\n    return delta_bytes\n```\n\nComplexity: 3 + 1 = 4. Under 6! ✓\n\nGreat, this decomposition works.\n\nNow let me also check `_build_chunk_payload`:\n```python\n@staticmethod\ndef _build_chunk_payload(delta_bytes, header_sent):\n    if not header_sent:               # 1\n        return _build_streaming_wav_header(...) + delta_bytes, True\n    return delta_bytes, header_sent\n```\n\nComplexity: 1 + 1 = 2. Under 6! ✓\n\nAnd the main loop: while(1), sentinel(1), usage(1), delta(1), pending(1) = 5 + 1 = 6. At the limit! ✓\n\nWait, does `while True` count? Yes, loops count as decision points in cyclomatic complexity.\n\nLet me write the refactored code now.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_210631e77001NvraLa5V3Kpke9",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210628c1b0017EtOSjz5gS5J5D"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 12717,
+            "input": 2827,
+            "output": 1361,
+            "reasoning": 2385,
+            "cache": {
+              "write": 0,
+              "read": 6144
+            }
+          },
+          "cost": 0.001039302,
+          "id": "prt_210631f43001h2cJdCIkqLXy3k",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210628c1b0017EtOSjz5gS5J5D"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21062759a001t5OlETWoCHhuyZ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-93gg1as9/worktree",
+          "root": "/tmp/py-smell-93gg1as9/worktree"
+        },
+        "cost": 0.00051579,
+        "tokens": {
+          "total": 12814,
+          "input": 3769,
+          "output": 73,
+          "reasoning": 12,
+          "cache": {
+            "write": 0,
+            "read": 8960
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795571261297,
+          "completed": 1795571265369
+        },
+        "finish": "tool-calls",
+        "id": "msg_210631f71001EdLcF20G15pOx6",
+        "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2106325ab001T7uWYnNYYs8uxX",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210631f71001EdLcF20G15pOx6"
+        },
+        {
+          "type": "reasoning",
+          "text": "Let me verify the final state of the file looks correct.",
+          "time": {
+            "start": 1795571262897,
+            "end": 1795571265309
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me verify the final state of the file looks correct.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2106325b10016ufhQRH0V0wNeY",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210631f71001EdLcF20G15pOx6"
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "callID": "call_4e2dfec7baac41dea11898e1",
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/tmp/py-smell-93gg1as9/worktree/src/agentscope/tts/_dashscope/_model.py"
+            },
+            "output": "<path>/tmp/py-smell-93gg1as9/worktree/src/agentscope/tts/_dashscope/_model.py</path>\n<type>file</type>\n<content>\n1: # -*- coding: utf-8 -*-\n2: \"\"\"DashScope TTS model implementation using MultiModalConversation API.\"\"\"\n3: import base64\n4: import io\n5: import wave\n6: from datetime import datetime\n7: from typing import (\n8:     Any,\n9:     AsyncGenerator,\n10:     Generator,\n11:     Literal,\n12:     TYPE_CHECKING,\n13: )\n14: \n15: from pydantic import BaseModel, Field\n16: \n17: from .._tts_base import TTSModelBase\n18: from .._tts_response import TTSResponse, TTSUsage\n19: from ..._utils._audio import _build_streaming_wav_header\n20: from ...credential import DashScopeCredential\n21: from ...message import DataBlock, Base64Source\n22: \n23: if TYPE_CHECKING:\n24:     from dashscope.api_entities.dashscope_response import (\n25:         MultiModalConversationResponse,\n26:     )\n27: \n28: \n29: # DashScope TTS returns raw PCM (24kHz, mono, 16-bit). We wrap it as WAV\n30: # on the way out so the frontend can play it: streaming deltas get a\n31: # streaming WAV header on the first chunk; non-streaming returns a\n32: # self-contained fixed-size WAV.\n33: _TTS_SAMPLE_RATE = 24000\n34: _TTS_CHANNELS = 1\n35: _TTS_BITS_PER_SAMPLE = 16\n36: _DEFAULT_MEDIA_TYPE = \"audio/wav\"\n37: _SENTINEL = object()\n38: \n39: \n40: def _parse_usage(usage: Any, elapsed: float) -> TTSUsage | None:\n41:     \"\"\"Extract a TTSUsage from the DashScope usage object, or None.\"\"\"\n42:     if usage is None:\n43:         return None\n44:     return TTSUsage(\n45:         input_tokens=getattr(usage, \"input_tokens\", 0) or 0,\n46:         output_tokens=getattr(usage, \"output_tokens\", 0) or 0,\n47:         time=elapsed,\n48:     )\n49: \n50: \n51: class DashScopeTTSModel(TTSModelBase):\n52:     \"\"\"DashScope TTS model implementation using the MultiModalConversation\n53:     API. For more details please see the `official document\n54:     <https://bailian.console.aliyun.com/?tab=doc#/doc/?type=model&url=2879134>`_.\n55:     \"\"\"\n56: \n57:     class Parameters(BaseModel):\n58:         \"\"\"Frontend-exposed parameters for DashScope TTS models.\"\"\"\n59: \n60:         voice: str = Field(\n61:             default=\"Cherry\",\n62:             title=\"Voice\",\n63:             description=\"The voice to use for synthesis.\",\n64:         )\n65: \n66:     type: Literal[\"dashscope_tts\"] = \"dashscope_tts\"\n67:     \"\"\"The type of the TTS model.\"\"\"\n68: \n69:     realtime: bool = False\n70: \n71:     def __init__(\n72:         self,\n73:         credential: DashScopeCredential,\n74:         model: str = \"qwen3-tts-flash\",\n75:         parameters: \"DashScopeTTSModel.Parameters | None\" = None,\n76:         stream: bool = True,\n77:     ) -> None:\n78:         \"\"\"Initialize the DashScope TTS model.\n79: \n80:         .. note:: More details about the parameters, such as ``model``\n81:          and ``voice``, can be found in the `official document\n82:          <https://bailian.console.aliyun.com/?tab=doc#/doc/?type=model&url=2879134>`_.\n83: \n84:         Args:\n85:             credential (`DashScopeCredential`):\n86:                 The DashScope credential used to authenticate the API call.\n87:             model (`str`, defaults to ``\"qwen3-tts-flash\"``):\n88:                 The TTS model name. Supported models include\n89:                 ``qwen3-tts-flash``, ``qwen-tts``, etc.\n90:             parameters (`DashScopeTTSModel.Parameters | None`, defaults to \\\n91:             `None`):\n92:                 The TTS parameters (voice, language, etc.). When ``None``,\n93:                 the default parameters will be used.\n94:             stream (`bool`, defaults to `True`):\n95:                 Whether to use streaming output. When `True`,\n96:                 :meth:`synthesize` returns an async generator yielding\n97:                 ``TTSResponse`` chunks; when `False`, it returns a single\n98:                 aggregated ``TTSResponse``.\n99:         \"\"\"\n100:         super().__init__(\n101:             credential=credential,\n102:             model=model,\n103:             parameters=parameters,\n104:             stream=stream,\n105:         )\n106: \n107:     async def synthesize(\n108:         self,\n109:         text: str | None = None,\n110:         **kwargs: Any,\n111:     ) -> TTSResponse | AsyncGenerator[TTSResponse, None]:\n112:         \"\"\"Call the DashScope TTS API to synthesize speech from text.\n113: \n114:         Args:\n115:             text (`str | None`, optional):\n116:                 The text to be synthesized.\n117:             **kwargs (`Any`):\n118:                 Additional keyword arguments to pass to the TTS API call.\n119: \n120:         Returns:\n121:             `TTSResponse | AsyncGenerator[TTSResponse, None]`:\n122:                 A single ``TTSResponse`` when ``stream=False``, or an async\n123:                 generator yielding ``TTSResponse`` chunks when ``stream=True``.\n124:         \"\"\"\n125:         if not text:\n126:             return TTSResponse(content=None)\n127: \n128:         import dashscope\n129: \n130:         response = dashscope.MultiModalConversation.call(\n131:             model=self.model,\n132:             api_key=self.credential.api_key.get_secret_value(),\n133:             text=text,\n134:             voice=self.parameters.voice,\n135:             stream=True,\n136:             **kwargs,\n137:         )\n138: \n139:         if self.stream:\n140:             return self._parse_into_async_generator(response)\n141: \n142:         return self._aggregate_sync(response)\n143: \n144:     @staticmethod\n145:     def _aggregate_sync(\n146:         response: Generator[\"MultiModalConversationResponse\", None, None],\n147:     ) -> TTSResponse:\n148:         \"\"\"Aggregate all streaming chunks into a single self-contained WAV.\"\"\"\n149:         start_datetime = datetime.now()\n150:         audio_bytes = bytearray()\n151:         usage = None\n152:         for chunk in response:\n153:             if chunk.usage is not None:\n154:                 usage = chunk.usage\n155:             if chunk.output is not None:\n156:                 audio = chunk.output.audio\n157:                 if audio and audio.data:\n158:                     audio_bytes += base64.b64decode(audio.data)\n159:         elapsed = (datetime.now() - start_datetime).total_seconds()\n160: \n161:         buf = io.BytesIO()\n162:         with wave.open(buf, \"wb\") as wav:\n163:             wav.setnchannels(_TTS_CHANNELS)\n164:             wav.setsampwidth(_TTS_BITS_PER_SAMPLE // 8)\n165:             wav.setframerate(_TTS_SAMPLE_RATE)\n166:             wav.writeframes(bytes(audio_bytes))\n167: \n168:         return TTSResponse(\n169:             content=DataBlock(\n170:                 source=Base64Source(\n171:                     data=base64.b64encode(buf.getvalue()).decode(\"ascii\"),\n172:                     media_type=_DEFAULT_MEDIA_TYPE,\n173:                 ),\n174:             ),\n175:             usage=_parse_usage(usage, elapsed),\n176:         )\n177: \n178:     @staticmethod\n179:     def _extract_audio_delta(\n180:         chunk: \"MultiModalConversationResponse\",\n181:     ) -> bytes | None:\n182:         if chunk.output is None:\n183:             return None\n184:         audio = chunk.output.audio\n185:         if not audio or not audio.data:\n186:             return None\n187:         delta_bytes = base64.b64decode(audio.data)\n188:         if not delta_bytes:\n189:             return None\n190:         return delta_bytes\n191: \n192:     @staticmethod\n193:     def _build_chunk_payload(\n194:         delta_bytes: bytes,\n195:         header_sent: bool,\n196:     ) -> tuple[bytes, bool]:\n197:         if not header_sent:\n198:             return (\n199:                 _build_streaming_wav_header(\n200:                     sample_rate=_TTS_SAMPLE_RATE,\n201:                     channels=_TTS_CHANNELS,\n202:                     bits_per_sample=_TTS_BITS_PER_SAMPLE,\n203:                 )\n204:                 + delta_bytes,\n205:                 True,\n206:             )\n207:         return delta_bytes, header_sent\n208: \n209:     @staticmethod\n210:     async def _parse_into_async_generator(\n211:         response: Generator[\"MultiModalConversationResponse\", None, None],\n212:     ) -> AsyncGenerator[TTSResponse, None]:\n213:         \"\"\"Parse the streaming TTS response into an async generator.\n214: \n215:         Each yielded ``TTSResponse`` carries an **incremental** WAV chunk:\n216:         the first chunk is prefixed with a streaming WAV/RIFF header so the\n217:         frontend can start playback immediately (without waiting for\n218:         end-of-stream); subsequent chunks are raw PCM bytes appended to that\n219:         open stream. The final response has ``is_last=True``.\n220: \n221:         Args:\n222:             response (`Generator[MultiModalConversationResponse, None, None]`):\n223:                 The streaming response from the DashScope TTS API.\n224: \n225:         Yields:\n226:             `TTSResponse`:\n227:                 A ``TTSResponse`` for each incremental audio chunk; the final\n228:                 response has ``is_last=True``.\n229:         \"\"\"\n230:         pending: TTSResponse | None = None\n231:         header_sent = False\n232:         usage = None\n233:         start_datetime = datetime.now()\n234:         it = iter(response)\n235:         while True:\n236:             chunk = next(it, _SENTINEL)\n237:             if chunk is _SENTINEL:\n238:                 break\n239:             if chunk.usage is not None:\n240:                 usage = chunk.usage\n241:             delta_bytes = DashScopeTTSModel._extract_audio_delta(chunk)\n242:             if delta_bytes is None:\n243:                 continue\n244:             payload, header_sent = DashScopeTTSModel._build_chunk_payload(\n245:                 delta_bytes,\n246:                 header_sent,\n247:             )\n248:             if pending is not None:\n249:                 yield pending\n250:             pending = TTSResponse(\n251:                 content=DataBlock(\n252:                     source=Base64Source(\n253:                         data=base64.b64encode(payload).decode(\"ascii\"),\n254:                         media_type=_DEFAULT_MEDIA_TYPE,\n255:                     ),\n256:                 ),\n257:                 is_last=False,\n258:             )\n259:         elapsed = (datetime.now() - start_datetime).total_seconds()\n260: \n261:         if pending is not None:\n262:             pending.is_last = True\n263:             pending.usage = _parse_usage(usage, elapsed)\n264:             yield pending\n265:         else:\n266:             yield TTSResponse(\n267:                 content=None,\n268:                 is_last=True,\n269:                 usage=_parse_usage(usage, elapsed),\n270:             )\n\n(End of file - total 270 lines)\n</content>",
+            "metadata": {
+              "preview": "# -*- coding: utf-8 -*-\n\"\"\"DashScope TTS model implementation using MultiModalConversation API.\"\"\"\nimport base64\nimport io\nimport wave\nfrom datetime import datetime\nfrom typing import (\n    Any,\n    AsyncGenerator,\n    Generator,\n    Literal,\n    TYPE_CHECKING,\n)\n\nfrom pydantic import BaseModel, Field\n\nfrom .._tts_base import TTSModelBase\nfrom .._tts_response import TTSResponse, TTSUsage\nfrom ..._utils._audio import _build_streaming_wav_header\nfrom ...credential import DashScopeCredential",
+              "truncated": false,
+              "loaded": [],
+              "display": {
+                "type": "file",
+                "path": "/tmp/py-smell-93gg1as9/worktree/src/agentscope/tts/_dashscope/_model.py",
+                "text": "# -*- coding: utf-8 -*-\n\"\"\"DashScope TTS model implementation using MultiModalConversation API.\"\"\"\nimport base64\nimport io\nimport wave\nfrom datetime import datetime\nfrom typing import (\n    Any,\n    AsyncGenerator,\n    Generator,\n    Literal,\n    TYPE_CHECKING,\n)\n\nfrom pydantic import BaseModel, Field\n\nfrom .._tts_base import TTSModelBase\nfrom .._tts_response import TTSResponse, TTSUsage\nfrom ..._utils._audio import _build_streaming_wav_header\nfrom ...credential import DashScopeCredential\nfrom ...message import DataBlock, Base64Source\n\nif TYPE_CHECKING:\n    from dashscope.api_entities.dashscope_response import (\n        MultiModalConversationResponse,\n    )\n\n\n# DashScope TTS returns raw PCM (24kHz, mono, 16-bit). We wrap it as WAV\n# on the way out so the frontend can play it: streaming deltas get a\n# streaming WAV header on the first chunk; non-streaming returns a\n# self-contained fixed-size WAV.\n_TTS_SAMPLE_RATE = 24000\n_TTS_CHANNELS = 1\n_TTS_BITS_PER_SAMPLE = 16\n_DEFAULT_MEDIA_TYPE = \"audio/wav\"\n_SENTINEL = object()\n\n\ndef _parse_usage(usage: Any, elapsed: float) -> TTSUsage | None:\n    \"\"\"Extract a TTSUsage from the DashScope usage object, or None.\"\"\"\n    if usage is None:\n        return None\n    return TTSUsage(\n        input_tokens=getattr(usage, \"input_tokens\", 0) or 0,\n        output_tokens=getattr(usage, \"output_tokens\", 0) or 0,\n        time=elapsed,\n    )\n\n\nclass DashScopeTTSModel(TTSModelBase):\n    \"\"\"DashScope TTS model implementation using the MultiModalConversation\n    API. For more details please see the `official document\n    <https://bailian.console.aliyun.com/?tab=doc#/doc/?type=model&url=2879134>`_.\n    \"\"\"\n\n    class Parameters(BaseModel):\n        \"\"\"Frontend-exposed parameters for DashScope TTS models.\"\"\"\n\n        voice: str = Field(\n            default=\"Cherry\",\n            title=\"Voice\",\n            description=\"The voice to use for synthesis.\",\n        )\n\n    type: Literal[\"dashscope_tts\"] = \"dashscope_tts\"\n    \"\"\"The type of the TTS model.\"\"\"\n\n    realtime: bool = False\n\n    def __init__(\n        self,\n        credential: DashScopeCredential,\n        model: str = \"qwen3-tts-flash\",\n        parameters: \"DashScopeTTSModel.Parameters | None\" = None,\n        stream: bool = True,\n    ) -> None:\n        \"\"\"Initialize the DashScope TTS model.\n\n        .. note:: More details about the parameters, such as ``model``\n         and ``voice``, can be found in the `official document\n         <https://bailian.console.aliyun.com/?tab=doc#/doc/?type=model&url=2879134>`_.\n\n        Args:\n            credential (`DashScopeCredential`):\n                The DashScope credential used to authenticate the API call.\n            model (`str`, defaults to ``\"qwen3-tts-flash\"``):\n                The TTS model name. Supported models include\n                ``qwen3-tts-flash``, ``qwen-tts``, etc.\n            parameters (`DashScopeTTSModel.Parameters | None`, defaults to \\\n            `None`):\n                The TTS parameters (voice, language, etc.). When ``None``,\n                the default parameters will be used.\n            stream (`bool`, defaults to `True`):\n                Whether to use streaming output. When `True`,\n                :meth:`synthesize` returns an async generator yielding\n                ``TTSResponse`` chunks; when `False`, it returns a single\n                aggregated ``TTSResponse``.\n        \"\"\"\n        super().__init__(\n            credential=credential,\n            model=model,\n            parameters=parameters,\n            stream=stream,\n        )\n\n    async def synthesize(\n        self,\n        text: str | None = None,\n        **kwargs: Any,\n    ) -> TTSResponse | AsyncGenerator[TTSResponse, None]:\n        \"\"\"Call the DashScope TTS API to synthesize speech from text.\n\n        Args:\n            text (`str | None`, optional):\n                The text to be synthesized.\n            **kwargs (`Any`):\n                Additional keyword arguments to pass to the TTS API call.\n\n        Returns:\n            `TTSResponse | AsyncGenerator[TTSResponse, None]`:\n                A single ``TTSResponse`` when ``stream=False``, or an async\n                generator yielding ``TTSResponse`` chunks when ``stream=True``.\n        \"\"\"\n        if not text:\n            return TTSResponse(content=None)\n\n        import dashscope\n\n        response = dashscope.MultiModalConversation.call(\n            model=self.model,\n            api_key=self.credential.api_key.get_secret_value(),\n            text=text,\n            voice=self.parameters.voice,\n            stream=True,\n            **kwargs,\n        )\n\n        if self.stream:\n            return self._parse_into_async_generator(response)\n\n        return self._aggregate_sync(response)\n\n    @staticmethod\n    def _aggregate_sync(\n        response: Generator[\"MultiModalConversationResponse\", None, None],\n    ) -> TTSResponse:\n        \"\"\"Aggregate all streaming chunks into a single self-contained WAV.\"\"\"\n        start_datetime = datetime.now()\n        audio_bytes = bytearray()\n        usage = None\n        for chunk in response:\n            if chunk.usage is not None:\n                usage = chunk.usage\n            if chunk.output is not None:\n                audio = chunk.output.audio\n                if audio and audio.data:\n                    audio_bytes += base64.b64decode(audio.data)\n        elapsed = (datetime.now() - start_datetime).total_seconds()\n\n        buf = io.BytesIO()\n        with wave.open(buf, \"wb\") as wav:\n            wav.setnchannels(_TTS_CHANNELS)\n            wav.setsampwidth(_TTS_BITS_PER_SAMPLE // 8)\n            wav.setframerate(_TTS_SAMPLE_RATE)\n            wav.writeframes(bytes(audio_bytes))\n\n        return TTSResponse(\n            content=DataBlock(\n                source=Base64Source(\n                    data=base64.b64encode(buf.getvalue()).decode(\"ascii\"),\n                    media_type=_DEFAULT_MEDIA_TYPE,\n                ),\n            ),\n            usage=_parse_usage(usage, elapsed),\n        )\n\n    @staticmethod\n    def _extract_audio_delta(\n        chunk: \"MultiModalConversationResponse\",\n    ) -> bytes | None:\n        if chunk.output is None:\n            return None\n        audio = chunk.output.audio\n        if not audio or not audio.data:\n            return None\n        delta_bytes = base64.b64decode(audio.data)\n        if not delta_bytes:\n            return None\n        return delta_bytes\n\n    @staticmethod\n    def _build_chunk_payload(\n        delta_bytes: bytes,\n        header_sent: bool,\n    ) -> tuple[bytes, bool]:\n        if not header_sent:\n            return (\n                _build_streaming_wav_header(\n                    sample_rate=_TTS_SAMPLE_RATE,\n                    channels=_TTS_CHANNELS,\n                    bits_per_sample=_TTS_BITS_PER_SAMPLE,\n                )\n                + delta_bytes,\n                True,\n            )\n        return delta_bytes, header_sent\n\n    @staticmethod\n    async def _parse_into_async_generator(\n        response: Generator[\"MultiModalConversationResponse\", None, None],\n    ) -> AsyncGenerator[TTSResponse, None]:\n        \"\"\"Parse the streaming TTS response into an async generator.\n\n        Each yielded ``TTSResponse`` carries an **incremental** WAV chunk:\n        the first chunk is prefixed with a streaming WAV/RIFF header so the\n        frontend can start playback immediately (without waiting for\n        end-of-stream); subsequent chunks are raw PCM bytes appended to that\n        open stream. The final response has ``is_last=True``.\n\n        Args:\n            response (`Generator[MultiModalConversationResponse, None, None]`):\n                The streaming response from the DashScope TTS API.\n\n        Yields:\n            `TTSResponse`:\n                A ``TTSResponse`` for each incremental audio chunk; the final\n                response has ``is_last=True``.\n        \"\"\"\n        pending: TTSResponse | None = None\n        header_sent = False\n        usage = None\n        start_datetime = datetime.now()\n        it = iter(response)\n        while True:\n            chunk = next(it, _SENTINEL)\n            if chunk is _SENTINEL:\n                break\n            if chunk.usage is not None:\n                usage = chunk.usage\n            delta_bytes = DashScopeTTSModel._extract_audio_delta(chunk)\n            if delta_bytes is None:\n                continue\n            payload, header_sent = DashScopeTTSModel._build_chunk_payload(\n                delta_bytes,\n                header_sent,\n            )\n            if pending is not None:\n                yield pending\n            pending = TTSResponse(\n                content=DataBlock(\n                    source=Base64Source(\n                        data=base64.b64encode(payload).decode(\"ascii\"),\n                        media_type=_DEFAULT_MEDIA_TYPE,\n                    ),\n                ),\n                is_last=False,\n            )\n        elapsed = (datetime.now() - start_datetime).total_seconds()\n\n        if pending is not None:\n            pending.is_last = True\n            pending.usage = _parse_usage(usage, elapsed)\n            yield pending\n        else:\n            yield TTSResponse(\n                content=None,\n                is_last=True,\n                usage=_parse_usage(usage, elapsed),\n            )",
+                "lineStart": 1,
+                "lineEnd": 270,
+                "totalLines": 270,
+                "truncated": false
+              }
+            },
+            "title": "src/agentscope/tts/_dashscope/_model.py",
+            "time": {
+              "start": 1795571265302,
+              "end": 1795571265347
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "Let me verify the final state of the file looks correct.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_210632f04001d7Cc1QdYzG3LBM",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210631f71001EdLcF20G15pOx6"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 12814,
+            "input": 3769,
+            "output": 73,
+            "reasoning": 12,
+            "cache": {
+              "write": 0,
+              "read": 8960
+            }
+          },
+          "cost": 0.00051579,
+          "id": "prt_210632f4d001BRAliaCAVDQKVA",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210631f71001EdLcF20G15pOx6"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21062759a001t5OlETWoCHhuyZ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-93gg1as9/worktree",
+          "root": "/tmp/py-smell-93gg1as9/worktree"
+        },
+        "cost": 0.000521622,
+        "tokens": {
+          "total": 15703,
+          "input": 3031,
+          "output": 109,
+          "reasoning": 19,
+          "cache": {
+            "write": 0,
+            "read": 12544
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795571265381,
+          "completed": 1795571267818
+        },
+        "finish": "tool-calls",
+        "id": "msg_210632f65001YSccw8XGfP43Nb",
+        "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_2106332ec001sP3IIVeFViitqM",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210632f65001YSccw8XGfP43Nb"
+        },
+        {
+          "type": "reasoning",
+          "text": "The file looks good. Let me verify there are no syntax errors by running Python on it.",
+          "time": {
+            "start": 1795571266289,
+            "end": 1795571267393
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The file looks good. Let me verify there are no syntax errors by running Python on it.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2106332f1001DlnGLT3vEPT1ev",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210632f65001YSccw8XGfP43Nb"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_230d629059d842a5b056fcf1",
+          "state": {
+            "status": "completed",
+            "input": {
+              "command": "python -c \"import ast; ast.parse(open('src/agentscope/tts/_dashscope/_model.py').read()); print('Syntax OK')\"",
+              "workdir": "/tmp/py-smell-93gg1as9/worktree"
+            },
+            "output": "Syntax OK\n",
+            "metadata": {
+              "output": "Syntax OK\n",
+              "exit": 0,
+              "truncated": false
+            },
+            "title": "python -c \"import ast; ast.parse(open('src/agentscope/tts/_dashscope/_model.py').read()); print('Syntax OK')\"",
+            "time": {
+              "start": 1795571267329,
+              "end": 1795571267800
+            }
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The file looks good. Let me verify there are no syntax errors by running Python on it.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2106336e6001kUKhqNwIN1S113",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210632f65001YSccw8XGfP43Nb"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "tokens": {
+            "total": 15703,
+            "input": 3031,
+            "output": 109,
+            "reasoning": 19,
+            "cache": {
+              "write": 0,
+              "read": 12544
+            }
+          },
+          "cost": 0.000521622,
+          "id": "prt_2106338de001r8nOtSc0Iq69qe",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_210632f65001YSccw8XGfP43Nb"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_21062759a001t5OlETWoCHhuyZ",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/tmp/py-smell-93gg1as9/worktree",
+          "root": "/tmp/py-smell-93gg1as9/worktree"
+        },
+        "cost": 0.00035937,
+        "tokens": {
+          "total": 15999,
+          "input": 357,
+          "output": 127,
+          "reasoning": 155,
+          "cache": {
+            "write": 0,
+            "read": 15360
+          }
+        },
+        "modelID": "deepseek/deepseek-v4-flash",
+        "providerID": "openrouter",
+        "time": {
+          "created": 1795571267827,
+          "completed": 1795571272648
+        },
+        "finish": "stop",
+        "id": "msg_2106338f3001NBxvsPfBWJool2",
+        "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "id": "prt_210634197001yFpR79mXK4YRl2",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_2106338f3001NBxvsPfBWJool2"
+        },
+        {
+          "type": "reasoning",
+          "text": "The refactoring is complete. Let me summarize what was done.\n\nThe original `_parse_into_async_generator` method had a cyclomatic complexity of 11 (exceeding the max of 6). I refactored it by extracting two helper methods:\n\n1. `_extract_audio_delta` (CC: 4) - handles decoding a chunk's audio delta, returning `None` if there's no audio to process\n2. `_build_chunk_payload` (CC: 2) - handles building the payload with or without the streaming WAV header\n\nThe main `_parse_into_async_generator` now has a cyclomatic complexity of 6 (at the limit), which is under the threshold.",
+          "time": {
+            "start": 1795571270050,
+            "end": 1795571271708
+          },
+          "metadata": {
+            "openrouter": {
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The refactoring is complete. Let me summarize what was done.\n\nThe original `_parse_into_async_generator` method had a cyclomatic complexity of 11 (exceeding the max of 6). I refactored it by extracting two helper methods:\n\n1. `_extract_audio_delta` (CC: 4) - handles decoding a chunk's audio delta, returning `None` if there's no audio to process\n2. `_build_chunk_payload` (CC: 2) - handles building the payload with or without the streaming WAV header\n\nThe main `_parse_into_async_generator` now has a cyclomatic complexity of 6 (at the limit), which is under the threshold.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          },
+          "id": "prt_2106341a2001bxd2S8G6hKD9Pz",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_2106338f3001NBxvsPfBWJool2"
+        },
+        {
+          "type": "text",
+          "text": "Done. I extracted two static helper methods from `_parse_into_async_generator` to reduce its cyclomatic complexity from 11 to 6:\n\n- **`_extract_audio_delta`** (CC: 4) — validates the chunk and returns decoded audio bytes or `None`\n- **`_build_chunk_payload`** (CC: 2) — prepends the streaming WAV header on the first chunk\n\nThe main loop now only has 5 decision points (`while`, sentinel check, usage check, delta check, pending check), keeping it within the limit.",
+          "time": {
+            "start": 1795571271714,
+            "end": 1795571272609
+          },
+          "id": "prt_210634822001Lwq4On17pmM25Z",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_2106338f3001NBxvsPfBWJool2"
+        },
+        {
+          "reason": "stop",
+          "type": "step-finish",
+          "tokens": {
+            "total": 15999,
+            "input": 357,
+            "output": 127,
+            "reasoning": 155,
+            "cache": {
+              "write": 0,
+              "read": 15360
+            }
+          },
+          "cost": 0.00035937,
+          "id": "prt_210634bae001nTwUAvmwA4oMUE",
+          "sessionID": "ses_def9d8aabffed2eHqOaXutkjRy",
+          "messageID": "msg_2106338f3001NBxvsPfBWJool2"
+        }
+      ]
+    }
+  ]
+}

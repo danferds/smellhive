@@ -1,0 +1,28 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/tts/_dashscope/_cosyvoice_model.py
+[0m
+[0m← [0mEdit src/agentscope/tts/_dashscope/_cosyvoice_model.py
+Index: /tmp/py-smell-63_e01r4/worktree/src/agentscope/tts/_dashscope/_cosyvoice_model.py
+===================================================================
+--- /tmp/py-smell-63_e01r4/worktree/src/agentscope/tts/_dashscope/_cosyvoice_model.py
++++ /tmp/py-smell-63_e01r4/worktree/src/agentscope/tts/_dashscope/_cosyvoice_model.py
+@@ -254,9 +254,13 @@
+     self._cold_start_done = True
+ 
+ try:
+     self._synthesizer.streaming_call(text_to_send)
+-except Exception:
++except Exception as e:
++    logger.warning(
++        "CosyVoice TTS streaming_call failed: %s",
++        e,
++    )
+     return TTSResponse(content=None)
+ 
+ return self._callback.get_audio_response(block=False)
+ 
+
+[0m
+Replaced the empty `except Exception:` (line 258) with `except Exception as e:` that logs the warning via `logger.warning(...)` before returning `TTSResponse(content=None)`. Behavior is preserved — the same response is returned on failure.

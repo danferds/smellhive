@@ -1,0 +1,29 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/tool/_builtin/_meta.py
+The issue is chaining `_agent_state.tool_context.activated_groups.clear()` and `.extend()` — each has 4 attribute accesses in a row. The fix is to introduce a local variable to break the chain.
+[0m
+[0m← [0mEdit src/agentscope/tool/_builtin/_meta.py
+Index: /tmp/py-smell-hn7cj7jn/worktree/src/agentscope/tool/_builtin/_meta.py
+===================================================================
+--- /tmp/py-smell-hn7cj7jn/worktree/src/agentscope/tool/_builtin/_meta.py
++++ /tmp/py-smell-hn7cj7jn/worktree/src/agentscope/tool/_builtin/_meta.py
+@@ -138,10 +138,11 @@
+     if value:
+         to_activate.append(key)
+ 
+ # Reset the activated groups after validation
+-_agent_state.tool_context.activated_groups.clear()
+-_agent_state.tool_context.activated_groups.extend(to_activate)
++activated_groups_state = _agent_state.tool_context.activated_groups
++activated_groups_state.clear()
++activated_groups_state.extend(to_activate)
+ 
+ template = Template(self.response_template)
+ activated_groups = [_ for _ in self.groups if _.name in to_activate]
+ return ToolChunk(
+
+[0m
+[0m→ [0mRead src/agentscope/tool/_builtin/_meta.py[90m [offset=138, limit=10][0m
+Fixed. Each line now has at most 3 attribute accesses (`_agent_state.tool_context.activated_groups`), and the method calls (`clear()`, `extend()`) are on the local variable, eliminating the long message chains.

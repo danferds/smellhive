@@ -1,0 +1,20 @@
+diff --git a/src/agentscope/rag/_vdb/_mongodb.py b/src/agentscope/rag/_vdb/_mongodb.py
+index 8ae41402..a560ff9f 100644
+--- a/src/agentscope/rag/_vdb/_mongodb.py
++++ b/src/agentscope/rag/_vdb/_mongodb.py
+@@ -504,11 +504,8 @@ class MongoDBStore(VectorStoreBase):
+         for key, value in (metadata_filter or {}).items():
+             query[f"chunk.metadata.{key}"] = value
+ 
+-        cursor = (
+-            self._col(collection)
+-            .find(query, projection={"chunk": True})
+-            .sort("chunk.chunk_index", 1)
+-            .skip(offset)
+-            .limit(limit)
+-        )
++        col = self._col(collection)
++        find_cursor = col.find(query, projection={"chunk": True})
++        sorted_cursor = find_cursor.sort("chunk.chunk_index", 1)
++        cursor = sorted_cursor.skip(offset).limit(limit)
+         return [Chunk.model_validate(row["chunk"]) async for row in cursor]

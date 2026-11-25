@@ -1,0 +1,26 @@
+diff --git a/src/agentscope/tool/_builtin/_backend.py b/src/agentscope/tool/_builtin/_backend.py
+index 7cfd1bf4..8a958c9c 100644
+--- a/src/agentscope/tool/_builtin/_backend.py
++++ b/src/agentscope/tool/_builtin/_backend.py
+@@ -35,6 +35,7 @@ workspace-specific branching inside the tool code itself.
+ from __future__ import annotations
+ 
+ import asyncio
++import contextlib
+ import os
+ import posixpath
+ import shlex
+@@ -1030,10 +1031,11 @@ class LocalBackend(BackendBase):
+                 The entry, or ``None`` if ``path`` does not exist or
+                 cannot be stat'd.
+         """
+-        try:
++        info = None
++        with contextlib.suppress(OSError):
+             # Follows symlinks, as ``os.DirEntry.stat`` does by default.
+             info = os.stat(path)
+-        except OSError:
++        if info is None:
+             return None
+         is_dir = os.path.isdir(path)
+         return DirEntry(

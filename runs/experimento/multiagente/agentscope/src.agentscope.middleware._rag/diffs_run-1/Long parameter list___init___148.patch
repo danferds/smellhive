@@ -1,0 +1,92 @@
+diff --git a/src/agentscope/middleware/_rag.py b/src/agentscope/middleware/_rag.py
+index 5d5b58b3..379203ad 100644
+--- a/src/agentscope/middleware/_rag.py
++++ b/src/agentscope/middleware/_rag.py
+@@ -96,6 +96,18 @@ _DEFAULT_RERANK_PROMPT = (
+ # formatter drops (or placeholders) a ``DataBlock`` its provider cannot
+ # render, hence the rule about unreadable candidates.
+ 
++from dataclasses import dataclass
++
++
++@dataclass(frozen=True)
++class RerankConfig:
++    """Reranking parameters for knowledge-base search."""
++
++    rerank_model: "ChatModelBase | None" = None
++    rerank_candidate_k: int | None = None
++    rerank_prompt: str = _DEFAULT_RERANK_PROMPT
++
++
+ _HINT_SOURCE = json.dumps({"label": "KnowledgeBase", "sublabel": ""})
+ # The ``source`` value stamped on injected hint blocks.  Encoded as a
+ # JSON string so the front-end can parse a structured label out of it
+@@ -150,9 +162,7 @@ class _SearchKnowledgeTool(ToolBase):
+         knowledge_bases: list["KnowledgeBase"],
+         top_k: int,
+         score_threshold: float | None,
+-        rerank_model: "ChatModelBase | None" = None,
+-        rerank_candidate_k: int | None = None,
+-        rerank_prompt: str = _DEFAULT_RERANK_PROMPT,
++        rerank_config: RerankConfig | None = None,
+     ) -> None:
+         """Initialize the search tool.
+ 
+@@ -165,14 +175,10 @@ class _SearchKnowledgeTool(ToolBase):
+             score_threshold (`float | None`):
+                 Minimum similarity score; forwarded unchanged to each
+                 :meth:`KnowledgeBase.search` call.
+-            rerank_model (`ChatModelBase | None`, optional):
+-                Optional chat model used to rerank the retrieved text
+-                chunks.
+-            rerank_candidate_k (`int | None`, optional):
+-                Number of chunks retrieved for the reranker to judge.
+-            rerank_prompt (`str`, defaults to \
+-            ``_DEFAULT_RERANK_PROMPT``):
+-                The instruction part of the reranker prompt.
++            rerank_config (`RerankConfig | None`, optional):
++                Optional reranking configuration (model, candidate_k,
++                prompt).  ``None`` uses the defaults of
++                :class:`RerankConfig`.
+         """
+         # ``ToolBase`` expects a list of *tool* middlewares; this tool
+         # has none of its own (the owning ``RAGMiddleware`` is an
+@@ -181,9 +187,7 @@ class _SearchKnowledgeTool(ToolBase):
+         self._knowledge_bases = knowledge_bases
+         self._top_k = top_k
+         self._score_threshold = score_threshold
+-        self._rerank_model = rerank_model
+-        self._rerank_candidate_k = rerank_candidate_k
+-        self._rerank_prompt = rerank_prompt
++        self._rerank_config = rerank_config or RerankConfig()
+         self.description = self._build_description()
+         self.input_schema = self._build_input_schema()
+ 
+@@ -316,9 +320,9 @@ class _SearchKnowledgeTool(ToolBase):
+                 [query],
+                 top_k=self._top_k,
+                 score_threshold=self._score_threshold,
+-                rerank_model=self._rerank_model,
+-                rerank_candidate_k=self._rerank_candidate_k,
+-                rerank_prompt=self._rerank_prompt,
++                rerank_model=self._rerank_config.rerank_model,
++                rerank_candidate_k=self._rerank_config.rerank_candidate_k,
++                rerank_prompt=self._rerank_config.rerank_prompt,
+             )
+         except Exception as e:  # pylint: disable=broad-except
+             logger.exception("search_knowledge failed.")
+@@ -845,9 +849,11 @@ class RAGMiddleware(MiddlewareBase):
+                     self._knowledge_bases,
+                     top_k=self._parameters.top_k,
+                     score_threshold=self._parameters.score_threshold,
+-                    rerank_model=self._rerank_model,
+-                    rerank_candidate_k=self._parameters.rerank_candidate_k,
+-                    rerank_prompt=self._parameters.rerank_prompt,
++                    rerank_config=RerankConfig(
++                        rerank_model=self._rerank_model,
++                        rerank_candidate_k=self._parameters.rerank_candidate_k,
++                        rerank_prompt=self._parameters.rerank_prompt,
++                    ),
+                 ),
+             ]
+         return []

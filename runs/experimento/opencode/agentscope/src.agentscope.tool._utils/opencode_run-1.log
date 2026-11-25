@@ -1,0 +1,296 @@
+[0m
+> build · deepseek/deepseek-v4-flash
+[0m
+[0m→ [0mRead src/agentscope/tool/_utils.py
+[0m
+[0m← [0mEdit src/agentscope/tool/_utils.py
+Index: /tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py
+===================================================================
+--- /tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py
++++ /tmp/py-smell-2sn971xh/worktree/src/agentscope/tool/_utils.py
+@@ -74,8 +74,78 @@
+         return Field(default=default)
+     return Field(description=description, default=default)
+ 
+ 
++def _resolve_type_hints(tool_func: Callable) -> dict:
++    """Resolve type hints for the tool function, falling back to an empty dict
++    when resolution fails."""
++    try:
++        return typing.get_type_hints(tool_func, include_extras=True)
++    except Exception:
++        return {}
++
++
++def _build_var_keyword_field(
++    name: str,
++    annotation: Any,
++    param: inspect.Parameter,
++    params_docstring: dict,
++) -> tuple:
++    return (
++        Dict[str, Any]
++        if annotation == inspect.Parameter.empty
++        else Dict[str, annotation],  # type: ignore
++        _build_param_field(
++            description=params_docstring.get(
++                f"**{name}",
++                params_docstring.get(name, None),
++            ),
++            default={}
++            if param.default is param.empty
++            else param.default,
++        ),
++    )
++
++
++def _build_var_positional_field(
++    name: str,
++    annotation: Any,
++    param: inspect.Parameter,
++    params_docstring: dict,
++) -> tuple:
++    return (
++        list[Any]
++        if annotation == inspect.Parameter.empty
++        else list[annotation],  # type: ignore
++        _build_param_field(
++            description=params_docstring.get(
++                f"*{name}",
++                params_docstring.get(name, None),
++            ),
++            default=[]
++            if param.default is param.empty
++            else param.default,
++        ),
++    )
++
++
++def _build_regular_field(
++    name: str,
++    annotation: Any,
++    param: inspect.Parameter,
++    params_docstring: dict,
++) -> tuple:
++    return (
++        Any if annotation == inspect.Parameter.empty else annotation,
++        _build_param_field(
++            description=params_docstring.get(name, None),
++            default=...
++            if param.default is param.empty
++            else param.default,
++        ),
++    )
++
++
+ def _extract_input_schema(
+     tool_func: Callable,
+     include_var_positional: bool = False,
+     include_var_keyword: bool = False,
+@@ -97,75 +167,43 @@
+     """
+     docstring = parse(tool_func.__doc__ or "")
+     params_docstring = {_.arg_name: _.description for _ in docstring.params}
+ 
+-    # Under PEP 563 (`from __future__ import annotations`) the annotations
+-    # in the signature are raw strings, which pydantic cannot resolve
+-    # outside the function's own module. Resolve them here instead.
+-    try:
+-        type_hints = typing.get_type_hints(tool_func, include_extras=True)
+-    except Exception:
+-        # e.g. `functools.partial` objects, or annotations referencing
+-        # TYPE_CHECKING-only names; fall back to the raw annotations
+-        type_hints = {}
++    type_hints = _resolve_type_hints(tool_func)
+ 
+-    # Create a dynamic model with the function signature
+     fields = {}
+     for name, param in inspect.signature(tool_func).parameters.items():
+-        # Skip the `self` and `cls` parameters
+         if name in ["self", "cls"]:
+             continue
+ 
+         annotation = type_hints.get(name, param.annotation)
+ 
+-        # Handle `**kwargs`
+         if param.kind == inspect.Parameter.VAR_KEYWORD:
+             if not include_var_keyword:
+                 continue
+-
+-            fields[name] = (
+-                Dict[str, Any]
+-                if annotation == inspect.Parameter.empty
+-                else Dict[str, annotation],  # type: ignore
+-                _build_param_field(
+-                    description=params_docstring.get(
+-                        f"**{name}",
+-                        params_docstring.get(name, None),
+-                    ),
+-                    default={}
+-                    if param.default is param.empty
+-                    else param.default,
+-                ),
++            fields[name] = _build_var_keyword_field(
++                name,
++                annotation,
++                param,
++                params_docstring,
+             )
+ 
+         elif param.kind == inspect.Parameter.VAR_POSITIONAL:
+             if not include_var_positional:
+                 continue
+-
+-            fields[name] = (
+-                list[Any]
+-                if annotation == inspect.Parameter.empty
+-                else list[annotation],  # type: ignore
+-                _build_param_field(
+-                    description=params_docstring.get(
+-                        f"*{name}",
+-                        params_docstring.get(name, None),
+-                    ),
+-                    default=[]
+-                    if param.default is param.empty
+-                    else param.default,
+-                ),
++            fields[name] = _build_var_positional_field(
++                name,
++                annotation,
++                param,
++                params_docstring,
+             )
+ 
+         else:
+-            fields[name] = (
+-                Any if annotation == inspect.Parameter.empty else annotation,
+-                _build_param_field(
+-                    description=params_docstring.get(name, None),
+-                    default=...
+-                    if param.default is param.empty
+-                    else param.default,
+-                ),
++            fields[name] = _build_regular_field(
++                name,
++                annotation,
++                param,
++                params_docstring,
+             )
+ 
+     base_model = create_model(
+         "_StructuredOutputDynamicClass",
+@@ -173,8 +211,7 @@
+         **fields,
+     )
+     params_json_schema = base_model.model_json_schema()
+ 
+-    # Remove the title from the json schema
+     _remove_title_field(params_json_schema)
+ 
+     return params_json_schema
+
+[0m
+[0m→ [0mRead src/agentscope/tool/_utils.py
+[0m
+[0m$ [0mcd /tmp/py-smell-2sn971xh/worktree && python -c "from src.agentscope.tool._utils import _extract_input_schema; print('import OK')"
+import OK
+[0m
+[0m$ [0mcd /tmp/py-smell-2sn971xh/worktree && python -m pytest src/agentscope/tool/ -x -q 2>&1 | tail -20
+no tests ran in 0.02s
+[0m
+[0m✱ [0mGlob "**/test*_utils*.py"[90m 0 matches[0m
+[0m✱ [0mGrep "_extract_input_schema"[90m 7 matches[0m
+[0m
+[0m$ [0mcd /tmp/py-smell-2sn971xh/worktree && python -m pytest tests/tool_lazy_annotations_test.py -x -q 2>&1 | tail -20
+==================================== ERRORS ====================================
+_____________ ERROR collecting tests/tool_lazy_annotations_test.py _____________
+ImportError while importing test module '/tmp/py-smell-2sn971xh/worktree/tests/tool_lazy_annotations_test.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/tool_lazy_annotations_test.py:16: in <module>
+    from agentscope.tool import FunctionTool
+E   ModuleNotFoundError: No module named 'agentscope'
+=========================== short test summary info ============================
+ERROR tests/tool_lazy_annotations_test.py
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.13s
+[0m
+[0m$ [0mcd /tmp/py-smell-2sn971xh/worktree && pip install -e . 2>&1 | tail -5
+Successfully installed agentscope-2.0.7.post1
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-2sn971xh/worktree && python -m pytest tests/tool_lazy_annotations_test.py -x -q 2>&1
+==================================== ERRORS ====================================
+_____________ ERROR collecting tests/tool_lazy_annotations_test.py _____________
+ImportError while importing test module '/tmp/py-smell-2sn971xh/worktree/tests/tool_lazy_annotations_test.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/tool_lazy_annotations_test.py:16: in <module>
+    from agentscope.tool import FunctionTool
+E   ModuleNotFoundError: No module named 'agentscope'
+=========================== short test summary info ============================
+ERROR tests/tool_lazy_annotations_test.py
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.16s
+[0m
+[0m$ [0mcd /tmp/py-smell-2sn971xh/worktree && python -c "import agentscope; print(agentscope.__file__)"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'agentscope'
+[0m
+[0m→ [0mRead tests/tool_lazy_annotations_test.py
+[0m
+[0m$ [0mpip install -e /tmp/py-smell-2sn971xh/worktree 2>&1 | tail -5
+Successfully installed agentscope-2.0.7.post1
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+[0m
+[0m$ [0mpython -c "import agentscope; print(agentscope.__file__)"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'agentscope'
+[0m
+[0m$ [0mwhich python && which pip && pip list 2>/dev/null | grep agentscope
+/app/.venv/bin/python
+/usr/local/bin/pip
+agentscope                               2.0.7.post1 /tmp/py-smell-2sn971xh/worktree
+[0m
+[0m$ [0m/app/.venv/bin/pip install -e /tmp/py-smell-2sn971xh/worktree 2>&1 | tail -5
+/usr/bin/bash: line 1: /app/.venv/bin/pip: No such file or directory
+[0m
+[0m$ [0m/app/.venv/bin/python -m pip install -e /tmp/py-smell-2sn971xh/worktree 2>&1 | tail -5
+Successfully uninstalled agentscope-2.0.7.post1
+Successfully installed agentscope-2.0.7.post1
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip3 install --upgrade pip
+[0m
+[0m$ [0mcd /tmp/py-smell-2sn971xh/worktree && /app/.venv/bin/python -m pytest tests/tool_lazy_annotations_test.py -x -q 2>&1
+....                                                                     [100%]
+4 passed in 0.60s
+[0m
+All 4 tests pass. The refactoring is complete.
+
+**Summary of changes:**
+
+Extracted four helper methods from the long `_extract_input_schema` method (previously 75 lines, now ~70 → reduced to 33 lines at `_utils.py:148`):
+
+1. `_resolve_type_hints` (`_utils.py:78`) — wraps `typing.get_type_hints` with a try/except fallback
+2. `_build_var_keyword_field` (`_utils.py:87`) — builds the field tuple for `**kwargs` parameters
+3. `_build_var_positional_field` (`_utils.py:109`) — builds the field tuple for `*args` parameters
+4. `_build_regular_field` (`_utils.py:131`) — builds the field tuple for standard parameters
+
+The refactoring preserves all original behavior — all 4 existing tests pass.
