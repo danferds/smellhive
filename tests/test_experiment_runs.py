@@ -206,7 +206,7 @@ def test_cli_writes_the_progress_to_a_log(tmp_path):
         main(["analisar", "--saida", str(tmp_path)])
     assert finished.value.code == 0
     lines = (tmp_path / "log" / "analisar.log").read_text("utf-8").splitlines()
-    assert len(lines) == 7 and all("Gravado:" in line for line in lines)
+    assert len(lines) == 9 and all("Gravado:" in line for line in lines)
     assert lines[0][19] == "Z"  # hora em UTC: 2026-11-06T12:00:00Z
 
 

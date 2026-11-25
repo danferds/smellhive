@@ -217,7 +217,7 @@ def test_mcnemar_uses_only_the_discordant_pairs():
 
 
 def test_qp1_rates_match_the_worked_example(results):
-    table = results["qp1_resultados"].set_index("tipo")
+    table = results["qp1_sucesso"].set_index("tipo")
     main = table.loc["todos"]
     assert (main["ocorrencias"], main["pass@1"]) == (4, pytest.approx(2.6667 / 4, 1e-3))
     assert (main["pass@3"], main["consistency"]) == (0.75, 0.5)
@@ -225,13 +225,13 @@ def test_qp1_rates_match_the_worked_example(results):
 
 
 def test_qp1_and_qp2_are_about_the_system_only(results):
-    for name in ("qp1_resultados", "qp1_indiretas", "qp2_metricas", "qp2_srr"):
+    for name in ("qp1_sucesso", "qp1_sucesso_indireto", "qp2_metricas", "qp2_srr"):
         assert "condicao" not in results[name].columns
     assert len(results["qp2_srr"]) == 1
 
 
 def test_indirect_successes_are_counted_by_who_removed_them(results):
-    row = results["qp1_indiretas"].iloc[0]
+    row = results["qp1_sucesso_indireto"].iloc[0]
     assert row["tipo"] == "Complex conditional"
     assert row["tipo_removedor"] == "Long method"
     assert (row["execucoes"], row["parte_dos_sucessos"]) == (1, 1 / 8)

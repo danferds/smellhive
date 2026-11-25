@@ -58,8 +58,8 @@ def analyze(output: str | Path, k: int = K) -> list[Path]:
     )
     qp3_quality, qp3_srr = holm_family(compare_quality(deltas), compare_srr(srr))
     tables = {
-        "qp1_resultados": system_only(success_rates(occurrences, k)),
-        "qp1_indiretas": system_only(indirect_successes(qp1)),
+        "qp1_sucesso": system_only(success_rates(occurrences, k)),
+        "qp1_sucesso_indireto": system_only(indirect_successes(qp1)),
         "qp2_metricas": qp2_metrics,
         "qp2_srr": qp2_srr,
         "qp2_srr_tipo": srr_type_changes(srr_types[srr_types["condicao"] == SYSTEM]),
