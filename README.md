@@ -161,7 +161,10 @@ Os resultados ficam em `runs/experimento/`, e o andamento, em `runs/experimento/
 
 ### Reprodutibilidade
 
-- **Sorteios com semente fixa (42):** a ordem dos projetos e a amostra de ocorrências.
+- **Sorteios com semente fixa (42):** a ordem dos projetos e a amostra de ocorrências. A amostra
+  saiu de três sorteios, porque alguns projetos foram trocados antes do experimento pela duração
+  ou pelos requisitos dos testes. Os registros estão em `runs/experimento/log/`, e a amostra final
+  é a da coluna `amostra` do `dataset.csv`.
 - **Versões fixas:** dependências no `uv.lock`; DPy 0.0.7 e OpenCode 1.19.5 na imagem Docker;
   modelo com data (DeepSeek V4-Flash 0423), num provedor fixo.
 - **Foto do modelo e dos provedores** no início do experimento: `runs/experimento/modelo.json`.
