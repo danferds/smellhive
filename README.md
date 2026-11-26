@@ -172,6 +172,8 @@ Os resultados ficam em `runs/experimento/`, e o andamento, em `runs/experimento/
 - **Dados publicados:** resumos, tentativas, diffs e sessões do OpenCode de cada execução estão
   em `runs/experimento/`, neste repositório. O código final de cada execução fica nos branches
   `refactor/…` e `opencode/…` dos projetos.
+- **Nome antigo:** no experimento, o sistema se chamava `py-smell-agents`. O nome aparece nos
+  registros, como nos caminhos `/tmp/py-smell-*` dos logs e no autor dos commits das refatorações.
 
 ## Métricas
 
