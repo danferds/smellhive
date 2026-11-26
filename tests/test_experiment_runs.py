@@ -27,39 +27,39 @@ RATE = "Magic number:shipping_cost:32:2.5"
 def test_dataset_groups_the_sampled_occurrences_of_the_project_by_file(tmp_path):
     path = tmp_path / "dataset.csv"
     path.write_text(
-        "﻿projeto;commit;arquivo;occurrence_id;tipo;amostra\n"
+        "﻿project;commit;file;occurrence_id;smell_type;sampled\n"
         f"repo;abc;orders\\service.py;{TEN};Magic number;1\n"
         f"repo;abc;orders/service.py;{RATE};Magic number;1\n"
         f"hotel;def;hotel/pricing.py;{TEN};Magic number;1\n"
         f"repo;abc;orders/service.py;{TEN};Magic number;1\n"
         "repo;abc;orders/models.py;Long identifier:x:3;Long identifier;1\n"
         "repo;abc;orders/models.py;Long identifier:y:9;Long identifier;0\n"
-        "outro;ghi;a.py;Long identifier:z:1;Long identifier;0\n",
+        "other;ghi;a.py;Long identifier:z:1;Long identifier;0\n",
         "utf-8",
     )
     assert read_dataset(path, "repo") == [
         Target("repo", SERVICE, (TEN, RATE), "abc"),
         Target("repo", "orders/models.py", ("Long identifier:x:3",), "abc"),
     ]
-    assert read_dataset(path, "outro") == []
+    assert read_dataset(path, "other") == []
     assert dataset_projects(path) == ["hotel", "repo"]
 
 
 def test_dataset_without_a_sample_is_rejected(tmp_path):
     path = tmp_path / "dataset.csv"
     path.write_text(
-        f"projeto,commit,arquivo,occurrence_id,amostra\nrepo,abc,{SERVICE},{TEN},\n",
+        f"project,commit,file,occurrence_id,sampled\nrepo,abc,{SERVICE},{TEN},\n",
         "utf-8",
     )
-    with pytest.raises(ValueError, match="rode o subcomando sortear"):
+    with pytest.raises(ValueError, match="run the sample subcommand"):
         read_dataset(path, "repo")
-    with pytest.raises(ValueError, match="rode o subcomando sortear"):
+    with pytest.raises(ValueError, match="run the sample subcommand"):
         dataset_projects(path)
 
 
 def test_dataset_without_the_columns_is_rejected(tmp_path):
     path = tmp_path / "dataset.csv"
-    path.write_text(f"projeto,arquivo,occurrence_id\nrepo,{SERVICE},{TEN}\n", "utf-8")
+    path.write_text(f"project,file,occurrence_id\nrepo,{SERVICE},{TEN}\n", "utf-8")
     with pytest.raises(ValueError, match="commit"):
         read_dataset(path, "repo")
 
@@ -67,29 +67,29 @@ def test_dataset_without_the_columns_is_rejected(tmp_path):
 def test_project_with_two_commits_in_the_dataset_is_rejected(tmp_path):
     path = tmp_path / "dataset.csv"
     path.write_text(
-        "projeto,commit,arquivo,occurrence_id,amostra\n"
+        "project,commit,file,occurrence_id,sampled\n"
         f"repo,abc,{SERVICE},{TEN},1\nrepo,def,{SERVICE},{RATE},1\n",
         "utf-8",
     )
-    with pytest.raises(ValueError, match="mais de um commit \\(abc, def\\)"):
+    with pytest.raises(ValueError, match="more than one commit \\(abc, def\\)"):
         read_dataset(path, "repo")
 
 
 def test_project_must_be_a_clean_git_repository(smelly_repo, tmp_path):
-    with pytest.raises(ValueError, match="não é um repositório git"):
+    with pytest.raises(ValueError, match="is not a git repository"):
         open_project(tmp_path, "inexistente")
 
     project = open_project(smelly_repo.parent, smelly_repo.name)
     assert project.repo == smelly_repo.resolve()
-    assert project.python == sys.executable  # sem .venv no projeto
+    assert project.python == sys.executable  # no .venv in the project
 
     head = head_commit(smelly_repo)
     assert open_project(smelly_repo.parent, smelly_repo.name, head).repo == project.repo
-    with pytest.raises(ValueError, match="faça o checkout"):
+    with pytest.raises(ValueError, match="check it out"):
         open_project(smelly_repo.parent, smelly_repo.name, "0" * 40)
 
     (smelly_repo / SERVICE).write_text("x = 1\n", "utf-8")
-    with pytest.raises(ValueError, match="mudanças sem commit"):
+    with pytest.raises(ValueError, match="uncommitted changes"):
         open_project(smelly_repo.parent, smelly_repo.name)
 
 
@@ -129,7 +129,7 @@ def test_only_complete_runs_over_the_same_occurrences_count(tmp_path):
 
 
 class FakeRun:
-    """Substitui run_file: devolve os status pedidos, em ordem."""
+    """Stands in for run_file: returns the requested statuses, in order."""
 
     def __init__(self, *statuses):
         self.statuses = list(statuses)
@@ -142,9 +142,9 @@ class FakeRun:
 
 
 def test_runs_until_the_repetitions_are_complete(smelly_repo, tmp_path):
-    output = tmp_path / "saida"
+    output = tmp_path / "output"
     target = Target(smelly_repo.name, SERVICE, (TEN,))
-    write_summaries(target.runs_dir(output, "multiagente"), summary(1))
+    write_summaries(target.runs_dir(output, "multiagent"), summary(1))
 
     run = FakeRun("complete", "complete")
     log = []
@@ -161,7 +161,7 @@ def test_incomplete_run_stops_that_file_and_is_reported(smelly_repo, tmp_path):
     run = FakeRun("incomplete", "complete", "complete", "complete")
     log = []
     failures = run_multiagent(
-        targets, smelly_repo.parent, tmp_path / "saida", run=run, log=log.append
+        targets, smelly_repo.parent, tmp_path / "output", run=run, log=log.append
     )
     assert failures == 1
     assert [c[0] for c in run.calls] == [SERVICE, *["orders/models.py"] * 3]
@@ -180,7 +180,7 @@ def test_error_before_the_run_starts_does_not_stop_the_batch(smelly_repo, tmp_pa
     ]
     log = []
     failures = run_multiagent(
-        targets, smelly_repo.parent, tmp_path / "saida", 1, run=run, log=log.append
+        targets, smelly_repo.parent, tmp_path / "output", 1, run=run, log=log.append
     )
     assert failures == 1
     assert "repo/orders/missing.py: FileNotFoundError: orders/missing.py" in log
@@ -192,42 +192,49 @@ def test_run_on_a_project_out_of_the_dataset_commit_fails(smelly_repo, tmp_path)
     run = FakeRun("complete")
     log = []
     failures = run_multiagent(
-        [target], smelly_repo.parent, tmp_path / "saida", run=run, log=log.append
+        [target], smelly_repo.parent, tmp_path / "output", run=run, log=log.append
     )
     assert failures == 1 and run.calls == []
-    assert "faça o checkout" in log[0]
+    assert "check it out" in log[0]
 
 
-needs_dpy = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
+needs_dpy = pytest.mark.skipif(not dpy_path().exists(), reason="DPy not installed")
 
 
 def test_cli_writes_the_progress_to_a_log(tmp_path):
     with pytest.raises(SystemExit) as finished:
-        main(["analisar", "--saida", str(tmp_path)])
+        main(["analyze", "--output", str(tmp_path)])
     assert finished.value.code == 0
-    lines = (tmp_path / "log" / "analisar.log").read_text("utf-8").splitlines()
-    assert len(lines) == 9 and all("Gravado:" in line for line in lines)
-    assert lines[0][19] == "Z"  # hora em UTC: 2026-11-06T12:00:00Z
+    lines = (tmp_path / "log" / "analyze.log").read_text("utf-8").splitlines()
+    assert len(lines) == 9 and all("Written:" in line for line in lines)
+    assert lines[0][19] == "Z"  # time in UTC: 2026-11-06T12:00:00Z
 
 
 def test_cli_asks_for_the_project_in_the_dataset(smelly_repo, tmp_path, monkeypatch):
     dataset = tmp_path / "dataset" / "dataset.csv"
     monkeypatch.setattr(cli, "DATASET", dataset)
-    args = ["--projetos", str(smelly_repo.parent), "--saida", str(tmp_path / "saida")]
+    args = [
+        "--projects-dir",
+        str(smelly_repo.parent),
+        "--output",
+        str(tmp_path / "output"),
+    ]
 
-    with pytest.raises(SystemExit, match="Falta o dataset"):
-        main(["medir", *args])
+    with pytest.raises(SystemExit, match="The dataset is missing"):
+        main(["measure", *args])
     dataset.parent.mkdir()
     dataset.write_text(
-        f"projeto,commit,arquivo,occurrence_id,amostra\nhotel,a,b.py,{TEN},\n"
+        f"project,commit,file,occurrence_id,sampled\nhotel,a,b.py,{TEN},\n"
     )
-    with pytest.raises(SystemExit, match="rode o subcomando sortear"):
-        main(["medir", *args])
+    with pytest.raises(SystemExit, match="run the sample subcommand"):
+        main(["measure", *args])
     dataset.write_text(
-        f"projeto,commit,arquivo,occurrence_id,amostra\nhotel,a,b.py,{TEN},1\n"
+        f"project,commit,file,occurrence_id,sampled\nhotel,a,b.py,{TEN},1\n"
     )
-    with pytest.raises(SystemExit, match="repo não tem ocorrências na amostra"):
-        main(["medir", "--projeto", "repo", *args])
+    with pytest.raises(
+        SystemExit, match="repo has no occurrences in the dataset sample"
+    ):
+        main(["measure", "--project", "repo", *args])
 
 
 class OneFixAgent:
@@ -241,19 +248,19 @@ def test_multiagent_runs_the_real_system_once_per_repetition(
 ):
     monkeypatch.setenv("LLM_MODEL", "scripted")
     monkeypatch.setattr(refactor_supervisor, "make_agent", lambda *a: OneFixAgent())
-    output = tmp_path / "saida"
+    output = tmp_path / "output"
     target = Target(smelly_repo.name, SERVICE, (TEN,))
 
     log = []
     assert run_multiagent([target], smelly_repo.parent, output, 2, log=log.append) == 0
     assert run_multiagent([target], smelly_repo.parent, output, 2, log=log.append) == 0
 
-    runs = completed_runs(target.runs_dir(output, "multiagente"), [TEN])
+    runs = completed_runs(target.runs_dir(output, "multiagent"), [TEN])
     assert [r["branch"] for r in runs] == [
         "refactor/orders.service/run-1",
         "refactor/orders.service/run-2",
     ]
-    directory = target.runs_dir(output, "multiagente")
+    directory = target.runs_dir(output, "multiagent")
     outcome = (directory / "occurrence_outcomes_run-2.jsonl").read_text("utf-8")
     assert json.loads(outcome)["status"] == "resolved"
     assert len([line for line in log if "complete" in line]) == 2

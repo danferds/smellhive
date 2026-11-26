@@ -1,6 +1,5 @@
-"""Os sorteios do experimento, com semente fixa: a ordem em que os projetos
-candidatos são tentados e as ocorrências que entram nas
-execuções."""
+"""The experiment's draws, with a fixed seed: the order in which the candidate
+projects are tried and the occurrences that go into the runs."""
 
 import random
 from collections import Counter, defaultdict
@@ -11,21 +10,21 @@ TOTAL = 250
 PROJECTS = 12
 LIST_COLUMNS = ("name", "url", "last_commit_sha", "stars", "forks", "loc")
 CANDIDATE_COLUMNS = (
-    "ordem",
-    "projeto",
-    "repositorio",
+    "order",
+    "project",
+    "repository",
     "commit",
-    "estrelas",
+    "stars",
     "forks",
     "loc",
-    "dominio",
-    "situacao",
-    "motivo",
+    "domain",
+    "status",
+    "reason",
 )
-INCLUDED = "incluído"
-EXCLUDED = "excluído"
-NOT_TRIED = "não tentado"
-NOT_TRIED_REASON = f"a seleção chegou a {PROJECTS} projetos antes dele"
+INCLUDED = "included"
+EXCLUDED = "excluded"
+NOT_TRIED = "not tried"
+NOT_TRIED_REASON = f"the selection reached {PROJECTS} projects before it"
 
 
 def order_candidates(
@@ -33,33 +32,33 @@ def order_candidates(
 ) -> list[dict]:
     left_out = left_out or {}
     if unknown := set(left_out) - {r["name"] for r in rows}:
-        raise ValueError(f"Não estão na lista: {', '.join(sorted(unknown))}")
+        raise ValueError(f"Not in the list: {', '.join(sorted(unknown))}")
     repos = Counter(_repo(r["name"]).lower() for r in rows)
     candidates = [
         {
             "name": r["name"],
-            "projeto": _project(r["name"], repos),
-            "repositorio": r["url"],
+            "project": _project(r["name"], repos),
+            "repository": r["url"],
             "commit": r["last_commit_sha"],
-            "estrelas": r["stars"],
+            "stars": r["stars"],
             "forks": r["forks"],
             "loc": r["loc"],
-            "dominio": r.get("dominio", ""),
+            "domain": r.get("domain", ""),
         }
         for r in rows
     ]
     drawn = sorted(
         (c for c in candidates if c["name"] not in left_out),
-        key=lambda c: c["repositorio"].lower(),
+        key=lambda c: c["repository"].lower(),
     )
     random.Random(seed).shuffle(drawn)
     out = [
-        {**c, "ordem": i, "situacao": NOT_TRIED, "motivo": NOT_TRIED_REASON}
+        {**c, "order": i, "status": NOT_TRIED, "reason": NOT_TRIED_REASON}
         for i, c in enumerate(drawn, 1)
     ]
     for c in candidates:
         if c["name"] in left_out:
-            out.append({**c, "situacao": EXCLUDED, "motivo": left_out[c["name"]]})
+            out.append({**c, "status": EXCLUDED, "reason": left_out[c["name"]]})
     return out
 
 
@@ -88,16 +87,16 @@ def draw_sample(
     seed: int = SEED,
     log: Callable[[str], None] = print,
 ) -> list[dict]:
-    """As linhas do dataset com a coluna amostra: 1 nas sorteadas e 0 nas outras."""
-    if outside := sorted({r["projeto"] for r in rows} - included):
+    """The dataset rows with the sampled column: 1 if drawn, 0 if not."""
+    if outside := sorted({r["project"] for r in rows} - included):
         raise ValueError(
-            "Estão no dataset, mas não como incluídos no candidatos.csv: "
+            "In the dataset, but not as included in candidates.csv: "
             + ", ".join(outside)
         )
     rng = random.Random(seed)
     pools: dict[str, dict[str, list[dict]]] = defaultdict(lambda: defaultdict(list))
     for row in sorted(rows, key=_order):
-        pools[row["tipo"]][row["projeto"]].append(row)
+        pools[row["smell_type"]][row["project"]].append(row)
     available = {
         t: sum(map(len, by_project.values())) for t, by_project in pools.items()
     }
@@ -116,24 +115,24 @@ def draw_sample(
                     chosen.add(_key(queues[project].pop()))
                     picked += 1
 
-    marked = [{**r, "amostra": int(_key(r) in chosen)} for r in rows]
-    sampled = [r for r in marked if r["amostra"]]
-    files = {(r["projeto"], r["arquivo"]) for r in sampled}
+    marked = [{**r, "sampled": int(_key(r) in chosen)} for r in rows]
+    sampled = [r for r in marked if r["sampled"]]
+    files = {(r["project"], r["file"]) for r in sampled}
     log(
-        f"Amostra: {len(sampled)} de {len(rows)} ocorrências cobertas, em "
-        f"{len(files)} arquivos; semente {seed}"
+        f"Sample: {len(sampled)} of {len(rows)} covered occurrences, in "
+        f"{len(files)} files; seed {seed}"
     )
     if total > len(rows):
-        log(f"O total pedido ({total}) passa das cobertas: entram todas.")
-    by_type = Counter(r["tipo"] for r in sampled)
-    log("Por tipo (sorteadas de cobertas):")
+        log(f"The requested total ({total}) exceeds the covered ones: all go in.")
+    by_type = Counter(r["smell_type"] for r in sampled)
+    log("By type (sampled of covered):")
     for smell in sorted(available):
-        log(f"  {smell}: {by_type[smell]} de {available[smell]}")
-    covered = Counter(r["projeto"] for r in rows)
-    by_project = Counter(r["projeto"] for r in sampled)
-    log("Por projeto (sorteadas de cobertas):")
+        log(f"  {smell}: {by_type[smell]} of {available[smell]}")
+    covered = Counter(r["project"] for r in rows)
+    by_project = Counter(r["project"] for r in sampled)
+    log("By project (sampled of covered):")
     for project in sorted(covered):
-        log(f"  {project}: {by_project[project]} de {covered[project]}")
+        log(f"  {project}: {by_project[project]} of {covered[project]}")
     return marked
 
 
@@ -148,12 +147,12 @@ def _project(name: str, repos: Counter) -> str:
 
 def _order(row: dict) -> tuple:
     return (
-        row["projeto"],
-        row["arquivo"],
-        int(row["linha_inicio"] or 0),
+        row["project"],
+        row["file"],
+        int(row["line_start"] or 0),
         row["occurrence_id"],
     )
 
 
 def _key(row: dict) -> tuple:
-    return row["projeto"], row["arquivo"], row["occurrence_id"]
+    return row["project"], row["file"], row["occurrence_id"]

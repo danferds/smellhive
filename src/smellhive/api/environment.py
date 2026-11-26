@@ -1,4 +1,4 @@
-"""Ambiente virtual do projeto alvo, para rodar os testes dele."""
+"""Virtual environment of the target project, to run its tests."""
 
 import subprocess
 import sys
@@ -18,17 +18,19 @@ def find_python(repo: Path) -> PythonEnv:
             continue
         problem = check_python(python)
         if problem:
-            return PythonEnv(message=f"O ambiente {name} {problem}")
-        return PythonEnv(python=python.as_posix(), message=f"Usando o ambiente {name}.")
+            return PythonEnv(message=f"The {name} environment {problem}")
+        return PythonEnv(
+            python=python.as_posix(), message=f"Using the {name} environment."
+        )
     names = ", ".join(VENVS)
     return PythonEnv(
-        message=f"Nenhum ambiente virtual ({names}) na raiz do projeto; "
-        "os testes vão rodar sem as dependências dele."
+        message=f"No virtual environment ({names}) at the project root; "
+        "the tests will run without its dependencies."
     )
 
 
 def check_python(python: Path) -> str | None:
-    """Por que esse Python não serve para rodar os testes; None se serve."""
+    """Why this Python cannot run the tests; None if it can."""
     try:
         proc = subprocess.run(
             [str(python), "-c", "import pytest"],
@@ -37,9 +39,9 @@ def check_python(python: Path) -> str | None:
             env=project_env(),
         )
     except (OSError, subprocess.TimeoutExpired):
-        return "não executa; recrie-o."
+        return "does not run; recreate it."
     if proc.returncode:
-        return f"não tem o pytest; instale com: {python} -m pip install pytest"
+        return f"does not have pytest; install it with: {python} -m pip install pytest"
     return None
 
 

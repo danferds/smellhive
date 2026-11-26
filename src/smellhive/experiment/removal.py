@@ -1,5 +1,5 @@
-"""Quais das ocorrências escolhidas sumiram entre duas detecções do DPy, com a
-regra da rechecagem do sistema aplicada a todas de uma vez.
+"""Which of the chosen occurrences disappeared between two DPy detections, with the
+system's recheck rule applied to all of them at once.
 """
 
 from collections import Counter
@@ -11,7 +11,7 @@ from smellhive.transformation.smell_recheck import occurrence_key
 def removed_occurrences(
     chosen: list[Occurrence], before: list[Occurrence], after: list[Occurrence]
 ) -> set[str]:
-    """occurrence_ids das escolhidas cujo smell sumiu."""
+    """occurrence_ids of the chosen occurrences whose smell disappeared."""
     keys_before = Counter(occurrence_key(o) for o in before)
     keys_after = Counter(occurrence_key(o) for o in after)
     disappeared = {k: n - keys_after[k] for k, n in keys_before.items()}

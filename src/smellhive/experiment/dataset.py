@@ -1,6 +1,6 @@
-"""Subcomando dataset: as ocorrências de um projeto que os testes executam,
-gravadas em dataset/dataset.csv com o que a execução e a reprodução do
-experimento precisam."""
+"""dataset subcommand: the occurrences of a project that the tests run, written to
+dataset/dataset.csv with what the runs and the reproduction of the experiment
+need."""
 
 import ast
 import json
@@ -26,23 +26,23 @@ from smellhive.project_index import TestIndex, is_test_file
 from smellhive.transformation.targeted_test_runner import project_env
 
 COLUMNS = (
-    "projeto",
-    "repositorio",
+    "project",
+    "repository",
     "commit",
     "python",
-    "instalacao",
-    "arquivo",
-    "testes",
-    "testes_que_passam",
-    "cobertura_arquivo",
+    "installation",
+    "file",
+    "test_files",
+    "passing_tests",
+    "file_coverage",
     "occurrence_id",
-    "tipo",
-    "classe",
-    "funcao",
-    "linha_inicio",
-    "linha_fim",
-    "descricao",
-    "amostra",
+    "smell_type",
+    "class_name",
+    "function_name",
+    "line_start",
+    "line_end",
+    "details",
+    "sampled",
 )
 TEST_DIRS = {"tests", "test", "testing"}
 PLUGIN = Path(__file__).with_name("coverage_contexts.py")
@@ -68,7 +68,7 @@ print(json.dumps({"python": platform.python_version(), **tools}))
 def build_dataset(
     project: Project, installation: str, log: Callable[[str], None] = print
 ) -> list[dict]:
-    """As linhas do projeto no dataset, uma por ocorrência coberta."""
+    """The project's rows in the dataset, one per covered occurrence."""
     repo = project.repo
     tools = environment(project.python, log)
     index = _quietly(TestIndex, repo)
@@ -79,22 +79,22 @@ def build_dataset(
     }
     test_files = sorted({t for tests in related.values() for t in tests})
     log(
-        f"{project.name}: {len(related)} arquivos de código com testes relacionados, "
-        f"{len(test_files)} arquivos de teste; coverage {tools['coverage']}, pytest "
+        f"{project.name}: {len(related)} source files with related tests, "
+        f"{len(test_files)} test files; coverage {tools['coverage']}, pytest "
         f"{tools['pytest']}, Python {tools['python']} ({project.environment})"
     )
     coverage = run_coverage(repo, test_files, project.python, tools)
     log(
-        f"{project.name}: {len(coverage.passed)} de {len(coverage.tests)} testes "
-        "passam no commit"
+        f"{project.name}: {len(coverage.passed)} of {len(coverage.tests)} tests "
+        "pass at the commit"
     )
 
     base = {
-        "projeto": project.name,
-        "repositorio": origin_url(repo),
+        "project": project.name,
+        "repository": origin_url(repo),
         "commit": head_commit(repo),
         "python": tools["python"],
-        "instalacao": installation,
+        "installation": installation,
     }
     rows, detected, covered = [], Counter(), Counter()
     for file, tests in related.items():
@@ -103,7 +103,7 @@ def build_dataset(
             occurrences = detect_occurrences(repo, rel)
             tree = _quietly(ast.parse, file.read_text(encoding="utf-8"))
         except Exception as e:
-            log(f"{project.name}/{rel}: ficou de fora ({e})")
+            log(f"{project.name}/{rel}: left out ({e})")
             continue
         detected.update(o.smell_type for o in occurrences)
         passing = {t for t, path in coverage.passed.items() if path in tests}
@@ -113,10 +113,10 @@ def build_dataset(
         statements = coverage.statements.get(file, set())
         info = {
             **base,
-            "arquivo": rel,
-            "testes": len(tests),
-            "testes_que_passam": len(passing),
-            "cobertura_arquivo": _percent(executed & statements, statements),
+            "file": rel,
+            "test_files": len(tests),
+            "passing_tests": len(passing),
+            "file_coverage": _percent(executed & statements, statements),
         }
         for o in occurrences:
             if occurrence_covered(tree, o.line_start, executed):
@@ -125,32 +125,32 @@ def build_dataset(
                     {
                         **info,
                         "occurrence_id": o.occurrence_id,
-                        "tipo": o.smell_type,
-                        "classe": o.class_name,
-                        "funcao": o.function_name,
-                        "linha_inicio": o.line_start,
-                        "linha_fim": o.line_end,
-                        "descricao": o.details,
+                        "smell_type": o.smell_type,
+                        "class_name": o.class_name,
+                        "function_name": o.function_name,
+                        "line_start": o.line_start,
+                        "line_end": o.line_end,
+                        "details": o.details,
                     }
                 )
-    files = len({r["arquivo"] for r in rows})
+    files = len({r["file"] for r in rows})
     log(
-        f"{project.name}: {len(rows)} ocorrências cobertas em {files} arquivos, de "
-        f"{detected.total()} nos arquivos com testes relacionados"
+        f"{project.name}: {len(rows)} covered occurrences in {files} files, out of "
+        f"{detected.total()} in the files with related tests"
     )
     for smell, n in detected.most_common():
-        log(f"  {smell}: {covered[smell]} de {n}")
+        log(f"  {smell}: {covered[smell]} of {n}")
     return rows
 
 
 def write_dataset(path: str | Path, project: str, rows: list[dict]) -> Path:
     path = Path(path)
     kept = (
-        [r for r in read_csv(path, COLUMNS) if r["projeto"] != project]
+        [r for r in read_csv(path, COLUMNS) if r["project"] != project]
         if path.is_file()
         else []
     )
-    every = [{**r, "amostra": ""} for r in [*kept, *rows]]
+    every = [{**r, "sampled": ""} for r in [*kept, *rows]]
     return write_csv(path, COLUMNS, sorted(every, key=_order))
 
 
@@ -162,7 +162,7 @@ class CoverageByTest:
     contexts: dict[Path, dict[str, bytes]]
 
     def executed(self, file: Path, tests: set[str]) -> set[int]:
-        """Linhas do arquivo que rodaram nesses testes ou na importação."""
+        """Lines of the file that ran in these tests or on import."""
         allowed = tests | {""}
         return {
             line
@@ -187,7 +187,7 @@ def run_coverage(
         rcfile.write_text(
             "[run]\ncore = ctrace\n[report]\nignore_errors = true\n", encoding="utf-8"
         )
-        results, report = tmp / "testes.json", tmp / "coverage.json"
+        results, report = tmp / "tests.json", tmp / "coverage.json"
         env = project_env(root, python)
         paths = [env.get("PYTHONPATH"), str(tmp)]
         env["PYTHONPATH"] = os.pathsep.join(p for p in paths if p)
@@ -218,12 +218,12 @@ def run_coverage(
         )
         if not results.is_file():
             raise RuntimeError(
-                f"Os testes não rodaram com o coverage:\n{output[-2000:]}"
+                f"The tests did not run with coverage:\n{output[-2000:]}"
             )
         json_report = [*coverage, "json", f"--rcfile={rcfile}"]
         output = _run([*json_report, "-o", str(report)], root, env, timeout)
         if not report.is_file():
-            raise RuntimeError(f"O coverage não gerou o relatório:\n{output[-2000:]}")
+            raise RuntimeError(f"coverage did not write the report:\n{output[-2000:]}")
         tests = json.loads(results.read_text(encoding="utf-8"))
         files = json.loads(report.read_text(encoding="utf-8"))["files"]
         contexts = _lines_by_context(tmp / "coverage.db")
@@ -238,8 +238,8 @@ def run_coverage(
     labels = {label for lines in contexts.values() for label in lines}
     if passed and not labels - {""}:
         raise RuntimeError(
-            "O coverage não separou as linhas por teste; confira a versão dele no "
-            "ambiente do projeto."
+            "coverage did not separate the lines by test; check its version in the "
+            "project's environment."
         )
     return CoverageByTest(by_test, passed, statements, contexts)
 
@@ -249,8 +249,8 @@ def _lines_by_context(db: Path) -> dict[Path, dict[str, bytes]]:
         (version,) = con.execute("select version from coverage_schema").fetchone()
         if version != COVERAGE_SCHEMA:
             raise RuntimeError(
-                f"Banco do coverage com o esquema {version}; o dataset lê o "
-                f"{COVERAGE_SCHEMA}, do coverage 5 em diante."
+                f"coverage database with schema {version}; the dataset reads schema "
+                f"{COVERAGE_SCHEMA}, from coverage 5 on."
             )
         names = dict(con.execute("select id, context from context"))
         paths = {
@@ -284,8 +284,8 @@ def environment(python: str, log: Callable[[str], None] = print) -> dict:
     uv = shutil.which("uv")
     if uv is None:
         raise RuntimeError(
-            "O ambiente do projeto não tem o coverage 5 ou mais novo, e o uv, que o "
-            "instalaria, não está no PATH."
+            "The project's environment does not have coverage 5 or newer, and uv, "
+            "which would install it, is not on the PATH."
         )
     proc = subprocess.run(
         [uv, "pip", "install", "-q", "--python", python, "coverage"],
@@ -295,9 +295,9 @@ def environment(python: str, log: Callable[[str], None] = print) -> dict:
         errors="replace",
     )
     if proc.returncode != 0:
-        raise RuntimeError(f"O uv não instalou o coverage: {proc.stderr[-500:]}")
+        raise RuntimeError(f"uv did not install coverage: {proc.stderr[-500:]}")
     tools = _probe(python)
-    log(f"coverage {tools['coverage']} instalado no ambiente do projeto")
+    log(f"coverage {tools['coverage']} installed in the project's environment")
     return tools
 
 
@@ -346,7 +346,7 @@ def _run(cmd: list, cwd: Path, env: dict, timeout: int) -> str:
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
-        raise RuntimeError(f"Os testes passaram de {timeout} s.") from None
+        raise RuntimeError(f"The tests took over {timeout} s.") from None
     return proc.stdout + proc.stderr
 
 
@@ -378,8 +378,8 @@ def _percent(part: set, whole: set) -> float:
 
 def _order(row: dict) -> tuple:
     return (
-        row["projeto"],
-        row["arquivo"],
-        int(row["linha_inicio"] or 0),
+        row["project"],
+        row["file"],
+        int(row["line_start"] or 0),
         row["occurrence_id"],
     )

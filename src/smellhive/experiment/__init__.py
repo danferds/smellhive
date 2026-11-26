@@ -1,2 +1,2 @@
-"""Scripts do experimento: dataset, execução das duas condições (multiagente e
-OpenCode), medição e análise."""
+"""Experiment scripts: dataset, runs of the two conditions (multi-agent system and
+OpenCode), measurement and analysis."""

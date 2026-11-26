@@ -143,19 +143,19 @@ projetos, com 3 execuções de cada. Roda no Docker, com os projetos no volume `
 
 ```bash
 docker compose build
-docker compose run --rm -d --name experimento app smellhive-experiment executar --projetos /projects
-docker compose run --rm app smellhive-experiment executar --situacao
-docker compose run --rm app smellhive-experiment medir --projetos /projects
-docker compose run --rm app smellhive-experiment analisar
+docker compose run --rm -d --name experimento app smellhive-experiment run --projects-dir /projects
+docker compose run --rm app smellhive-experiment run --status
+docker compose run --rm app smellhive-experiment measure --projects-dir /projects
+docker compose run --rm app smellhive-experiment analyze
 ```
 
 | Subcomando | O que faz |
 | --- | --- |
-| `candidatos`, `dataset`, `sortear` | preparação: ordem dos projetos, ocorrências cobertas pelos testes e amostra |
-| `modelo` | foto dos metadados do modelo e dos provedores no OpenRouter |
-| `multiagente`, `opencode` | as duas condições em um projeto, até 3 execuções completas por arquivo |
-| `executar` | as duas condições em todos os projetos, um de cada vez; rodar de novo continua de onde parou |
-| `medir`, `analisar` | métricas de cada execução e resultados |
+| `candidates`, `dataset`, `sample` | preparação: ordem dos projetos, ocorrências cobertas pelos testes e amostra |
+| `model` | foto dos metadados do modelo e dos provedores no OpenRouter |
+| `multiagent`, `opencode` | as duas condições em um projeto, até 3 execuções completas por arquivo |
+| `run` | as duas condições em todos os projetos, um de cada vez; rodar de novo continua de onde parou |
+| `measure`, `analyze` | métricas de cada execução e resultados |
 
 Os resultados ficam em `runs/experimento/`, e o andamento, em `runs/experimento/log/`.
 
@@ -164,7 +164,7 @@ Os resultados ficam em `runs/experimento/`, e o andamento, em `runs/experimento/
 - **Sorteios com semente fixa (42):** a ordem dos projetos e a amostra de ocorrências. A amostra
   saiu de três sorteios, porque alguns projetos foram trocados antes do experimento pela duração
   ou pelos requisitos dos testes. Os registros estão em `runs/experimento/log/`, e a amostra final
-  é a da coluna `amostra` do `dataset.csv`.
+  é a da coluna `sampled` do `dataset.csv`.
 - **Versões fixas:** dependências no `uv.lock`; DPy 0.0.7 e OpenCode 1.19.5 na imagem Docker;
   modelo com data (DeepSeek V4-Flash 0423), num provedor fixo.
 - **Foto do modelo e dos provedores** no início do experimento: `runs/experimento/modelo.json`.
@@ -203,11 +203,11 @@ dataset/                   candidatos e ocorrências sorteadas (semente 42)
 docs/diagramas/            diagramas do sistema
 runs/experimento/          dados do experimento
   branches/                bundles git das refatorações
-  brutos/                  CSVs medidos por projeto
   log/                     logs da execução e da medição
   multiagente/             saídas de cada execução do sistema
   opencode/                saídas de cada execução do OpenCode
-  resultados/              tabelas da análise
+  raw/                     CSVs medidos por projeto
+  results/                 tabelas da análise
 scripts/                   instalação do DPy
 src/smellhive/             código do sistema
   agents/                  11 agentes, um por tipo de smell, e os prompts

@@ -1,5 +1,5 @@
-"""Subcomando medir: os CSVs brutos de cada projeto, em brutos/<projeto>/, com o
-mesmo cálculo nas duas condições."""
+"""measure subcommand: the raw CSVs of each project, in raw/<project>/, with the
+same calculation in both conditions."""
 
 import csv
 import hashlib
@@ -19,45 +19,45 @@ from smellhive.experiment.removal import removed_occurrences
 from smellhive.experiment.selection import Target, completed_runs, run_number
 from smellhive.experiment.tables import write_csv
 
-CONDITIONS = ("multiagente", "opencode")
+CONDITIONS = ("multiagent", "opencode")
 SUCCESS = ("resolved", "skipped")
-KEYS = ("condicao", "projeto", "arquivo", "run")
+KEYS = ("condition", "project", "file", "run")
 OCCURRENCE_COLUMNS = (
     *KEYS,
     "occurrence_id",
-    "tipo",
+    "smell_type",
     "status",
-    "sucesso",
-    "removido_por",
-    "sintaxe_ok",
-    "testes_ok",
-    "smell_removido",
-    "smell_removido_final",
-    "tentativas",
-    "motivo",
+    "success",
+    "removed_by",
+    "syntax_ok",
+    "tests_ok",
+    "smell_removed",
+    "smell_removed_final",
+    "attempts",
+    "reason",
 )
 METRIC_COLUMNS = (
     *KEYS,
     "base_commit",
-    "commit_final",
-    "arquivos_medidos",
-    "compila_e_passa_nos_testes",
-    "duracao_s",
-    "tokens_entrada",
-    "tokens_saida",
-    *(f"{name}_{when}" for name in NAMES for when in ("antes", "depois")),
+    "final_commit",
+    "measured_files",
+    "compiles_and_passes_tests",
+    "duration_s",
+    "input_tokens",
+    "output_tokens",
+    *(f"{name}_{when}" for name in NAMES for when in ("before", "after")),
 )
-SMELL_COLUMNS = (*KEYS, "tipo", "antes", "depois")
+SMELL_COLUMNS = (*KEYS, "smell_type", "before", "after")
 RAW = {
-    "ocorrencias": OCCURRENCE_COLUMNS,
-    "metricas": METRIC_COLUMNS,
+    "occurrences": OCCURRENCE_COLUMNS,
+    "metrics": METRIC_COLUMNS,
     "smells": SMELL_COLUMNS,
 }
 
 
 class Detector:
-    """O DPy sobre o conteúdo de um arquivo, com cache pelo conteúdo: o
-    "antes" é o mesmo em todas as execuções do arquivo."""
+    """DPy on the content of a file, cached by content: the "before" is the same in
+    all the runs of the file."""
 
     def __init__(self, workdir: Path):
         self.workdir = workdir
@@ -88,8 +88,8 @@ def measure_experiment(
     output: str | Path,
     log: Callable[[str], None] = print,
 ) -> list[Path]:
-    """Mede as execuções dos arquivos escolhidos e grava os CSVs brutos de cada
-    projeto em <saída>/brutos/<projeto>/."""
+    """Measure the runs of the chosen files and write the raw CSVs of each project
+    to <output>/raw/<project>/."""
     by_project = {t.project: {name: [] for name in RAW} for t in targets}
     with tempfile.TemporaryDirectory() as tmp:
         detector = Detector(Path(tmp))
@@ -101,32 +101,32 @@ def measure_experiment(
                 directory = target.runs_dir(output, condition)
                 found = completed_runs(directory, target.occurrence_ids)
                 if not found:
-                    log(f"{condition} {target.project}/{target.file}: sem execuções")
+                    log(f"{condition} {target.project}/{target.file}: no runs")
                 runs += [(condition, directory, summary) for summary in found]
             files = measured_scope(repo, target.file, [s for _, _, s in runs])
             bases = set()
             for condition, directory, summary in runs:
                 keys = {
-                    "condicao": condition,
-                    "projeto": target.project,
-                    "arquivo": target.file,
+                    "condition": condition,
+                    "project": target.project,
+                    "file": target.file,
                     "run": run_number(summary),
                 }
                 measured = _measure_run(
                     repo, target, directory, summary, keys, detector, files
                 )
-                bases.add(measured["metricas"][0]["base_commit"])
+                bases.add(measured["metrics"][0]["base_commit"])
                 for name, new in measured.items():
                     rows[name].extend(new)
             if len(bases) > 1:
                 log(
-                    f"Atenção: {target.project}/{target.file} tem execuções que "
-                    f"partiram de commits diferentes: {', '.join(sorted(bases))}"
+                    f"Warning: {target.project}/{target.file} has runs that "
+                    f"started from different commits: {', '.join(sorted(bases))}"
                 )
 
     paths = []
     for project, rows in by_project.items():
-        folder = Path(output) / "brutos" / project
+        folder = Path(output) / "raw" / project
         paths += [
             write_csv(folder / f"{name}.csv", columns, rows[name])
             for name, columns in RAW.items()
@@ -165,16 +165,16 @@ def _measure_run(
         {
             **keys,
             "occurrence_id": oid,
-            "tipo": o.get("smell_type") or oid.split(":", 1)[0],
+            "smell_type": o.get("smell_type") or oid.split(":", 1)[0],
             "status": o.get("status"),
-            "sucesso": o.get("status") in SUCCESS,
-            "removido_por": o.get("removed_by"),
-            "sintaxe_ok": o.get("syntax_ok"),
-            "testes_ok": o.get("tests_ok"),
-            "smell_removido": o.get("smell_removed"),
-            "smell_removido_final": oid in removed,
-            "tentativas": o.get("attempts"),
-            "motivo": o.get("reason"),
+            "success": o.get("status") in SUCCESS,
+            "removed_by": o.get("removed_by"),
+            "syntax_ok": o.get("syntax_ok"),
+            "tests_ok": o.get("tests_ok"),
+            "smell_removed": o.get("smell_removed"),
+            "smell_removed_final": oid in removed,
+            "attempts": o.get("attempts"),
+            "reason": o.get("reason"),
         }
         for oid in target.occurrence_ids
         for o in [outcomes.get(oid, {})]
@@ -184,30 +184,30 @@ def _measure_run(
     metrics = {
         **keys,
         "base_commit": base,
-        "commit_final": head,
-        "arquivos_medidos": ";".join(files),
-        "compila_e_passa_nos_testes": summary.get("final_valid", True),
-        "duracao_s": summary.get("duration_s"),
-        "tokens_entrada": (summary.get("tokens") or {}).get("input"),
-        "tokens_saida": (summary.get("tokens") or {}).get("output"),
-        **_columns(metrics_before, "antes"),
-        **_columns(metrics_after, "depois"),
+        "final_commit": head,
+        "measured_files": ";".join(files),
+        "compiles_and_passes_tests": summary.get("final_valid", True),
+        "duration_s": summary.get("duration_s"),
+        "input_tokens": (summary.get("tokens") or {}).get("input"),
+        "output_tokens": (summary.get("tokens") or {}).get("output"),
+        **_columns(metrics_before, "before"),
+        **_columns(metrics_after, "after"),
     }
 
     counts_before, counts_after = detector.count(before), detector.count(after)
     others = (set(counts_before) | set(counts_after)) - set(SMELL_TYPES)
     types = [*SMELL_TYPES, *sorted(others)]
     smells = [
-        {**keys, "tipo": t, "antes": counts_before[t], "depois": counts_after[t]}
+        {**keys, "smell_type": t, "before": counts_before[t], "after": counts_after[t]}
         for t in types
     ]
-    return {"ocorrencias": occurrences, "metricas": [metrics], "smells": smells}
+    return {"occurrences": occurrences, "metrics": [metrics], "smells": smells}
 
 
 def measured_scope(repo: Path, target_file: str, runs: list[dict]) -> list[str]:
-    """Os arquivos medidos em todas as execuções do arquivo-alvo, nas duas
-    condições: o alvo e os arquivos de código alterados por alguma execução
-    válida. Com o mesmo escopo, o "antes" é o mesmo em todas as execuções."""
+    """The files measured in all the runs of the target file, in both conditions: the
+    target and the source files changed by some valid run. With the same scope, the
+    "before" is the same in all the runs."""
     files = set()
     for summary in runs:
         if summary.get("final_valid", True):
@@ -217,15 +217,15 @@ def measured_scope(repo: Path, target_file: str, runs: list[dict]) -> list[str]:
 
 
 def _commits(repo: Path, summary: dict) -> tuple[str, str]:
-    """O commit de partida e o commit final da execução."""
+    """The starting commit and the final commit of the run."""
     head = _git(repo, "rev-parse", summary["branch"]).strip()
     base = summary.get("base_commit") or _git(repo, "merge-base", head, "HEAD").strip()
     return base, head
 
 
 def measured_files(repo: Path, base: str, head: str, target_file: str) -> list[str]:
-    """O arquivo-alvo e os outros arquivos de código alterados entre os dois
-    commits, sem os pacotes que um pip install --target deixou no repositório."""
+    """The target file and the other source files changed between the two commits,
+    without the packages that a pip install --target left in the repository."""
     changed = _git(repo, "diff", "--name-only", "--no-renames", base, head).split()
     installed = installed_files(repo, base, head)
     others = sorted(
@@ -240,8 +240,8 @@ def measured_files(repo: Path, base: str, head: str, target_file: str) -> list[s
 
 
 def installed_files(repo: Path, base: str, head: str) -> set[str]:
-    """Arquivos listados no RECORD dos *.dist-info adicionados ou alterados: o
-    registro do pip de tudo o que ele instalou."""
+    """Files listed in the RECORD of the added or changed *.dist-info: pip's record
+    of everything it installed."""
     records = _git(
         repo,
         "diff",
@@ -264,7 +264,7 @@ def installed_files(repo: Path, base: str, head: str) -> set[str]:
 
 
 def _sources(repo: Path, commit: str, files: list[str]) -> dict[str, str]:
-    """Conteúdo dos arquivos no commit; os que não existem nele ficam de fora."""
+    """Content of the files at the commit; files missing there are left out."""
     sources = {}
     for file in files:
         proc = subprocess.run(

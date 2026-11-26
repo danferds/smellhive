@@ -1,5 +1,5 @@
-"""Plugin do pytest que o subcomando dataset carrega no ambiente do projeto, onde
-o smellhive não está instalado: só usa o pytest e o coverage.
+"""pytest plugin that the dataset subcommand loads in the project's environment,
+where smellhive is not installed: it only uses pytest and coverage.
 """
 
 import json

@@ -22,7 +22,7 @@ TEN = "Magic number:shipping_cost:32:10"
 RATE = "Magic number:shipping_cost:32:2.5"
 MODEL = "openrouter/qwen/qwen3-coder-next"
 
-pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
+pytestmark = pytest.mark.skipif(not dpy_path().exists(), reason="DPy not installed")
 
 
 @pytest.fixture
@@ -31,11 +31,11 @@ def opencode(smelly_repo, tmp_path, monkeypatch):
     fake.write_text(FAKE_OPENCODE, "utf-8")
     log = tmp_path / "fake.json"
     monkeypatch.setenv("FAKE_OPENCODE_LOG", str(log))
-    monkeypatch.setenv("LLM_API_KEY", "chave-teste")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
     monkeypatch.setenv("LLM_PROVIDER", "mistral")
     monkeypatch.setenv("LLM_REASONING_EFFORT", "high")
     monkeypatch.setenv("LLM_MAX_TOKENS", "393216")
-    output = tmp_path / "saida"
+    output = tmp_path / "output"
 
     def run(mode, ids=(TEN,), timeout=600, repetitions=1):
         monkeypatch.setenv("FAKE_OPENCODE_MODE", mode)
@@ -143,7 +143,7 @@ def test_result_is_committed_and_judged_like_the_system(opencode, smelly_repo):
     assert called["config"]["permission"]["task"] == "deny"
     models = called["config"]["provider"]["openrouter"]["models"]
     assert models["qwen/qwen3-coder-next"]["options"]["reasoning"] == {"effort": "high"}
-    assert (called["openrouter"], called["llm"]) == ("chave-teste", None)
+    assert (called["openrouter"], called["llm"]) == ("test-key", None)
     assert (summary["provider"], summary["reasoning_effort"]) == ("mistral", "high")
     assert (called["output_token_max"], summary["max_tokens"]) == ("393216", 393216)
     session = json.loads((directory / "session_run-1.json").read_text("utf-8"))
@@ -153,7 +153,7 @@ def test_result_is_committed_and_judged_like_the_system(opencode, smelly_repo):
 
 
 def test_opencode_session_is_created_in_the_working_copy(opencode, monkeypatch):
-    # um shell no meio deixa o PWD do processo pai, e o OpenCode cria a sessão nele
+    # a shell in between leaves the parent's PWD, and OpenCode creates the session there
     monkeypatch.setenv("PWD", "/app")
     called = opencode("fix")[4]
     assert Path(called["pwd"]).resolve() == Path(called["cwd"]).resolve()
@@ -194,5 +194,5 @@ def test_opencode_error_leaves_the_run_incomplete(opencode):
     failures, summary, outcomes, _, _ = opencode("fail", repetitions=3)
     assert failures == 1
     assert summary["status"] == "incomplete"
-    assert "código 1" in summary["error"] and "invalid API key" in summary["error"]
+    assert "code 1" in summary["error"] and "invalid API key" in summary["error"]
     assert outcomes == []

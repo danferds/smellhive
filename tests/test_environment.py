@@ -20,7 +20,7 @@ def test_interpreter_with_pytest_is_accepted():
 
 
 def test_interpreter_that_does_not_run_is_reported(tmp_path):
-    assert check_python(tmp_path / "python.exe") == "não executa; recrie-o."
+    assert check_python(tmp_path / "python.exe") == "does not run; recreate it."
 
 
 def test_environment_without_pytest_is_not_used(tmp_path):
@@ -28,7 +28,9 @@ def test_environment_without_pytest_is_not_used(tmp_path):
     subprocess.run([sys.executable, "-m", "venv", "--without-pip", venv], check=True)
     env = find_python(tmp_path)
     assert env.python is None
-    assert env.message.startswith("O ambiente .venv não tem o pytest; instale com:")
+    assert env.message.startswith(
+        "The .venv environment does not have pytest; install it with:"
+    )
 
 
 def test_dot_venv_comes_first(tmp_path, monkeypatch):
@@ -36,10 +38,13 @@ def test_dot_venv_comes_first(tmp_path, monkeypatch):
     fake_venv(tmp_path, "venv")
     python = fake_venv(tmp_path, ".venv")
     env = find_python(tmp_path)
-    assert (env.python, env.message) == (python.as_posix(), "Usando o ambiente .venv.")
+    assert (env.python, env.message) == (
+        python.as_posix(),
+        "Using the .venv environment.",
+    )
 
 
 def test_repository_without_environment(tmp_path):
     env = find_python(tmp_path)
     assert env.python is None
-    assert env.message.startswith("Nenhum ambiente virtual (.venv, venv, env)")
+    assert env.message.startswith("No virtual environment (.venv, venv, env)")

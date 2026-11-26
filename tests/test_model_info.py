@@ -27,10 +27,10 @@ def catalog(*endpoints):
         "created": 1765285419,
         "context_length": 262144,
         "pricing": PRICING,
-        "description": "longa",
+        "description": "long",
     }
     answers = {
-        "/models": {"data": [{"id": "outro/modelo"}, model]},
+        "/models": {"data": [{"id": "other/model"}, model]},
         f"/models/{MODEL}/endpoints": {"data": {"endpoints": list(endpoints)}},
     }
     return answers.__getitem__
@@ -40,10 +40,10 @@ def test_snapshot_keeps_the_pilot_fields_and_the_pinned_provider():
     snapshot = model_snapshot(
         MODEL, "mistral", catalog(endpoint("Mistral", "mistral/eu"))
     )
-    assert snapshot["provedor_fixado"] == "mistral"
-    assert snapshot["modelo"]["hugging_face_id"].startswith("mistralai/Devstral-2")
-    assert "description" not in snapshot["modelo"]
-    assert snapshot["provedores"] == [
+    assert snapshot["pinned_provider"] == "mistral"
+    assert snapshot["model"]["hugging_face_id"].startswith("mistralai/Devstral-2")
+    assert "description" not in snapshot["model"]
+    assert snapshot["providers"] == [
         {
             "provider_name": "Mistral",
             "tag": "mistral/eu",
@@ -54,7 +54,7 @@ def test_snapshot_keeps_the_pilot_fields_and_the_pinned_provider():
         }
     ]
     with pytest.raises(ValueError):
-        model_snapshot("nao/existe", None, catalog())
+        model_snapshot("not/found", None, catalog())
 
 
 DEEPINFRA = [
@@ -67,19 +67,19 @@ DEEPINFRA = [
 @pytest.mark.parametrize(
     ("pinned", "endpoints", "ok", "text"),
     [
-        ("mistral", [("Mistral", "mistral/eu")], True, "só para mistral"),
-        ("mistral", [("Mistral", "mistral/eu"), ("Other", "other/fp8")], True, "só"),
-        ("mistral", [("Other", "other/fp8")], False, "não serve o modelo"),
-        ("deepinfra/fp8", DEEPINFRA, True, "só para deepinfra/fp8."),
-        ("deepinfra", DEEPINFRA, False, "3 variantes para o modelo: deepinfra/fp8,"),
-        ("deepinfra/fp4", DEEPINFRA, False, "não serve o modelo"),
+        ("mistral", [("Mistral", "mistral/eu")], True, "only go to mistral"),
+        ("mistral", [("Mistral", "mistral/eu"), ("Other", "other/fp8")], True, "only"),
+        ("mistral", [("Other", "other/fp8")], False, "does not serve the model"),
+        ("deepinfra/fp8", DEEPINFRA, True, "only go to deepinfra/fp8."),
+        ("deepinfra", DEEPINFRA, False, "3 variants for the model: deepinfra/fp8,"),
+        ("deepinfra/fp4", DEEPINFRA, False, "does not serve the model"),
         (
             None,
             [("Mistral", "mistral/eu"), ("Other", "other")],
             True,
-            "Sem LLM_PROVIDER",
+            "Without LLM_PROVIDER",
         ),
-        (None, [], False, "Nenhum provedor"),
+        (None, [], False, "No provider"),
     ],
 )
 def test_providers_are_checked_against_the_pinned_one(pinned, endpoints, ok, text):

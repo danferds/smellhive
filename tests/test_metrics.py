@@ -8,31 +8,31 @@ from smellhive.experiment.metrics import (
     measure,
 )
 
-EXAMPLE = '''"""Módulo de exemplo."""
+EXAMPLE = '''"""Sample module."""
 
 
-# comentário solto
-def total(itens, desconto=0):
-    """Soma os itens."""
-    soma = 0
-    for item in itens:
+# loose comment
+def total(items, discount=0):
+    """Sums the items."""
+    amount = 0
+    for item in items:
         if item > 0:
-            soma += item
+            amount += item
 
-    def arredonda(valor):
-        return round(valor, 2)
+    def round_off(value):
+        return round(value, 2)
 
-    return arredonda(soma - desconto)
+    return round_off(amount - discount)
 
 
-class Caixa:
-    def abre(self, valor):
-        if valor < 0:
-            raise ValueError("negativo")  # valor inválido
-        return valor
+class Register:
+    def open(self, value):
+        if value < 0:
+            raise ValueError("negative")  # invalid value
+        return value
 '''
 
-ACCOUNT = """class Conta:
+ACCOUNT = """class Account:
     def a(self, x):
         if x:
             return 1
@@ -47,18 +47,18 @@ ACCOUNT = """class Conta:
         return 2
 
 
-def solta():
+def standalone():
     return 1
 """
 
-BEFORE_PARAMETER_OBJECT = """def reserva(nome, email, quarto, entrada, saida, hospedes):
-    if hospedes > 2:
-        return quarto * 2
-    return quarto
+BEFORE_PARAMETER_OBJECT = """def book(name, email, room, check_in, check_out, guests):
+    if guests > 2:
+        return room * 2
+    return room
 
 
-def cancela(codigo):
-    if codigo:
+def cancel(code):
+    if code:
         return True
     return False
 """
@@ -67,20 +67,20 @@ AFTER_PARAMETER_OBJECT = """from dataclasses import dataclass
 
 
 @dataclass
-class Pedido:
-    nome: str
-    quarto: int
-    hospedes: int
+class Booking:
+    name: str
+    room: int
+    guests: int
 
 
-def reserva(pedido):
-    if pedido.hospedes > 2:
-        return pedido.quarto * 2
-    return pedido.quarto
+def book(booking):
+    if booking.guests > 2:
+        return booking.room * 2
+    return booking.room
 
 
-def cancela(codigo):
-    if codigo:
+def cancel(code):
+    if code:
         return True
     return False
 """

@@ -18,7 +18,7 @@ from smellhive.workspace_manager import WorkspaceManager
 
 OUTPUT_TAIL_CHARS = 4000
 SECRET_PREFIXES = ("LLM_", "OPENAI_", "LANGSMITH_", "LANGCHAIN_")
-UNSTABLE_TESTS = PROJECT_ROOT / "config" / "testes_instaveis.json"
+UNSTABLE_TESTS = PROJECT_ROOT / "config" / "unstable_tests.json"
 
 
 @dataclass(frozen=True)
@@ -181,7 +181,7 @@ def _first_error(output: str) -> str | None:
 
 def unstable_tests(root: Path) -> list[str]:
     """Tests of the project that pass or fail by chance and are left out of all the
-    test runs (config/testes_instaveis.json, by repository name)."""
+    test runs (config/unstable_tests.json, by repository name)."""
     original = _original_repo(root)
     if original is None or not UNSTABLE_TESTS.is_file():
         return []

@@ -1,10 +1,11 @@
-"""Subcomando multiagente: roda o sistema nas ocorrências escolhidas de cada
-arquivo até ter o número de execuções completas pedido."""
+"""multiagent subcommand: runs the system on the chosen occurrences of each file
+until it has the requested number of complete runs."""
 
 from collections.abc import Callable
 from pathlib import Path
 
 from smellhive.experiment.selection import (
+    FOLDERS,
     REPETITIONS,
     Target,
     completed_runs,
@@ -12,7 +13,7 @@ from smellhive.experiment.selection import (
 )
 from smellhive.graph import RunConfig, run_file
 
-CONDITION = "multiagente"
+CONDITION = "multiagent"
 
 
 def run_multiagent(
@@ -24,7 +25,7 @@ def run_multiagent(
     run: Callable = run_file,
     log: Callable[[str], None] = print,
 ) -> int:
-    runs_dir = Path(output) / CONDITION
+    runs_dir = Path(output) / FOLDERS[CONDITION]
     failures = 0
     for target in targets:
         try:

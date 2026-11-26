@@ -47,11 +47,11 @@ def never():
     return 7.5
 '''
 
-needs_dpy = pytest.mark.skipif(not dpy_path().exists(), reason="DPy não instalado")
+needs_dpy = pytest.mark.skipif(not dpy_path().exists(), reason="DPy not installed")
 
 
 def add_fees(repo):
-    """Uma função que nenhum teste chama e outra que só um teste que falha chama."""
+    """A function that no test calls and another that only a failing test calls."""
     with (repo / SERVICE).open("a", encoding="utf-8") as f:
         f.write(FEES)
     (repo / "tests" / "test_fees.py").write_text(
@@ -70,11 +70,11 @@ def test_occurrence_is_covered_when_its_statement_or_body_runs():
     executed = {1, 4, 5, 7, 10, 11, 12, 17}
 
     assert occurrence_covered(tree, 7, executed)
-    assert occurrence_covered(tree, 4, executed)  # decorador da função chamada
-    assert occurrence_covered(tree, 5, executed)  # assinatura: vale o corpo
+    assert occurrence_covered(tree, 4, executed)  # decorator of the called function
+    assert occurrence_covered(tree, 5, executed)  # signature: the body counts
     assert not occurrence_covered(tree, 17, executed)
     assert not occurrence_covered(tree, 18, executed)
-    assert not occurrence_covered(tree, 13, executed)  # except que nunca rodou
+    assert not occurrence_covered(tree, 13, executed)  # except that never ran
     assert occurrence_covered(tree, 13, executed | {14})
     assert not occurrence_covered(tree, None, executed)
 
@@ -95,7 +95,7 @@ def test_coverage_separates_the_lines_by_test(smelly_repo):
     assert 32 in result.executed(service, shipping)
     assert 32 not in result.executed(service, set())
     imported = line_of(repo, "def rounding_fee(value):")
-    assert imported in result.executed(service, set())  # roda na importação
+    assert imported in result.executed(service, set())  # runs on import
     assert line_of(repo, "    return value * 3.7") in result.statements[service]
 
 
@@ -106,9 +106,9 @@ def test_dataset_keeps_the_occurrences_that_passing_related_tests_run(
     add_fees(smelly_repo)
     remote = "https://user:token@example.com/repo.git"
     git(smelly_repo, "remote", "add", "origin", remote)
-    git_commit(smelly_repo, "taxas")
+    git_commit(smelly_repo, "fees")
     path = tmp_path / "dataset" / "dataset.csv"
-    other = {"projeto": "outro", "arquivo": "a.py", "occurrence_id": "x"}
+    other = {"project": "other", "file": "a.py", "occurrence_id": "x"}
     write_csv(path, COLUMNS, [other])
     monkeypatch.setattr(cli, "DATASET", path)
 
@@ -116,37 +116,37 @@ def test_dataset_keeps_the_occurrences_that_passing_related_tests_run(
         main(
             [
                 "dataset",
-                "--projeto",
+                "--project",
                 "repo",
-                "--projetos",
+                "--projects-dir",
                 str(smelly_repo.parent),
-                "--instalacao",
+                "--installation",
                 "uv pip install -e .",
-                "--saida",
-                str(tmp_path / "saida"),
+                "--output",
+                str(tmp_path / "output"),
             ]
         )
     assert finished.value.code == 0
 
     rows = read_csv(path, COLUMNS)
-    assert rows[0]["projeto"] == "outro"
-    ours = [r for r in rows if r["projeto"] == "repo"]
-    functions = {r["funcao"] for r in ours}
+    assert rows[0]["project"] == "other"
+    ours = [r for r in rows if r["project"] == "repo"]
+    functions = {r["function_name"] for r in ours}
     assert "shipping_cost" in functions
     assert not {"legacy_fee", "rounding_fee"} & functions
     ten = next(r for r in ours if r["occurrence_id"] == TEN)
-    assert ten["arquivo"] == SERVICE and ten["tipo"] == "Magic number"
-    assert (ten["testes"], ten["testes_que_passam"]) == ("3", "18")
-    assert 90 < float(ten["cobertura_arquivo"]) < 100
+    assert ten["file"] == SERVICE and ten["smell_type"] == "Magic number"
+    assert (ten["test_files"], ten["passing_tests"]) == ("3", "18")
+    assert 90 < float(ten["file_coverage"]) < 100
     assert ten["commit"] == head_commit(smelly_repo)
-    assert ten["repositorio"] == "https://example.com/repo.git"
-    assert ten["instalacao"] == "uv pip install -e ."
+    assert ten["repository"] == "https://example.com/repo.git"
+    assert ten["installation"] == "uv pip install -e ."
     assert ten["python"] == platform.python_version()
 
-    log = (tmp_path / "saida" / "log" / "dataset-repo.log").read_text("utf-8")
-    assert "18 de 19 testes passam no commit" in log
-    assert "13 ocorrências cobertas em 2 arquivos, de 15" in log
-    assert "Magic number: 2 de 4" in log
+    log = (tmp_path / "output" / "log" / "dataset-repo.log").read_text("utf-8")
+    assert "18 of 19 tests pass at the commit" in log
+    assert "13 covered occurrences in 2 files, out of 15" in log
+    assert "Magic number: 2 of 4" in log
 
 
 def test_dataset_of_a_project_replaces_only_its_rows(tmp_path):
@@ -154,9 +154,9 @@ def test_dataset_of_a_project_replaces_only_its_rows(tmp_path):
 
     def row(project, file, line, occurrence):
         return {
-            "projeto": project,
-            "arquivo": file,
-            "linha_inicio": line,
+            "project": project,
+            "file": file,
+            "line_start": line,
             "occurrence_id": occurrence,
         }
 
@@ -174,11 +174,11 @@ def test_dataset_of_a_project_replaces_only_its_rows(tmp_path):
 
 def test_writing_a_project_undoes_the_sample(tmp_path):
     path = tmp_path / "dataset.csv"
-    sampled = {"projeto": "a", "arquivo": "y.py", "occurrence_id": "A1", "amostra": 1}
+    sampled = {"project": "a", "file": "y.py", "occurrence_id": "A1", "sampled": 1}
     write_csv(path, COLUMNS, [sampled])
-    new = {"projeto": "b", "arquivo": "x.py", "linha_inicio": 2, "occurrence_id": "B1"}
+    new = {"project": "b", "file": "x.py", "line_start": 2, "occurrence_id": "B1"}
     write_dataset(path, "b", [new])
-    assert [r["amostra"] for r in read_csv(path, COLUMNS)] == ["", ""]
+    assert [r["sampled"] for r in read_csv(path, COLUMNS)] == ["", ""]
 
 
 @pytest.mark.parametrize("found", [None, "4.5.4"])
@@ -197,4 +197,4 @@ def test_coverage_is_installed_in_the_project_environment(found, monkeypatch):
     assert environment("/p/.venv/bin/python", log.append) == {"coverage": "7.17.2"}
     install = ["/bin/uv", "pip", "install", "-q", "--python", "/p/.venv/bin/python"]
     assert calls == [[*install, "coverage"]]
-    assert log == ["coverage 7.17.2 instalado no ambiente do projeto"]
+    assert log == ["coverage 7.17.2 installed in the project's environment"]

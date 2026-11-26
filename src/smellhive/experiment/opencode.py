@@ -1,4 +1,4 @@
-"""Subcomando opencode: a condição de comparação da QP3."""
+"""opencode subcommand: the comparison condition of RQ3."""
 
 import json
 import os
@@ -61,7 +61,7 @@ Only these occurrences are in scope. Edit the files in this repository directly.
 
 
 class OpenCodeOutcome(BaseModel):
-    """Uma linha do occurrence_outcomes_run-<n>.jsonl do OpenCode."""
+    """A line of OpenCode's occurrence_outcomes_run-<n>.jsonl."""
 
     run_id: str
     target_file: str
@@ -69,10 +69,10 @@ class OpenCodeOutcome(BaseModel):
     smell_type: str
     function_name: str
     line: int | None
-    status: str  # resolved ou unresolved
+    status: str  # resolved or unresolved
     reason: Reason | None = None
     syntax_ok: bool
-    tests_ok: bool | None = None  # None: não avaliado (erro de sintaxe)
+    tests_ok: bool | None = None  # None: not evaluated (syntax error)
     smell_removed: bool | None = None
     files_changed: list[str] = []
     model: str
@@ -81,7 +81,7 @@ class OpenCodeOutcome(BaseModel):
 
 
 class OpenCodeSummary(BaseModel):
-    """Conteúdo do summary_run-<n>.json do OpenCode."""
+    """Content of OpenCode's summary_run-<n>.json."""
 
     run_id: str
     target_file: str
@@ -101,10 +101,10 @@ class OpenCodeSummary(BaseModel):
     exit_code: int | None = None
     syntax_ok: bool | None = None
     tests_ok: bool | None = None
-    final_valid: bool | None = None  # o arquivo final compila e passa nos testes
+    final_valid: bool | None = None  # the final file compiles and passes the tests
     files_changed: list[str] = []
     outcomes: dict[str, int] = {}
-    tokens: TokenUsage | None = None  # da sessão exportada
+    tokens: TokenUsage | None = None  # from the exported session
     started_at: str = Field(default_factory=utc_now)
     finished_at: str | None = None
     duration_s: float | None = None
@@ -145,9 +145,9 @@ def opencode_config(
     provider: str | None = None,
     reasoning_effort: str | None = None,
 ) -> dict:
-    """Configuração da execução. Os subagentes ficam desligados (agente único);
-    a web também. Com provider, só esse provedor do OpenRouter atende o modelo;
-    com reasoning_effort, o modelo raciocina com esse esforço."""
+    """Configuration of the run. Subagents are off (single agent), and so is the web.
+    With provider, only that OpenRouter provider serves the model; with
+    reasoning_effort, the model reasons with that effort."""
     config = {
         "$schema": "https://opencode.ai/config.json",
         "model": model,
@@ -177,19 +177,19 @@ def opencode_config(
 
 
 def default_model() -> str | None:
-    """O modelo do sistema (LLM_MODEL do .env), pelo provedor OpenRouter."""
+    """The system's model (LLM_MODEL in .env), through the OpenRouter provider."""
     model = os.getenv("LLM_MODEL")
     return f"openrouter/{model}" if model else None
 
 
 def pinned_provider(model: str) -> str | None:
-    """O LLM_PROVIDER do .env, que só vale para os modelos do OpenRouter."""
+    """LLM_PROVIDER in .env, which only applies to OpenRouter models."""
     return _openrouter_setting(model, "LLM_PROVIDER")
 
 
 def reasoning_effort(model: str) -> str | None:
-    """O LLM_REASONING_EFFORT do .env, o mesmo esforço de raciocínio do
-    multiagente; só vale para os modelos do OpenRouter."""
+    """LLM_REASONING_EFFORT in .env, the same reasoning effort as the multi-agent
+    system; it only applies to OpenRouter models."""
     return _openrouter_setting(model, "LLM_REASONING_EFFORT")
 
 
@@ -248,7 +248,7 @@ def run_opencode(
 
 
 class OpenCodeRun:
-    """Uma execução do OpenCode sobre um arquivo, avaliada no fim."""
+    """One OpenCode run over a file, evaluated at the end."""
 
     def __init__(
         self,
@@ -316,7 +316,7 @@ class OpenCodeRun:
         missing = set(self.target.occurrence_ids) - {o.occurrence_id for o in chosen}
         if missing:
             names = ", ".join(sorted(missing))
-            raise ValueError(f"Ocorrências não encontradas: {names}")
+            raise ValueError(f"Occurrences not found: {names}")
 
         related = find_related_tests(root, [target_file])
         start = run_tests(root, related, self.project.python)
@@ -343,15 +343,15 @@ class OpenCodeRun:
                 self._export(env)
         self.summary.exit_code, self.summary.timed_out = exit_code, timed_out
         if exit_code != 0 and not timed_out:
-            last = (output.strip().splitlines() or ["(sem saída)"])[-1]
-            raise RuntimeError(f"o OpenCode terminou com o código {exit_code}: {last}")
+            last = (output.strip().splitlines() or ["(no output)"])[-1]
+            raise RuntimeError(f"OpenCode exited with code {exit_code}: {last}")
 
         self._evaluate(chosen, before, baseline)
 
     def _evaluate(
         self, chosen: list[Occurrence], before: list[Occurrence], baseline: TestBaseline
     ) -> None:
-        """Avalia o estado final com os critérios do sistema e faz o commit."""
+        """Evaluate the final state with the system's criteria and commit it."""
         root, target_file = self.workspace.path, self.target.file
         changed = [f for f in self.workspace.changed_files() if _committed(f)]
         sources = [f for f in changed if f.endswith(".py") and (root / f).is_file()]
@@ -430,10 +430,10 @@ class OpenCodeRun:
         return problems
 
     def _environment(self, tmp: Path) -> dict[str, str]:
-        """Configuração própria, sem a configuração global da máquina, e um banco
-        de sessões por execução. Só a chave do OpenRouter passa adiante. O PWD
-        aponta para a cópia de trabalho: o OpenCode cria a sessão no PWD herdado,
-        e não na pasta em que o processo roda."""
+        """Its own configuration, without the machine's global configuration, and one
+        session database per run. Only the OpenRouter key is passed on. PWD points to
+        the working copy: OpenCode creates the session in the inherited PWD, not in
+        the folder where the process runs."""
         config = tmp / "opencode.json"
         settings = opencode_config(
             self.model, self.temperature, self.provider, self.reasoning_effort
@@ -453,7 +453,7 @@ class OpenCodeRun:
         return env
 
     def _export(self, env: dict[str, str]) -> None:
-        """Guarda a sessão em session_run-<n>.json."""
+        """Save the session to session_run-<n>.json."""
         path = self._path("session_run-{n}.json")
         try:
             listing = subprocess.run(
@@ -477,13 +477,13 @@ class OpenCodeRun:
                 )
             if exported.returncode:
                 detail = exported.stderr.decode("utf-8", errors="replace").strip()
-                raise RuntimeError(f"código {exported.returncode}: {detail[-500:]}")
+                raise RuntimeError(f"code {exported.returncode}: {detail[-500:]}")
             self.summary.tokens = session_tokens(
                 json.loads(path.read_text(encoding="utf-8"))
             )
         except Exception as e:
             path.write_text(
-                json.dumps({"erro": f"{type(e).__name__}: {e}"}), encoding="utf-8"
+                json.dumps({"error": f"{type(e).__name__}: {e}"}), encoding="utf-8"
             )
 
     def _path(self, pattern: str) -> Path:
@@ -528,7 +528,7 @@ def _version(command: Sequence[str]) -> str:
     )
     if proc.returncode:
         detail = proc.stderr.strip()
-        raise RuntimeError(f"OpenCode não encontrado ou com erro: {detail}")
+        raise RuntimeError(f"OpenCode not found or failed: {detail}")
     return proc.stdout.strip()
 
 
@@ -557,7 +557,7 @@ def _describe(summary: OpenCodeSummary) -> str:
     if counts:
         text += f" ({counts})"
     if summary.timed_out:
-        text += " [tempo esgotado]"
+        text += " [timed out]"
     if summary.error:
         text += f" - {summary.error}"
     return text

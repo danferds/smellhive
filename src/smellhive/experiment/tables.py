@@ -1,4 +1,4 @@
-"""Leitura e escrita dos CSVs do experimento."""
+"""Reading and writing of the experiment's CSVs."""
 
 import csv
 import io
@@ -13,7 +13,7 @@ def read_csv(path: str | Path, required: Sequence[str] = ()) -> list[dict[str, s
     reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
     columns = [c.strip() for c in reader.fieldnames or []]
     if missing := [c for c in required if c not in columns]:
-        raise ValueError(f"{path}: faltam as colunas {', '.join(missing)}")
+        raise ValueError(f"{path}: missing columns {', '.join(missing)}")
     return [
         {k.strip(): (v or "").strip() for k, v in row.items() if k} for row in reader
     ]

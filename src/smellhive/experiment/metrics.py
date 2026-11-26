@@ -1,14 +1,14 @@
-"""As 6 métricas estruturais, calculadas sobre o código de um ou mais arquivos,
-do mesmo jeito nas duas condições.
+"""The 6 structural metrics, calculated on the code of one or more files, in the
+same way in both conditions.
 
-- cc: média da complexidade ciclomática que o Radon dá a cada função, método e
-  função aninhada; as classes não entram.
-- func_len: média das linhas de código das funções. Os limites de cada função
-  vêm do ast; não contam linhas em branco, comentários nem docstrings.
-- hal_vol e hal_eff: somas dos totais de Halstead de cada arquivo (Radon).
-- hal_diff: Effort / Volume do conjunto, que é a média das dificuldades
-  ponderada pelo volume; com um arquivo só, é a Difficulty dele.
-- loc: soma do SLOC (Radon).
+- cc: mean of the cyclomatic complexity that Radon gives to each function, method
+  and nested function; classes are not included.
+- func_len: mean of the lines of code of the functions. The bounds of each function
+  come from the ast; blank lines, comments and docstrings do not count.
+- hal_vol and hal_eff: sums of the Halstead totals of each file (Radon).
+- hal_diff: Effort / Volume of the set, which is the mean of the difficulties
+  weighted by volume; with a single file, it is the file's Difficulty.
+- loc: sum of the SLOC (Radon).
 """
 
 import ast
@@ -50,7 +50,7 @@ class Metrics:
 
 
 def measure(sources: Iterable[str]) -> Metrics | None:
-    """Métricas do conjunto de arquivos; None se algum não compila."""
+    """Metrics of the set of files; None if any of them does not compile."""
     complexities, lengths = [], []
     volume = effort = 0.0
     loc = 0
@@ -76,7 +76,7 @@ def measure(sources: Iterable[str]) -> Metrics | None:
 
 
 def function_complexities(source: str) -> list[int]:
-    """Complexidade de cada função, método e função aninhada, uma vez cada."""
+    """Complexity of each function, method and nested function, once each."""
     found: dict[int, int] = {}
 
     def add(block) -> None:
@@ -96,7 +96,7 @@ def function_complexities(source: str) -> list[int]:
 
 
 def function_lengths(source: str, tree: ast.Module | None = None) -> list[int]:
-    """Linhas de código de cada função, do def à última linha."""
+    """Lines of code of each function, from the def to its last line."""
     tree = tree or ast.parse(source)
     code = set()
     for token in tokenize.generate_tokens(io.StringIO(source).readline):
