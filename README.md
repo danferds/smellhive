@@ -2,64 +2,61 @@
 
 Sistema multiagente que refatora *code smells* em Python. O [DPy](https://doi.org/10.5281/zenodo.14283946)
 detecta os smells de um arquivo, e cada ocorrência vai para um agente especializado no tipo
-dela, que usa um LLM para propor a refatoração. O sistema aplica as edições e só aceita o
-resultado se o código compila, o smell sumiu e os testes continuam passando.
+dela, que usa um LLM para propor a refatoração. A refatoração só é aceita se o código compila,
+os testes continuam passando e o smell deixa de ser detectado.
 
 ## Como funciona
 
 ### Arquitetura
 
-![Arquitetura de componentes](docs/diagramas/arquitetura.png)
+![Arquitetura do SmellHive](docs/diagramas/arquitetura.png)
 
-- **Análise:** o SmellDetector (DPy) encontra as ocorrências no arquivo, e o StructuralAnalyzer
-  (AST) levanta a estrutura do código.
-- **RefactorSupervisor:** ordena as ocorrências e entrega cada uma ao agente do tipo dela.
-- **Agentes:** 11, um por smell. Leem o código com as CodeContextTools (AST e jedi) e geram a
-  refatoração com o LLM.
-- **Transformação:** aplica as edições, valida e faz o commit ou reverte. Cada execução
-  trabalha numa cópia (`git worktree`), num branch próprio, sem alterar o projeto original.
+- **Análise:** o SmellDetector (DPy) lista as ocorrências, e o StructuralAnalyzer (AST) extrai
+  as classes, as funções, os módulos que importam o arquivo e os testes relacionados.
+- **RefactorSupervisor:** entrega as ocorrências, uma de cada vez, ao agente do tipo delas.
+  Long method e Complex method ficam por último, porque a extração de métodos desloca o código
+  das outras ocorrências.
+- **Agentes:** 11, um por tipo de smell. Consultam o código com as CodeContextTools (AST e jedi)
+  e geram a refatoração com o LLM.
+- **Transformação:** aplica as edições, valida o resultado e desfaz as tentativas que falham.
+  Tudo ocorre numa cópia do repositório (`git worktree`), sem alterar o projeto original.
 
 ### Refatoração de uma ocorrência
 
 ![Ciclo de vida de uma ocorrência](docs/diagramas/ciclo_de_vida_ocorrencia.png)
 
-1. **Baseline:** os testes relacionados ao arquivo rodam antes da primeira tentativa.
-2. **Raciocinando:** o agente consulta o código pelas ferramentas e devolve as edições.
-3. **Aplicando e Validando:** a tentativa é aceita se **Sintaxe ∧ SmellRemovido ∧ Testes**.
-4. **Falha:** o código é restaurado e o agente tenta de novo com o erro, até 5 vezes. Depois
-   disso, a ocorrência fica **NãoResolvida**.
-5. **Ignorada:** a ocorrência que some com a refatoração de outra.
-
-<details>
-<summary>Diagrama de sequência</summary>
-
-![Sequência da refatoração](docs/diagramas/sequencia_refatoracao.png)
-
-</details>
+1. **Baseline:** os testes relacionados rodam antes da primeira tentativa, e o sistema registra
+   quais passam.
+2. **Raciocinando:** o agente consulta o código, com até 20 chamadas ao LLM, e devolve as edições.
+3. **Validando:** a tentativa é aceita se **Sintaxe ∧ SmellRemovido ∧ Testes**. O smell conta
+   como removido se o DPy não aponta mais a ocorrência e o arquivo tem menos smells do tipo. Os
+   testes que passavam devem continuar passando, sem remoção de testes ou asserções.
+4. **Restaurando:** se a tentativa falha, o código é restaurado e o agente tenta de novo com o
+   erro, até 5 vezes. Depois disso, a refatoração é revertida e a ocorrência fica **NãoResolvida**.
+5. **Ignorada:** a ocorrência removida pela refatoração de outra não é processada e conta como
+   resolvida.
 
 ## Agentes
 
-| Agente | Smell¹ | Descrição¹ | Técnica de refatoração² | Fonte |
+| Agente | Smell¹ | Descrição | Técnica de refatoração | Referências |
 | --- | --- | --- | --- | --- |
-| ComplexConditionalAgent | Complex conditional | Uma instrução condicional complexa | Decompose Conditional | Fowler (1999; 2018) |
-| ComplexMethodAgent | Complex method | Um método com alta complexidade ciclomática | Extract Method | Fowler (1999) |
-| EmptyCatchAgent | Empty catch block | Um bloco *catch* (`except`) de exceção vazio | Make Error Handling Explicit (`logging` ou `contextlib.suppress`) | PEP 20 |
-| LongIdentifierAgent | Long identifier | Um identificador de tamanho excessivo | Rename | Fowler (2018) |
-| LongLambdaAgent | Long Lambda Function | Uma função lambda longa | Replace Lambda with Named Function | PEP 8 |
-| LongMessageChainAgent | Long message chain | Um longo acesso em cadeia aos atributos de um objeto | Hide Delegate ou Extract Variable | Fowler (1999; 2018) |
-| LongMethodAgent | Long method | Um método excessivamente longo | Extract Method | Fowler (1999) |
-| LongParameterAgent | Long parameter list | Um método com uma longa lista de parâmetros | Introduce Parameter Object ou Preserve Whole Object | Fowler (1999; 2018) |
-| LongStatementAgent | Long statement | Uma instrução excessivamente longa | Extract Variable | Fowler (2018) |
-| MagicNumberAgent | Magic number | Um número sem explicação usado em uma expressão | Replace Magic Number with Symbolic Constant | Fowler (1999) |
-| MissingDefaultAgent | Missing default | Uma instrução *switch* (`match`) sem o caso *default* (`case _`) | Add Default Case (`case _` com o comportamento atual) | PEP 636 |
+| ComplexConditionalAgent | Complex conditional | Comando condicional complexo | Decompose Conditional | Fowler (2018) |
+| ComplexMethodAgent | Complex method | Método com alta complexidade ciclomática | Extract Method | Fowler (2018) |
+| EmptyCatchAgent | Empty catch block | Bloco de tratamento de exceção vazio | Registro do erro em log (`logging`) ou `contextlib.suppress` | documentação do `logging` e do `contextlib` |
+| LongIdentifierAgent | Long identifier | Identificador excessivamente longo | Rename | Fowler (2018) |
+| LongLambdaAgent | Long Lambda Function | Função `lambda` longa | Extract Function, com uma função nomeada | Fowler (2018); Chen et al. (2016) |
+| LongMessageChainAgent | Long message chain | Cadeia longa de acessos a atributos de um objeto | Hide Delegate ou Extract Variable | Fowler (2018) |
+| LongMethodAgent | Long method | Método excessivamente longo | Extract Method | Fowler (2018) |
+| LongParameterAgent | Long parameter list | Método com longa lista de parâmetros | Introduce Parameter Object ou Preserve Whole Object | Fowler (2018) |
+| LongStatementAgent | Long statement | Comando excessivamente longo | Extract Variable | Fowler (2018) |
+| MagicNumberAgent | Magic number | Número sem explicação usado em uma expressão | Replace Magic Number with Symbolic Constant | Fowler (1999) |
+| MissingDefaultAgent | Missing default | Comando `match` sem caso padrão | Inclusão de um `case _` explícito | PEP 636 |
 
-¹ *Implementation smells* do DPy, com as descrições de Boloori e Sharma (2024), traduzidas.
-Entre parênteses, o equivalente em Python.
-
-² Nomes usados nos prompts dos agentes. As técnicas do EmptyCatch, LongLambda e MissingDefault
-não estão em catálogo: os nomes são deste trabalho, com base nas PEPs indicadas.
+¹ Tipos de smell detectados pelo DPy (Boloori e Sharma, 2025).
 
 ### Configuração dos agentes
+
+Os agentes compartilham a mesma implementação e diferem apenas no prompt de sistema.
 
 | Parâmetro | Valor |
 | --- | --- |
@@ -69,9 +66,9 @@ não estão em catálogo: os nomes são deste trabalho, com base nas PEPs indica
 | Saída por chamada | até 131.072 tokens |
 | Tentativas por ocorrência | até 5 |
 | Chamadas ao modelo por tentativa | até 20 |
-| Ferramentas | `read_function`, `read_lines`, `list_symbols`, `find_references`, `find_definition`, `related_tests` |
-| Prompt | em inglês: critério do DPy, técnica, regras e um exemplo resolvido |
-| Resposta | `plan`, `edits` e `justification` |
+| Ferramentas (somente leitura) | `read_function`, `read_lines`, `list_symbols`, `find_references`, `find_definition`, `related_tests` |
+| Prompt | em inglês: papel de especialista, critério do DPy, técnica, restrições e um exemplo resolvido |
+| Resposta | `plan`, `edits` e `justification` (mensagem do commit) |
 
 O modelo é configurado no `.env` (veja o [.env.example](.env.example)):
 
@@ -137,9 +134,47 @@ docker compose run --rm app pytest -q    # os mesmos testes em Linux, no contêi
 
 ## Experimento
 
-Compara o sistema com o OpenCode, um agente de código genérico, em 250 ocorrências de 12
-projetos, com 3 execuções de cada. Roda no Docker, com os projetos no volume `/projects`
-(cada um com o seu `.venv`) e as ocorrências em [dataset/dataset.csv](dataset/dataset.csv).
+Questões de pesquisa:
+
+- **QP1:** O SmellHive refatora code smells de forma correta e consistente?
+- **QP2:** O SmellHive reduz code smells sem prejudicar a qualidade estrutural do código?
+- **QP3:** A arquitetura multiagente produz refatorações de maior qualidade que uma abordagem
+  single-agent?
+
+Na QP3, o SmellHive é comparado com o OpenCode 1.19.5, um agente de codificação single-agent,
+com o mesmo modelo, a mesma tarefa e os mesmos critérios de sucesso. Cada uma das 250 ocorrências
+foi refatorada três vezes em cada condição.
+
+### Projetos e ocorrências
+
+Os candidatos são 252 repositórios Python do GitHub, com licença MIT ou Apache 2.0, ao menos 50
+estrelas e 50 forks, alguma issue ou pull request aberta e um commit nos seis meses anteriores à
+mineração. Em ordem sorteada, cada um foi instalado e excluído se não instalasse, se o ambiente
+passasse de 3 GB, se nenhum teste relacionado passasse, se não tivesse ocorrências cobertas pelos
+testes, se os testes levassem mais de 1 h, se algum arquivo sorteado passasse de 30 min estimados
+ou se o domínio já estivesse representado. Ficaram 12 projetos de 10 domínios, com 6.887
+ocorrências cobertas, das quais 250 foram sorteadas com cotas aproximadamente iguais por tipo.
+
+| Projeto | Domínio | KLOC | Arquivos | Ocorrências |
+| --- | --- | ---: | ---: | ---: |
+| agentscope | IA e aprendizado de máquina | 59,1 | 30 | 38 |
+| bot | Bots e comunidades | 19,4 | 13 | 21 |
+| chai-lab | Biologia e saúde | 10,2 | 14 | 21 |
+| dashboard-api-python | Redes e comunicação | 50,1 | 10 | 26 |
+| django-health-check | Desenvolvimento web | 1,3 | 6 | 11 |
+| EvoScientist | IA e aprendizado de máquina | 54,4 | 15 | 18 |
+| fabric-cli | Dados e visualização | 18,8 | 20 | 26 |
+| ha-bambulab | Automação residencial e IoT | 10,0 | 5 | 14 |
+| magic-wormhole | Redes e comunicação | 9,3 | 13 | 20 |
+| Panoptic | Segurança | 2,0 | 9 | 19 |
+| testfixtures | Ferramentas de desenvolvimento | 4,0 | 12 | 22 |
+| ytmusicapi | Mídia e gráficos | 4,0 | 8 | 14 |
+| **Total** | | **242,5** | **155** | **250** |
+
+### Como executar
+
+Roda no Docker, com os projetos no volume `/projects` (cada um com o seu `.venv`) e as
+ocorrências em [dataset/dataset.csv](dataset/dataset.csv).
 
 ```bash
 docker compose build
@@ -157,58 +192,84 @@ docker compose run --rm app smellhive-experiment analyze
 | `run` | as duas condições em todos os projetos, um de cada vez; rodar de novo continua de onde parou |
 | `measure`, `analyze` | métricas de cada execução e resultados |
 
-Os resultados ficam em `runs/experimento/`, e o andamento, em `runs/experimento/log/`.
+### Pacote de replicação
+
+| Conteúdo | Onde |
+| --- | --- |
+| Código do SmellHive e do experimento | [src/smellhive/](src/smellhive/) |
+| Projetos candidatos | [dataset/candidates.csv](dataset/candidates.csv) |
+| Ocorrências cobertas e amostra (coluna `sampled`) | [dataset/dataset.csv](dataset/dataset.csv) |
+| Logs | `runs/experiment/log/` |
+| Saídas de cada execução | `runs/experiment/multiagent/` e `runs/experiment/opencode/` |
+| Código final de cada execução (bundles git) | `runs/experiment/branches/` |
+| Dados brutos | `runs/experiment/raw/` |
+| Resultados | `runs/experiment/results/` |
 
 ### Reprodutibilidade
 
-- **Sorteios com semente fixa (42):** a ordem dos projetos e a amostra de ocorrências. A amostra
-  saiu de três sorteios, porque alguns projetos foram trocados antes do experimento pela duração
-  ou pelos requisitos dos testes. Os registros estão em `runs/experimento/log/`, e a amostra final
-  é a da coluna `sampled` do `dataset.csv`.
-- **Versões fixas:** dependências no `uv.lock`; DPy 0.0.7 e OpenCode 1.19.5 na imagem Docker;
-  modelo com data (DeepSeek V4-Flash 0423), num provedor fixo.
-- **Foto do modelo e dos provedores** no início do experimento: `runs/experimento/modelo.json`.
-- **Ponto de partida:** o commit de cada projeto está no `dataset.csv`, e toda execução parte dele.
-- **Dados publicados:** resumos, tentativas, diffs e sessões do OpenCode de cada execução estão
-  em `runs/experimento/`, neste repositório. O código final de cada execução fica nos branches
-  `refactor/…` e `opencode/…` dos projetos.
-- **Nome antigo:** no experimento, o sistema se chamava `py-smell-agents`. O nome mudou para
-  SmellHive para evitar confusão com o PySmell, detector de *code smells* em Python de Chen et
-  al. (2016). O nome antigo aparece nos registros, como nos caminhos `/tmp/py-smell-*` dos logs
-  e no autor dos commits das refatorações.
+- **Semente 42** na ordem dos projetos e nos sorteios. A amostra saiu de três sorteios, porque
+  cinco projetos foram substituídos depois do primeiro.
+- **Versões fixas:** dependências no `uv.lock`, DPy 0.0.7 e OpenCode 1.19.5 na imagem Docker e
+  modelo com data num provedor fixo. A foto do modelo está em `runs/experiment/modelo.json`.
+- **Ponto de partida:** o commit de cada projeto está no `dataset.csv`.
+- **Nome antigo:** no experimento, o sistema se chamava `py-smell-agents`, nome trocado para
+  evitar confusão com o PySmell (Chen et al., 2016). Ele aparece nos registros, como nos caminhos
+  `/tmp/py-smell-*` dos logs e no autor dos commits das refatorações. Os logs também citam os
+  nomes antigos das pastas, `runs/experimento` e `multiagente`.
 
 ## Métricas
 
 Uma ocorrência é **resolvida** numa execução quando **Sintaxe ∧ Testes ∧ SmellRemovido**.
-Com *n* = 3 execuções por ocorrência e *c* execuções com sucesso:
 
-| Métrica | O que mede | Referência |
-| --- | --- | --- |
-| pass@1 | taxa média de sucesso por execução | Chen et al. (2021); Cordeiro et al. (2026) |
-| pass@k | chance de ao menos uma de *k* execuções resolver: 1 − C(*n* − *c*, *k*) / C(*n*, *k*) | Chen et al. (2021); Cordeiro et al. (2026) |
-| Consistency | proporção de ocorrências resolvidas em todas as execuções | Midolo et al. (2026) |
-| Redução de smells (SRR) | quanto os smells dos arquivos alterados diminuíram, em relação às ocorrências-alvo; smells novos contam contra: (*A*<sub>antes</sub> − *A*<sub>depois</sub>) / *T* × 100 | adaptada de Cordeiro et al. (2026) |
+| QP | Métrica | O que mede | Referências |
+| --- | --- | --- | --- |
+| 1 | pass@1 | proporção de execuções bem-sucedidas | Du et al. (2024); Cordeiro et al. (2026); Oueslati et al. (2026); Midolo et al. (2026) |
+| 1 | pass@3 | proporção de ocorrências resolvidas em ao menos uma das três execuções | Cordeiro et al. (2026); Oueslati et al. (2026) |
+| 1 | Consistency | proporção de ocorrências resolvidas nas três execuções | Midolo et al. (2026) |
+| 2 | Estruturais | complexidade ciclomática média, tamanho médio das funções, linhas de código e Volume, Dificuldade e Esforço de Halstead | Pucho et al. (2025); Midolo et al. (2026) |
+| 2 | SRR | (*A*<sub>antes</sub> − *A*<sub>depois</sub>) / *T* × 100 | adaptada de Cordeiro et al. (2026) |
 
-No SRR, *A* é o número de smells nos arquivos alterados, e *T*, o número de ocorrências-alvo.
-O SRR original divide pelo total de smells antes da refatoração (*A*<sub>antes</sub>). Aqui
-isso não funciona, porque cada condição recebe só as ocorrências sorteadas, que são uma parte
-dos smells de cada arquivo. Dividindo pelo total, o SRR mediria a fração sorteada em cada
-arquivo, e não o desempenho da condição: remover todas as ocorrências-alvo de um arquivo com
-muitos outros smells daria um SRR baixo. E, como o sorteio faz essa fração variar entre
-arquivos e projetos, as comparações ficariam distorcidas. Por isso a divisão é pelo número de
-ocorrências-alvo. O numerador continua contando todos os smells dos arquivos, então os smells
-que a refatoração cria reduzem o SRR.
+A QP3 compara as duas condições nessas métricas. As estruturais são medidas com o Radon e o
+módulo `ast`, antes e depois da refatoração, com o depois pela média das três execuções.
+
+Na SRR, *A* é o número de smells dos arquivos medidos e *T*, o número de ocorrências-alvo. A
+original divide pelo total de smells antes da refatoração. Aqui a divisão é por *T*, para que os
+smells fora da tarefa não diluam a taxa.
+
+Testes estatísticos (α = 0,05): Wilcoxon pareado, McNemar exato para pass@3 e Consistency, δ de
+Cliff com os limiares de Romano et al. (2006) e correção de Holm.
+
+## Resultados
+
+| Métrica | SmellHive | OpenCode | *p* | δ de Cliff |
+| --- | ---: | ---: | ---: | --- |
+| pass@1 | 93,7% | 71,1% | < 0,001 | 0,34 (médio) |
+| pass@3 | 96,4% | 83,6% | < 0,001 | 0,13 (desprezível) |
+| Consistency | 90,4% | 57,6% | < 0,001 | 0,33 (pequeno) |
+| SRR média | 87,6% | 72,4% | 0,033 | 0,17 (pequeno) |
+
+- **QP1:** as falhas do SmellHive se concentraram em Long parameter list e Long identifier.
+- **QP2:** a complexidade ciclomática média caiu de 5,32 para 4,78, e as linhas de código
+  cresceram 5,9 por arquivo em média. A SRR teve mediana de 100%.
+- **QP3:** as métricas estruturais não diferiram entre as condições. Quando falhou, o SmellHive
+  reverteu as alterações, enquanto o OpenCode as manteve.
+
+| QP | Tabelas em `runs/experiment/results/` |
+| --- | --- |
+| 1 | `rq1_success.csv`, `rq1_indirect_success.csv` |
+| 2 | `rq2_metrics.csv`, `rq2_srr.csv`, `rq2_srr_by_type.csv` |
+| 3 | `rq3_success.csv`, `rq3_quality.csv`, `rq3_srr.csv`, `rq3_srr_by_type.csv` |
 
 ## Estrutura do projeto
 
 ```
 config/                    configuração do DPy e testes instáveis
-dataset/                   candidatos e ocorrências sorteadas (semente 42)
-docs/diagramas/            diagramas do sistema
-runs/experimento/          dados do experimento
+dataset/                   candidatos e ocorrências cobertas, com a amostra
+docs/diagramas/            diagramas do sistema e do experimento
+runs/experiment/           dados do experimento
   branches/                bundles git das refatorações
-  log/                     logs da execução e da medição
-  multiagente/             saídas de cada execução do sistema
+  log/                     logs
+  multiagent/              saídas de cada execução do sistema
   opencode/                saídas de cada execução do OpenCode
   raw/                     CSVs medidos por projeto
   results/                 tabelas da análise
@@ -221,7 +282,7 @@ src/smellhive/             código do sistema
   transformation/          aplicação, validação e reversão das refatorações
   graph.py                 grafo de execução (LangGraph)
   occurrence_lifecycle.py  ciclo de vida da ocorrência
-  refactor_supervisor.py   escolha do agente de cada ocorrência
+  refactor_supervisor.py   ordem das ocorrências e agente de cada uma
   workspace_manager.py     cópia de trabalho (git worktree)
 tests/                     testes do sistema e fixtures
 compose.yaml, Dockerfile   contêiner do sistema e do experimento
@@ -231,15 +292,19 @@ pyproject.toml, uv.lock    pacote e dependências
 
 ## Referências
 
-- Boloori, A.; Sharma, T. (2024). *DPy*. Zenodo. [doi:10.5281/zenodo.14283946](https://doi.org/10.5281/zenodo.14283946)
-- Chen, M. et al. (2021). *Evaluating Large Language Models Trained on Code*. [arXiv:2107.03374](https://arxiv.org/abs/2107.03374)
-- Cordeiro, Noei e Zou (2026). *An Empirical Study on the Code Refactoring Capability of LLMs*. ACM TOSEM. [doi:10.1145/3801158](https://doi.org/10.1145/3801158)
+- Boloori, A.; Sharma, T. (2025). *DPy: Code Smells Detection Tool for Python*. MSR 2025. [doi:10.1109/MSR66628.2025.00119](https://doi.org/10.1109/MSR66628.2025.00119)
+- Chen, Z.; Chen, L.; Ma, W.; Xu, B. (2016). *Detecting Code Smells in Python Programs*. SATE 2016. [doi:10.1109/SATE.2016.10](https://doi.org/10.1109/SATE.2016.10)
+- Cordeiro, J.; Noei, S.; Zou, Y. (2026). *An Empirical Study on the Code Refactoring Capability of Large Language Models*. ACM TOSEM. [doi:10.1145/3801158](https://doi.org/10.1145/3801158)
+- Du, X. et al. (2024). *Evaluating Large Language Models in Class-Level Code Generation*. ICSE '24. [doi:10.1145/3597503.3639219](https://doi.org/10.1145/3597503.3639219)
 - Fowler, M. (1999). *Refactoring: Improving the Design of Existing Code*. Addison-Wesley.
 - Fowler, M. (2018). *Refactoring: Improving the Design of Existing Code*. 2. ed. Addison-Wesley. Catálogo: [refactoring.com/catalog](https://refactoring.com/catalog/)
 - Midolo, A.; Tramontana, E.; Di Penta, M. (2026). *From Human to Machine Refactoring: Assessing GPT-4's Impact on Python Class Quality and Readability*. FORGE '26. [doi:10.1145/3793655.3793733](https://doi.org/10.1145/3793655.3793733)
 - Moisset, D. F. (2020). *PEP 636 – Structural Pattern Matching: Tutorial*. [peps.python.org/pep-0636](https://peps.python.org/pep-0636/)
-- Peters, T. (2004). *PEP 20 – The Zen of Python*. [peps.python.org/pep-0020](https://peps.python.org/pep-0020/)
-- van Rossum, G.; Warsaw, B.; Coghlan, A. (2001). *PEP 8 – Style Guide for Python Code*. [peps.python.org/pep-0008](https://peps.python.org/pep-0008/)
+- Oueslati, K.; Lamothe, M.; Khomh, F. (2026). *RefAgent: A Multi-Agent LLM-Based Framework for Automatic Software Refactoring*. ICSE '26. [doi:10.1145/3744916.3773153](https://doi.org/10.1145/3744916.3773153)
+- Pucho, A.; Ferreira, A.; Cirilo, E.; Cafeo, B. (2025). *Refactoring Python Code with LLM-Based Multi-Agent Systems: An Empirical Study in ML Software Projects*. SBES 2025. [doi:10.5753/sbes.2025.11033](https://doi.org/10.5753/sbes.2025.11033)
+- Python Software Foundation. *contextlib*. [docs.python.org/3/library/contextlib.html](https://docs.python.org/3/library/contextlib.html)
+- Python Software Foundation. *logging*. [docs.python.org/3/library/logging.html](https://docs.python.org/3/library/logging.html)
+- Romano, J. et al. (2006). *Appropriate Statistics for Ordinal Level Data: Should We Really Be Using t-test and Cohen's d for Evaluating Group Differences on the NSSE and Other Surveys?* Annual Meeting of the Florida Association of Institutional Research.
 
 ## Autor e licença
 
