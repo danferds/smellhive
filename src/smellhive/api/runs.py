@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-CONDITIONS = ("multiagente", "opencode")
+CONDITIONS = ("multiagent", "opencode")
 
 
 def list_runs(runs_dir: Path) -> list[dict]:

@@ -12,13 +12,11 @@ from smellhive.experiment.tables import read_csv
 from smellhive.run_output import RUNS_DIR
 from smellhive.workspace_manager import module_name, uncommitted_python
 
-DEFAULT_OUTPUT = RUNS_DIR / "experimento"
+DEFAULT_OUTPUT = RUNS_DIR / "experiment"
 DATASET = RUNS_DIR.parent / "dataset" / "dataset.csv"
 CANDIDATES = DATASET.with_name("candidates.csv")
 DATASET_KEYS = ("project", "commit", "file", "occurrence_id")
 REPETITIONS = 3
-# The run folders keep the names they have in the experiment's records.
-FOLDERS = {"multiagent": "multiagente", "opencode": "opencode"}
 
 
 @dataclass(frozen=True)
@@ -35,7 +33,7 @@ class Target:
         return module_name(self.file)
 
     def runs_dir(self, output: str | Path, condition: str) -> Path:
-        return Path(output) / FOLDERS[condition] / self.project / self.module
+        return Path(output) / condition / self.project / self.module
 
 
 @dataclass(frozen=True)

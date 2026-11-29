@@ -364,7 +364,7 @@ def _multiagent(args) -> int:
         args.output,
         args.repetitions,
         args.temperature,
-        log=_logger(args, f"multiagente-{args.project}"),
+        log=_logger(args, f"multiagent-{args.project}"),
     )
     return 1 if failures else 0
 

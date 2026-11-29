@@ -322,7 +322,7 @@ def test_runs_of_the_experiment_are_listed_and_detailed(tmp_path):
     module = Path("problemtools") / "problemtools.config"
     base = {"target_file": "problemtools/config.py", "occurrence_ids": [TEN, "B"]}
     write_run(
-        runs / "piloto" / "qwen" / "multiagente" / module,
+        runs / "piloto" / "qwen" / "multiagent" / module,
         {
             **base,
             "status": "complete",
@@ -359,7 +359,7 @@ def test_runs_of_the_experiment_are_listed_and_detailed(tmp_path):
             ("", "complete"),
         ]
         ours = listing[0]
-        assert ours["id"] == f"piloto/qwen/multiagente/{module.as_posix()}/run-1"
+        assert ours["id"] == f"piloto/qwen/multiagent/{module.as_posix()}/run-1"
         assert (ours["done"], ours["total"]) == (1, 2)
         assert ours["module"] == "problemtools.config"
 

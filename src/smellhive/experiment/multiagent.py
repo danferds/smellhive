@@ -5,7 +5,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 from smellhive.experiment.selection import (
-    FOLDERS,
     REPETITIONS,
     Target,
     completed_runs,
@@ -25,7 +24,7 @@ def run_multiagent(
     run: Callable = run_file,
     log: Callable[[str], None] = print,
 ) -> int:
-    runs_dir = Path(output) / FOLDERS[CONDITION]
+    runs_dir = Path(output) / CONDITION
     failures = 0
     for target in targets:
         try:
